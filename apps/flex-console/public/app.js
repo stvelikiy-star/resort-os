@@ -793,8 +793,9 @@ async function agreementPanel(){
  const l=customerLabels(),id=state.hotelId;
  const [r,offers]=await Promise.all([api('/v1/platform/agreement-drafts?hotel_id='+id),api('/v1/platform/tariff-packages?hotel_id='+id)]);
  const usable=offers.filter(x=>x.commercial_policy_version&&x.term_months&&!r.agreements.some(a=>a.source_offer_id===x.id));
+ const selectedOffer=state.agreementOffer?.hotelId===state.hotelId?state.agreementOffer.id:null;
  return '<section class="panel"><h2>'+safe(l.agreements)+'</h2>'+info(l.note,'info')+
- (usable.length?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+usable.map(x=>'<option value="'+safe(x.id)+'">'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
+ (usable.length?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+usable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
  (r.agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],r.agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+((r.acceptances||[]).some(x=>x.agreement_id===a.id)?'<p>'+safe(customerAcceptanceLabels().accepted)+'</p>':'')+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
  '<h3>'+safe(l.previews)+'</h3>'+(r.previews.length?table([t('period'),t('total'),t('status'),t('actions')],r.previews.map(x=>'<tr><td>'+safe(x.period_start)+' — '+safe(x.period_end)+'</td><td>'+money(x.amount_before_unresolved_taxes,'KGS')+'</td><td>'+safe(x.status)+'</td><td><button class="outline" type="button" data-invoice-preview="'+safe(x.id)+'">'+safe(invoiceDocumentLabels().download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
@@ -966,7 +967,9 @@ async function hotelDetail(){
      packages.map(d=>'<tr><td>'+safe(d.package_kind)+'</td><td>v'+safe(d.version)+'</td>'+
      '<td>'+safe(d.title)+'</td><td>'+safe(d.discount_pct)+'%</td>'+
      '<td>'+safe(d.trial_days)+'</td><td>'+money(d.proposed_monthly_total,d.currency)+
-     '</td><td>'+safe(d.state==='DRAFT'?({ru:'Черновик',kg:'Долбоор',en:'Draft'})[state.lang]:d.state)+(d.package_kind==='CUSTOM'?'':' <button type="button" data-publish-template="'+safe(d.id)+'">'+safe(t('publishTemplate'))+'</button>')+'</td></tr>')):empty(t('noDrafts')))+
+     '</td><td>'+safe(d.state==='DRAFT'?({ru:'Черновик',kg:'Долбоор',en:'Draft'})[state.lang]:d.state)+
+     (d.commercial_policy_version&&d.term_months?'<button type="button" data-agreement-offer="'+safe(d.id)+'">'+
+      safe(({ru:'К договору',kg:'Келишимге өтүү',en:'Open agreement'})[state.lang])+'</button>':'')+(d.package_kind==='CUSTOM'?'':' <button type="button" data-publish-template="'+safe(d.id)+'">'+safe(t('publishTemplate'))+'</button>')+'</td></tr>')):empty(t('noDrafts')))+
     '</section>';
    }
   } catch(e){ draftHistory+=info(t('error')+': '+e.message,'error'); }
@@ -1138,6 +1141,12 @@ main.addEventListener('click',e=>{
  if(b.hasAttribute('data-journal-append')){appendSyntheticJournal(b);return;}
  if(b.dataset.view){const target=b.dataset.view;if(!['hotel','hotel-link','subscription-draft','subscription'].includes(target))state.hotelId=null;state.view=target;render();}
  if(b.dataset.hotel){state.hotelId=b.dataset.hotel;state.hotelTab='overview';state.view=state.me.role==='SUPER_ADMIN'?'hotel':'subscription';state.linkChallenge=null;state.linkSuccess=false;render();}
+ if(b.dataset.agreementOffer){
+  state.agreementOffer={hotelId:state.hotelId,id:b.dataset.agreementOffer};
+  state.hotelTab='history';
+  render();
+  return;
+ }
  if(b.dataset.hotelTab && ['overview','subscription','finance','usage','relations','history'].includes(b.dataset.hotelTab)){state.hotelTab=b.dataset.hotelTab;render();}
  if(b.dataset.link){state.hotelId=b.dataset.link;state.view='hotel-link';state.linkChallenge=null;state.linkSuccess=false;render();}
  if(b.dataset.period){state.period=b.dataset.period;render();}
