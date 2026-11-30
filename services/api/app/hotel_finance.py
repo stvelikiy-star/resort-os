@@ -400,20 +400,23 @@ async def finance_summary(
         }
 
         recent = await conn.fetch(
-            '''
+            await refund_compatible_sql(conn, '''
             SELECT p.id,p."amountKgs",p.method,p.status::text AS status,p.provider,p."externalRef",
                    p.metadata->>'note' AS note,p.metadata->>'recorded_by_staff_id' AS recorded_by_staff_id,
                    p."paidAt",p."createdAt",
                    rr.id AS request_id,rr."guestName" AS request_guest,
-                   res.id AS reservation_id,res."bookingNumber",g."firstName",g."lastName"
+                   res.id AS reservation_id,res."bookingNumber",g."firstName",g."lastName",
+                   b."refundedKgs" AS refunded_kgs,b."remainingReceivedKgs" AS remaining_received_kgs
             FROM payments p
             LEFT JOIN reservation_requests rr ON rr.id=p."requestId"
             LEFT JOIN reservations res ON res.id=p."reservationId"
             LEFT JOIN guests g ON g.id=res."primaryGuestId"
+            LEFT JOIN owner_reservation_payment_balances b ON b."paymentId"=p.id
+              AND b."propertyId"=$1 AND b."reservationId"=res.id
             WHERE COALESCE(rr."propertyId",res."propertyId")=$1
             ORDER BY COALESCE(p."paidAt",p."createdAt") DESC,p."createdAt" DESC
             LIMIT 100
-            ''',
+            '''),
             pid,
         )
 
@@ -524,6 +527,8 @@ async def finance_summary(
             {
                 "id": str(row["id"]),
                 "amount_kgs": row["amountKgs"],
+                "refunded_kgs": int(row["refunded_kgs"]) if row["refunded_kgs"] is not None else None,
+                "remaining_received_kgs": int(row["remaining_received_kgs"]) if row["remaining_received_kgs"] is not None else None,
                 "method": row["method"],
                 "status": row["status"],
                 "provider": row["provider"],

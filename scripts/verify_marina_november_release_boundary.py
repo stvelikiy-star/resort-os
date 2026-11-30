@@ -76,7 +76,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "151c07c3179d6e42a74198e6d477320541e770a4",
+    "scripts/marina_rc3_additive_gate.py": "0681847cefb99dff179ebe865712df89d3f384b1",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -112,13 +112,13 @@ APPROVED_P0_BLOBS = {
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "179f09acba2a201ddff2a07ec8f6e6d9778ed67b",
-    "services/api/app/hotel_finance.py": "e8f78bcc467b87702f5d251917405ed0da838468",
+    "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
     "apps/mobile/scripts/verify-backend-contract.mjs": "7471f286c2e700c0670c038e0c0c465238c71b07",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "68da94a3b0f4b613195ff5905f73a0c7854e24ed",
+    "apps/admin/components/HotelFinanceBoard.tsx": "ab1fe1c20acf610dce563216fcd58a88dfe9cb43",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.

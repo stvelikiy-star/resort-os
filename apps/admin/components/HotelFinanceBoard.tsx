@@ -212,6 +212,8 @@ type FinanceResponse = {
   recent_payments: Array<{
     id: string;
     amount_kgs: number;
+    refunded_kgs?: number | null;
+    remaining_received_kgs?: number | null;
     method: string;
     status: string;
     provider?: string | null;
@@ -280,7 +282,8 @@ type LedgerCoverage = {
 function PartialRefundPanel({payments, onRecorded}: {
   payments: FinanceResponse["recent_payments"]; onRecorded: () => void;
 }) {
-  const eligible = payments.filter(p => p.status === "RECEIVED" && p.provider === "MANAGER_MANUAL" && p.reservation_id);
+  const receipts = payments.filter(p => p.status === "RECEIVED" && p.provider === "MANAGER_MANUAL" && p.reservation_id);
+  const eligible = receipts.filter(p => typeof p.remaining_received_kgs === "number" && p.remaining_received_kgs > 0);
   const [paymentId, setPaymentId] = useState("");
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
@@ -317,7 +320,7 @@ function PartialRefundPanel({payments, onRecorded}: {
     try {
       const n = Number(amount);
       const ref = reference.trim().replace(/\s+/g," ");
-      if (!externalDone || !payment?.reservation_id || !Number.isSafeInteger(n) || n <= 0 || n > payment.amount_kgs ||
+      if (!externalDone || !payment?.reservation_id || !Number.isSafeInteger(n) || n <= 0 || typeof payment.remaining_received_kgs !== "number" || n > payment.remaining_received_kgs ||
           ref.length < 8 || ref.length > 150 || reason.trim().length < 8 || !documentDate ||
           !stamp || !/(Z|[+-]\d{2}:\d{2})$/.test(stamp) || !Number.isFinite(Date.parse(stamp)) ||
           !file || file.size < 16 || file.size > 2*1024*1024 ||
@@ -358,9 +361,10 @@ function PartialRefundPanel({payments, onRecorded}: {
     try {
       const p = readPacket();
       const doc = await json(base+"/revenue-evidence/"+p.evidence_document_id);
-      const receipt = eligible.find(item => item.id === p.payment_id && item.reservation_id === p.reservation_id);
+      const receipt = receipts.find(item => item.id === p.payment_id && item.reservation_id === p.reservation_id);
       if (!receipt || p.amount_kgs > receipt.amount_kgs) throw new Error("Платёж не найден в текущем списке или сумма неверна");
-      setDocumentInfo([receipt.booking_number || receipt.id,money(p.amount_kgs),p.refunded_at,p.reason,doc.document_reference,doc.document_date,doc.sha256].join(" · "));
+      if (typeof receipt.remaining_received_kgs !== "number") throw new Error("Остаток платежа не подтверждён сервером");
+      setDocumentInfo([receipt.booking_number || receipt.id,money(p.amount_kgs),p.refunded_at,p.reason,doc.document_reference,doc.document_date,doc.sha256,"Доступный остаток: "+money(receipt.remaining_received_kgs),...(p.amount_kgs > receipt.remaining_received_kgs ? ["Сумма превышает текущий остаток. Сервер разрешит только точный повтор уже записанной операции, иначе отклонит запрос."] : [])].join(" · "));
       setDocumentLink(base+"/revenue-evidence/"+p.evidence_document_id+"/content");
       setVerifiedPacket(packet);
     } catch (e) {setError(e instanceof Error ? e.message : "Ошибка");}
@@ -383,9 +387,9 @@ function PartialRefundPanel({payments, onRecorded}: {
       <legend>OWNER 1 · документ</legend>
       <label>Платёж <select value={paymentId} onChange={e=>setPaymentId(e.target.value)}>
         <option value="">Выберите платёж</option>
-        {eligible.map(p=><option key={p.id} value={p.id}>{p.booking_number || p.id} · {money(p.amount_kgs)}</option>)}
+        {eligible.map(p=><option key={p.id} value={p.id}>{p.booking_number || p.id} · Остаток: {money(p.remaining_received_kgs ?? 0)}</option>)}
       </select></label>
-      <label>Сумма возврата <input type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+      <label>Сумма возврата <input type="number" min="1" max={payment?.remaining_received_kgs ?? undefined} step="1" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
       <label>Номер документа <input maxLength={150} value={reference} onChange={e=>setReference(e.target.value)}/></label>
       <label>Дата документа (часовой пояс отеля) <input type="date" value={documentDate} onChange={e=>setDocumentDate(e.target.value)}/></label>
       <label>Время возврата с часовым поясом <input placeholder="2026-11-25T15:30:00+06:00" value={stamp} onChange={e=>setStamp(e.target.value)}/></label>
@@ -725,7 +729,7 @@ export default function HotelFinanceBoard() {
               {data.recent_payments.length === 0 ? <tr><td colSpan={6}>Записей оплаты пока нет.</td></tr> : data.recent_payments.map((item) => <tr key={item.id}>
                 <td>{item.paid_at || item.created_at}</td>
                 <td><strong>{item.guest_name || "—"}</strong><small>{item.booking_number || (item.request_id ? `Request ${item.request_id.slice(0, 8)}…` : "—")}</small></td>
-                <td><strong>{money(item.amount_kgs)}</strong></td>
+                <td><strong>{money(item.amount_kgs)}</strong>{typeof item.refunded_kgs === "number" && item.refunded_kgs > 0 && <small>Возвращено: {money(item.refunded_kgs)} · Остаток: {typeof item.remaining_received_kgs === "number" ? money(item.remaining_received_kgs) : "—"}</small>}</td>
                 <td>{item.method || "—"}<small>{item.provider || ""}</small></td>
                 <td><span className={`tx-status ${item.status}`}>{item.status}</span></td>
                 <td>{item.external_ref || item.note || "—"}{item.external_ref && item.note ? <small>{item.note}</small> : null}</td>
