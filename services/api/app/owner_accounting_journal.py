@@ -299,11 +299,14 @@ async def record_decision(proposal_id: uuid.UUID, body: JournalDecision,
                     pid, proposal_id)
                 if approval_id is None:
                     raise HTTPException(409, detail={"code": "ACCOUNTING_APPROVAL_REQUIRED"})
-            await conn.execute(
+            inserted = await conn.fetchval(
                 """INSERT INTO owner_accounting_journal_decisions
                    (id,"propertyId","proposalId",action,"approvalId","actorId",reason)
-                   VALUES($1,$2,$3,$4,$5,$6,$7)""",
+                   VALUES($1,$2,$3,$4,$5,$6,$7)
+                   ON CONFLICT (id) DO NOTHING RETURNING id""",
                 body.id, pid, proposal_id, body.action, approval_id, actor, body.reason)
+            if inserted is None:
+                raise HTTPException(409, detail={"code": "ACCOUNTING_DECISION_CONFLICT"})
             await conn.execute(
                 """INSERT INTO audit_logs
                    (id,"propertyId","actorType","actorId",action,resource,"resourceId",source,result,"createdAt")
