@@ -128,7 +128,7 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const t=k=>(translations[state.lang]||translations.ru)[k]||translations.ru[k]||k;
 const fmt=v=>v===null||v===undefined?'—':new Intl.NumberFormat(state.lang==='kg'?'ky-KG':state.lang==='en'?'en-US':'ru-RU',{maximumFractionDigits:2}).format(Number(v));
 const date=v=>v?new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(v))?String(v)+'T12:00:00Z':v).toLocaleDateString(state.lang==='en'?'en-US':'ru-RU',{timeZone:/^\d{4}-\d{2}-\d{2}$/.test(String(v))?'UTC':'Asia/Bishkek'}):'—';
-const heading=(title,subtitle='')=>'<div class="page-header"><div><div class="eyebrow">MARINA SMART FLEX / '+safe(t('readOnly'))+'</div><h1>'+safe(title)+'</h1><div class="muted">'+safe(subtitle)+'</div></div><span class="role-mark">'+safe(state.me?.role||'QA')+'</span></div>';
+const heading=(title,subtitle='')=>'<div class="page-header"><div><div class="eyebrow">MARINA SMART FLEX</div><h1>'+safe(title)+'</h1><div class="muted">'+safe(subtitle)+'</div></div><span class="role-mark">'+safe(state.me?.role||'QA')+'</span></div>';
 const metric=(label,value,klass='')=>'<div class="panel metric"><small>'+safe(label)+'</small><strong class="'+klass+'">'+safe(value)+'</strong></div>';
 const info=(message,type='info')=>'<div class="notice '+type+'">'+safe(message)+'</div>';
 const empty=(message)=>'<div class="empty"><strong>'+safe(t('emptyTitle'))+'</strong>'+safe(message)+'</div>';
@@ -417,7 +417,7 @@ async function installationTrialPanel(){
  const labels={ru:{title:'Установка и пробный период',confirm:'Подтвердить завершение установки и настройки',from:'Начало пробного периода',until:'Окончание (не включительно)'},kg:{title:'Орнотуу жана сыноо мөөнөтү',confirm:'Орнотуу жана жөндөө аяктаганын ырастоо',from:'Сыноонун башталышы',until:'Аяктоо (бул күн кирбейт)'},en:{title:'Installation and trial',confirm:'Confirm installation and configuration complete',from:'Trial start',until:'End (exclusive)'}};
  const l=labels[state.lang]||labels.ru;
  const hotel=state.hotelId,r=await api('/v1/platform/installation-trial?hotel_id='+hotel);
- return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+(r?'<div class="grid two">'+kv(l.from,r.trial_start)+kv(l.until,r.trial_end_exclusive)+'</div>':'<form id="hotel-installation-trial"><input type="hidden" name="hotel_id" value="'+safe(hotel)+'"><label class="check-row"><input type="checkbox" required>'+safe(l.confirm)+'</label><button class="primary" type="submit">'+safe(t('packageSave'))+'</button><div role="status" aria-live="polite"></div></form>')+'</section>';
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+(r?'<div class="grid two">'+kv(l.from,r.trial_start)+kv(l.until,r.trial_end_exclusive)+'</div>':'<form id="hotel-installation-trial"><input type="hidden" name="hotel_id" value="'+safe(hotel)+'"><label class="check-row"><input type="checkbox" required>'+safe(l.confirm)+'</label><button class="primary" type="submit">'+safe(({ru:'Начать пробный период',kg:'Сыноо мөөнөтүн баштоо',en:'Start trial'})[state.lang])+'</button><div role="status" aria-live="polite"></div></form>')+'</section>';
 }
 async function saveInstallationTrial(form){
  const button=form.querySelector('button'),status=form.querySelector('[role=status]');
@@ -640,7 +640,7 @@ async function overview(){
  const degraded=results.map((r,i)=>r.status==='rejected'
    ?info(t('error')+': '+sectionNames[i]+' (HTTP '+safe(r.reason?.status||'—')+')','error'):'').join('');
  return heading(t('welcome'),t('helpQa'))+degraded+periodButtons()+'<div class="grid spacing-top">'+metric(t('activeHotels'),h?.length??'—','cyan-text')+
- metric(t('activeSku'),c?.length??'—','gold-text')+metric(t('groups'),e?.groups?.length??'—')+metric(t('readOnly'),'QA')+'</div>'+
+ metric(t('activeSku'),c?.length??'—','gold-text')+metric(t('groups'),e?.groups?.length??'—')+'</div>'+
  '<div class="grid two"><section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(h?.length?hotelTable(h.slice(0,5)):empty(t('noHotels')))+
  '<button class="subtle" type="button" data-view="hotels">'+safe(t('back'))+' →</button></section><section class="panel"><h2>'+safe(t('obligations'))+'</h2>'+
  (e?earningsSummary(e):empty(t('noPartners')))+'<button class="subtle" type="button" data-view="obligations">'+safe(t('go'))+' →</button></section></div>'+
@@ -966,7 +966,7 @@ async function hotelDetail(){
      packages.map(d=>'<tr><td>'+safe(d.package_kind)+'</td><td>v'+safe(d.version)+'</td>'+
      '<td>'+safe(d.title)+'</td><td>'+safe(d.discount_pct)+'%</td>'+
      '<td>'+safe(d.trial_days)+'</td><td>'+money(d.proposed_monthly_total,d.currency)+
-     '</td><td>'+safe(d.state)+' · OFF'+(d.package_kind==='CUSTOM'?'':' <button type="button" data-publish-template="'+safe(d.id)+'">'+safe(t('publishTemplate'))+'</button>')+'</td></tr>')):empty(t('noDrafts')))+
+     '</td><td>'+safe(d.state==='DRAFT'?({ru:'Черновик',kg:'Долбоор',en:'Draft'})[state.lang]:d.state)+(d.package_kind==='CUSTOM'?'':' <button type="button" data-publish-template="'+safe(d.id)+'">'+safe(t('publishTemplate'))+'</button>')+'</td></tr>')):empty(t('noDrafts')))+
     '</section>';
    }
   } catch(e){ draftHistory+=info(t('error')+': '+e.message,'error'); }
@@ -985,7 +985,7 @@ async function hotelDetail(){
    '</span></td><td>'+money(i.total,i.currency)+'</td><td>'+safe(date(i.due_at))+'</td></tr>')):
    empty(t('noInvoices')))+'</section>';
  if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
- if(state.hotelTab==='subscription')return metadata+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel().catch(e=>info(e.message,'error')):state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
+ if(state.hotelTab==='subscription')return metadata+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel().catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-hotel-tab="history">'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
  return metadata+await hotelNameForm(id)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error')):'')+summary+subscriptionInfo+info(t('warning'),'info');
 }
 
@@ -1011,7 +1011,7 @@ async function catalog(){
   state.catalogItems=items;
   return heading(t('adminCatalog'),t('helpQa'))+toolbar()+adminCatalogButtons()+(state.status?.qa_catalog_admin_enabled?await commercialPolicyPanel()+await launchOfferPanel().catch(e=>info(e.message,'error')):'')+
     '<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+
-    metric(t('currency'),'KGS')+metric(t('readOnly'),'QA')+'</div>'+
+    metric(t('currency'),'KGS')+'</div>'+
     '<section class="panel">'+(items.length?table([t('sku'),t('skuTitle'),t('status'),t('price'),t('actions')],
       items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td>'+
        '<td><span class="chip">'+safe(i.status)+'</span></td>'+
@@ -1021,7 +1021,7 @@ async function catalog(){
       )):empty(t('noCatalog')))+'</section>'+info(t('notPublished'),'info');
  }
  const items=await api('/v1/catalog');
- return heading(t('features'),t('helpQa'))+toolbar()+'<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+metric(t('currency'),'KGS')+metric(t('readOnly'),'ON')+'</div>'+
+ return heading(t('features'),t('helpQa'))+toolbar()+'<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+metric(t('currency'),'KGS')+'</div>'+
  '<section class="panel">'+(items.length?table([t('sku'),t('features'),t('price'),t('status')],items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td><td>'+money(i.monthly_list_price,i.currency)+'</td><td><span class="chip">v'+safe(i.price_version)+'</span></td></tr>')):empty(t('noCatalog')))+'</section>';
 }
 function earningsSummary(o){return (o.groups?.length?table([t('groups'),t('gross'),t('refunds'),t('net')],o.groups.map(g=>'<tr><td>'+safe(g.role)+'</td><td>'+money(g.accrued_gross_kg)+'</td><td>'+money(g.reversed_kg)+'</td><td>'+money(g.net_accrued_kg)+'</td></tr>')):empty(t('noPartners')))+info('QA_ONLY_NOT_BANK_RECONCILED','info')}
