@@ -29,6 +29,9 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    # Expo SDK alignment and the npm lockfile generated for the same manifest.
+    "apps/mobile/package.json": "110d430ece31d37821e5399841fef254a2fd8ae5",
+    "apps/mobile/package-lock.json": "0e5044c7de37291f305df6ad12d47952e20794ed",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
