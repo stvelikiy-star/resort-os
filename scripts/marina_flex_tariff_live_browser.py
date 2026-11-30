@@ -147,7 +147,7 @@ def run():
         ]:
             open_card(page, hotel)
             row = page.locator("tr").filter(has_text=title)
-            for value in ["BUSINESS", "v1", discount, total, "DRAFT"]:
+            for value in ["BUSINESS", "v1", discount, total, "Draft"]:
                 expect(row).to_contain_text(value)
             expect(page.locator("tr").filter(has_text="QA Beta" if hotel == HOTEL_A else "QA Alpha")).to_have_count(0)
         rows = pg_rows()
