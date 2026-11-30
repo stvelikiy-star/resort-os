@@ -554,7 +554,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
             "OTHER_SERVICE",item["sourceId"],item["serviceDate"],item["qualified_amount"]))
     coverage=await conn.fetchrow(
         """WITH active_post AS (
-             SELECT q."sourceType",q."sourceId",p."accountingDate",p.id
+             SELECT q."sourceType",q."sourceId",p."accountingDate",p."policyVersion",p.id
              FROM owner_accounting_postings p JOIN owner_accounting_journal_proposals q
                ON q."propertyId"=p."propertyId" AND q.id=p."proposalId"
              WHERE p."propertyId"=$1 AND p.action='POST'
@@ -598,6 +598,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                    LEFT JOIN active_post p ON p."sourceType"='REVENUE_SOURCE'
                      AND p."sourceId"=cert."sourceEventId"
                      AND p."accountingDate"=e."serviceDate"
+                     AND p."policyVersion"=cert."policyVersion"
                    WHERE cert."propertyId"=$1 AND cert."sourceEventId"=e.id
                      AND (c.id=ANY(cert."correctionEventIds") OR
                        (cert."correctionEventIds" IS NULL AND cert."taxCorrectionEventId"=c.id))
@@ -636,7 +637,21 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                   ON c."propertyId"=b."propertyId" AND c.id=b."certificateId"
                 WHERE b."propertyId"=$1 AND b."paymentId"=x.id
                   AND owner_revenue_certificate_current(c)
-                  AND owner_revenue_has_active_posting(c."propertyId",c."sourceEventId")) AS verified
+                  AND (owner_zero_revenue_certificate_current(c)
+                       OR EXISTS(
+                         SELECT 1 FROM owner_accounting_postings p
+                         JOIN owner_accounting_journal_proposals q
+                           ON q."propertyId"=p."propertyId" AND q.id=p."proposalId"
+                         JOIN owner_revenue_source_events e
+                           ON e."propertyId"=c."propertyId" AND e.id=c."sourceEventId"
+                         WHERE p."propertyId"=c."propertyId" AND p.action='POST'
+                           AND q."sourceType"='REVENUE_SOURCE' AND q."sourceId"=e.id
+                           AND p."accountingDate"=e."serviceDate"
+                           AND p."policyVersion"=c."policyVersion"
+                           AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
+                             WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
+                               AND rev.action='REVERSE')
+                       ))) AS verified
              FROM candidates x
            )
            SELECT count(*) FILTER(WHERE in_period)::int AS refund_payment_expected,
