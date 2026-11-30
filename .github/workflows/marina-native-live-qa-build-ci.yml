@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 70
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
+      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,12 +42,14 @@ jobs:
         run: |
           set -euo pipefail
           origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
-          curl -fsS --connect-timeout 10 --max-time 20 -o /dev/null "$origin/health/ready"
+          test "$origin" = 'https://app.ms.go.kg/core'
+          curl -fsS --connect-timeout 10 --max-time 20 "$origin/health/ready" > "$RUNNER_TEMP/marina-qa-ready.json"
           curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-qa-mode.json"
           python3 - <<'PY'
           import json,os
           p=os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-mode.json')
+          ready=json.load(open(os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-ready.json')))
+          assert ready.get('status')=='ready' and ready.get('service')=='marina-smart-core' and ready.get('property')=='MARINA_FINAL_QA', 'Unexpected QA environment'
           d=json.load(open(p))
           assert d.get('mode')=='single_property', 'QA auth mode is not single-property'
           print('QA_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
@@ -112,7 +114,7 @@ jobs:
     timeout-minutes: 140
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
+      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '360000'
       MAESTRO_CLI_NO_ANALYTICS: 'true'
     steps:
@@ -130,12 +132,14 @@ jobs:
         run: |
           set -euo pipefail
           origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
-          curl -fsS --connect-timeout 10 --max-time 20 -o /dev/null "$origin/health/ready"
+          test "$origin" = 'https://app.ms.go.kg/core'
+          curl -fsS --connect-timeout 10 --max-time 20 "$origin/health/ready" > "$RUNNER_TEMP/marina-qa-ready.json"
           curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-qa-mode.json"
           python3 - <<'PY'
           import json,os
           p=os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-mode.json')
+          ready=json.load(open(os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-ready.json')))
+          assert ready.get('status')=='ready' and ready.get('service')=='marina-smart-core' and ready.get('property')=='MARINA_FINAL_QA', 'Unexpected QA environment'
           d=json.load(open(p))
           assert d.get('mode')=='single_property', 'QA auth mode is not single-property'
           print('QA_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
