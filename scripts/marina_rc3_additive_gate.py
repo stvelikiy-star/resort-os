@@ -103,7 +103,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "a731aeec650163d590eccc671f950209a9842548",
-    "services/api/app/owner_accounting_postings.py": "7e8de0d7a769b741717826d2566f4080ec1e22a5",
+    "services/api/app/owner_accounting_postings.py": "63bb862111c9c52ad7958b02cebbcf1af82016ce",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "169705fb329563a9599657b98f537ab0cfb403ce",

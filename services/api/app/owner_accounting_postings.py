@@ -147,10 +147,13 @@ async def certify_revenue_source(body:RevenueSourceCertification,request:Request
                     "reviewedById","grossAmountKgs","taxAmountKgs",
                     "netRevenueKgs","policyVersion",reason,
                     "reductionAmountKgs","reductionBasis","correctionEventIds")
-                   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id""",
+                   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                   ON CONFLICT (id) DO NOTHING RETURNING id""",
                 body.id,pid,body.source_event_id,body.evidence_document_id,
                 actor,gross,body.tax_amount_kgs,net,body.policy_version,body.reason,
                 body.reduction_amount_kgs,body.reduction_basis,ids)
+            if row is None:
+                raise HTTPException(409,detail={"code":"REVENUE_SOURCE_CERTIFICATION_CONFLICT"})
             await conn.execute(
                 """INSERT INTO audit_logs
                    (id,"propertyId","actorType","actorId",action,resource,
@@ -292,9 +295,12 @@ async def post_approved_proposal(proposal_id:uuid.UUID,body:PostingAction,
                    id,"propertyId","proposalId","decisionId",action,
                    "accountingDate","policyVersion","postedById",
                    "sourceCompletenessAttested",reason)
-                   VALUES($1,$2,$3,$4,'POST',$5,$6,$7,true,$8) RETURNING *""",
+                   VALUES($1,$2,$3,$4,'POST',$5,$6,$7,true,$8)
+                   ON CONFLICT (id) DO NOTHING RETURNING *""",
                 body.id,pid,proposal_id,approval["id"],proposal["accountingDate"],
                 proposal["policyVersion"],actor,body.reason)
+            if row is None:
+                raise HTTPException(409,detail={"code":"ACCOUNTING_POSTING_ID_CONFLICT"})
             for r in original:
                 await conn.execute(
                     """INSERT INTO owner_accounting_posting_lines
@@ -344,9 +350,12 @@ async def reverse_posting(posting_id:uuid.UUID,body:PostingAction,request:Reques
                    (id,"propertyId","proposalId","decisionId",action,"reversesId",
                     "accountingDate","policyVersion","postedById",
                     "sourceCompletenessAttested",reason)
-                   VALUES($1,$2,$3,$4,'REVERSE',$5,$6,$7,$8,true,$9) RETURNING *""",
+                   VALUES($1,$2,$3,$4,'REVERSE',$5,$6,$7,$8,true,$9)
+                   ON CONFLICT (id) DO NOTHING RETURNING *""",
                 body.id,pid,original["proposalId"],decision["id"],posting_id,
                 original["accountingDate"],original["policyVersion"],actor,body.reason)
+            if row is None:
+                raise HTTPException(409,detail={"code":"ACCOUNTING_REVERSAL_ID_CONFLICT"})
             lines=await conn.fetch(
                 """SELECT * FROM owner_accounting_posting_lines WHERE "propertyId"=$1
                    AND "postingId"=$2 ORDER BY "lineNo" """,pid,posting_id)
