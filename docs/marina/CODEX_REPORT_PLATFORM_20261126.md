@@ -44,3 +44,6 @@ Exact candidate 82a14ef8697fa982172a47d5ead9151c7e7e0c1f, #615 Draft, mergeable.
 
 ## Stage 1.3 / OWNER accounting decision conflict, 2026-11-30
 At 2ff6631ee822fc24fd21519d1a09293307fa8651, zz128 declares a globally unique decision id. Existing API only checks replay by property/proposal/action; reusing an id for a different decision could raise an unhandled unique violation. Targeted fix: INSERT ON CONFLICT (id) DO NOTHING RETURNING id, return existing generic 409 ACCOUNTING_DECISION_CONFLICT on collision before audit write. Exact replay, owner independence, source verification, staging feature guard and append-only DB checks retained. Updated matching source blob pin. No migrations, deployment or manual CI run. Functional validation pending automatic CI; stage 1 not yet accepted.
+
+## 2026-11-30 — Stage 1 integrity gate correction
+At 849d72c84fc2c37f300bdcf5715b3e2f114e2d13, 78/86 PR workflow runs succeeded, 5 running, 3 failed. Logs of runs 46411425497, 46411425461, 46411425361 independently show the identical RC3 reviewed blob mismatch for owner_accounting_journal.py. Corrected the second existing exact blob pin in marina_rc3_additive_gate.py and its own pin in November boundary verifier, retaining all checks. No changes to financial implementation, no manual CI rerun, no environment changes. New HEAD validation pending; stage 1 remains open.
