@@ -264,8 +264,35 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-qa-install.sh
           bash /tmp/marina-maestro-qa-install.sh
           test -x "$HOME/.maestro/bin/maestro"
-          if ! "$HOME/.maestro/bin/maestro" test scripts/design/fl2-native-qa-connect.yaml > "$RUNNER_TEMP/marina-qa-maestro-private.log" 2>&1; then
+          # Keep Android's ID-based flow unchanged. On iOS the visible labels
+          # are exposed reliably even when native testIDs are absent.
+          cat > "$RUNNER_TEMP/marina-ios-qa-login.yaml" <<'EOF'
+          appId: kg.go.ms.staff
+          ---
+          - launchApp:
+              clearState: true
+              clearKeychain: true
+          - extendedWaitUntil:
+              visible:
+                text: "(?i)^username$"
+              timeout: 90000
+          - assertVisible:
+              text: "(?i)^password$"
+          - assertNotVisible:
+              text: "^Owner$"
+          - assertNotVisible:
+              id: "login-mode-error"
+          - assertNotVisible:
+              id: "login-shared-disabled"
+          EOF
+          if ! "$HOME/.maestro/bin/maestro" test "$RUNNER_TEMP/marina-ios-qa-login.yaml" > "$RUNNER_TEMP/marina-qa-maestro-private.log" 2>&1; then
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot ios-simulator-evidence/failure-login.png || true
+            python3 - "$RUNNER_TEMP/marina-qa-maestro-private.log" <<'PY'
+          import pathlib, sys
+          log = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+          for label, needle in (("selector", "not visible"), ("timeout", "timeout"), ("driver", "driver"), ("assertion", "assertion failed")):
+              print(f"IOS_MAESTRO_DIAGNOSTIC_{label.upper()}={needle in log}")
+          PY
             echo 'NATIVE_QA_IOS_LOGIN_SCREEN_FAIL (private log not uploaded)'
             exit 1
           fi

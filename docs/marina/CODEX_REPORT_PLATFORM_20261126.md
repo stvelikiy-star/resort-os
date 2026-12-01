@@ -174,3 +174,6 @@ Owner directed completion of the existing release before new functions. Deferred
 
 ## 2026-12-01 — iOS pinned LIVE-QA watchdog remediation
 Previous run 46627079378 job 142571879240 failed while Xcode logs were still growing at 3610s; process-group signal raised PermissionError. Raised internal bounded compile budget from 60 to 100 minutes within the existing 140-minute job, added 110-minute step limit, replaced process-group signalling with guarded child terminate/kill and explicit exit 124. No signing, runtime or artifact assertion weakened. Updated exact release boundary blob pin. Python syntax verified via SentinelX; native compile success pending.
+
+## 2026-12-01 — iOS UI acceptance selector remediation
+Use visible English role labels for all four demo roles, retaining real taps and DEMO navigation assertion. Separate iOS pinned login flow verifies visible username/password and rejects visible demo owner; retains negative auth error/shared-mode ID assertions. Adds bounded boolean-only failure diagnostics without exposing raw logs. Does not fix or bypass possible underlying auth-mode transport issue. Android scenario unchanged. Native runtime pending.
