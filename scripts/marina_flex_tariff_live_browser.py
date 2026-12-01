@@ -147,7 +147,7 @@ def run():
         ]:
             open_card(page, hotel)
             row = page.locator("tr").filter(has_text=title)
-            for value in ["BUSINESS", "v1", discount, total, "DRAFT"]:
+            for value in ["BUSINESS", "v1", discount, total, "Draft"]:
                 expect(row).to_contain_text(value)
             expect(page.locator("tr").filter(has_text="QA Beta" if hotel == HOTEL_A else "QA Alpha")).to_have_count(0)
         rows = pg_rows()
@@ -221,8 +221,10 @@ def run():
         expect(page.get_by_role("heading",name="Contact history",exact=True)).to_be_visible()
         expect(page.get_by_text("Updated synthetic contact",exact=True)).to_be_visible()
         expect(page.get_by_text("Synthetic hotel contact",exact=True)).to_be_visible()
+        page.locator('[data-hotel-tab="subscription"]').click()
+        page.locator(f'[data-agreement-offer="{launch["id"]}"]').click()
         agreement=page.locator("#agreement-draft-form")
-        agreement.locator('[name="offer_id"]').select_option(launch["id"])
+        expect(agreement.locator('[name="offer_id"]')).to_have_value(launch["id"])
         with page.expect_response(ORIGIN+"/api/actions/agreement-drafts") as submitted:
             agreement.locator('button[type="submit"]').click()
         response=submitted.value
