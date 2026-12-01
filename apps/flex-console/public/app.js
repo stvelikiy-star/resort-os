@@ -678,12 +678,25 @@ async function subscriptionNoticesPanel(){
  const l=subscriptionNoticeLabels(),r=await api('/v1/platform/subscription-notices');
  return '<section class="panel"><h2>'+safe(l.title)+' · '+safe(r.total)+'</h2>'+info(l.scope,'info')+(r.notices.length?table([t('hotel'),t('packageType'),t('status'),t('period'),t('actions')],r.notices.map(n=>'<tr><td>'+safe(n.display_name)+'</td><td>'+safe(n.package_kind)+'</td><td>'+safe(l[n.kind])+'</td><td>'+safe(n.due_on)+' · '+safe(n.days_remaining===0?l.today:n.days_remaining>0?n.days_remaining+' '+l.days:Math.abs(n.days_remaining)+' '+l.overdue)+'</td><td><button class="outline" type="button" data-notice-hotel="'+safe(n.hotel_id)+'">'+safe(t('open'))+'</button></td></tr>')):empty(l.none))+(r.total>r.notices.length?'<p>'+safe(l.limit)+' '+safe(r.notices.length)+' / '+safe(r.total)+'</p>':'')+'</section>';
 }
+function commercialAnalyticsLabels(){
+ return ({ru:{title:'Коммерческие показатели FLEX',note:'Все гостиницы. Состояния подписок на сегодня; операции за выбранный период. Суммы QA не являются фактической выручкой или прибылью. Месячный эквивалент — сумма действующих тестовых подписок, делённая на срок в месяцах.',total:'Всего гостиниц',new:'Новые регистрации',active:'Активные гостиницы',pending:'Ожидают',archived:'Архив',current:'Действующие тестовые периоды',scheduled:'Будущие периоды',expired:'Завершённые периоды',grace:'Льгота',expiredGrace:'Льгота завершена',suspended:'Приостановлены',cancelled:'Отменены',trials:'Активные пробные периоды',monthly:'Месячный эквивалент QA',annual:'Годовой эквивалент QA',cash:'Тестовые операции за период',receipts:'Тестовые оплаты',refunds:'Тестовые возвраты',net:'Нетто тестовых оплат',partners:'Партнёрский журнал QA',accruals:'Начисления',reversals:'Сторно',payouts:'Тестовые выплаты',investors:'Инвестиционный журнал QA',contributions:'Тестовые взносы',daily:'Динамика оплат по дням',unknown:'Не подтверждено',profit:'Фактическая прибыль'},kg:{title:'FLEX коммерциялык көрсөткүчтөрү',note:'Бардык мейманканалар. Жазылуу абалы бүгүнкү күнгө, операциялар тандалган мөөнөткө. QA суммалары чыныгы киреше же пайда эмес.',total:'Бардык мейманканалар',new:'Жаңы каттоолор',active:'Активдүү мейманканалар',pending:'Күтүүдө',archived:'Архив',current:'Учурдагы тесттик мөөнөттөр',scheduled:'Келечектеги мөөнөттөр',expired:'Аяктаган мөөнөттөр',grace:'Жеңилдик',expiredGrace:'Жеңилдик аяктады',suspended:'Токтотулган',cancelled:'Жокко чыгарылган',trials:'Активдүү сыноо мөөнөттөрү',monthly:'QA айлык эквиваленти',annual:'QA жылдык эквиваленти',cash:'Мезгилдеги тесттик операциялар',receipts:'Тесттик төлөмдөр',refunds:'Тесттик кайтаруулар',net:'Тесттик таза төлөмдөр',partners:'Өнөктөштүн QA журналы',accruals:'Эсептөөлөр',reversals:'Жокко чыгаруу',payouts:'Тесттик төлөмдөр',investors:'Инвестициялык QA журнал',contributions:'Тесттик салымдар',daily:'Күндүк төлөм динамикасы',unknown:'Ырасталган жок',profit:'Чыныгы пайда'},en:{title:'FLEX commercial indicators',note:'All hotels. Subscription states as of today; events for selected period. QA totals are not actual revenue or profit. Monthly equivalent uses current synthetic term totals divided by their months.',total:'Total hotels',new:'New registrations',active:'Active hotels',pending:'Pending',archived:'Archived',current:'Current test terms',scheduled:'Scheduled terms',expired:'Expired terms',grace:'Grace',expiredGrace:'Grace expired',suspended:'Suspended',cancelled:'Cancelled',trials:'Active trials',monthly:'QA monthly equivalent',annual:'QA annualized equivalent',cash:'Period test cash events',receipts:'Test receipts',refunds:'Test refunds',net:'Net simulated receipts',partners:'Partner QA journal',accruals:'Accruals',reversals:'Reversals',payouts:'Test payouts',investors:'Investor QA journal',contributions:'Test contributions',daily:'Daily cash trend',unknown:'Not verified',profit:'Actual profit'}})[state.lang];
+}
+async function commercialAnalyticsPanel(){
+ const l=commercialAnalyticsLabels(),r=await api('/v1/platform/commercial-analytics?period='+state.period),h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal;
+ const cards=(pairs)=>'<div class="grid two">'+pairs.map(([key,v])=>kv(l[key],v)).join('')+'</div>';
+ const m=v=>money(v,'KGS');
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
+ cards([['total',h.total],['new',h.new_in_period],['active',h.active],['pending',h.pending],['archived',h.archived],['trials',r.active_trials],['current',q.current_terms],['scheduled',q.scheduled_terms],['expired',q.expired_terms],['grace',q.grace_terms],['expiredGrace',q.expired_grace_terms],['suspended',q.suspended_terms],['cancelled',q.cancelled_terms],['monthly',m(r.monthly_equivalent)],['annual',m(r.annualized_equivalent)],['profit',l.unknown]])+'</section>'+
+ '<section class="panel"><h2>'+safe(l.cash)+'</h2>'+cards([['receipts',m(c.receipts)],['refunds',m(c.refunds)],['net',m(c.net)]])+'<h3>'+safe(l.daily)+'</h3>'+((r.daily_cash||[]).length?table([t('period'),l.receipts,l.refunds],r.daily_cash.map(x=>'<tr><td>'+safe(x.day)+'</td><td>'+m(x.receipts)+'</td><td>'+m(x.refunds)+'</td></tr>')):empty(t('noData')))+'<button type="button" class="outline" data-analytics-export="'+safe(JSON.stringify(r.daily_cash||[]))+'">'+safe(t('export'))+'</button></section>'+
+ '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<h2>'+safe(l.investors)+'</h2>'+cards([['contributions',m(i.contributions)],['payouts',m(i.payouts)]])+'<button class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>';
+}
 async function overview(){
  const results=await Promise.allSettled([api('/v1/hotels'),api('/v1/catalog'),api('/v1/platform/partner-earnings-summary?period='+state.period)]);
  const h=results[0].status==='fulfilled'?results[0].value:null;
  const c=results[1].status==='fulfilled'?results[1].value:null;
  const e=results[2].status==='fulfilled'?results[2].value:null;
  if(!h&&!c&&!e) throw results[0].reason;
+ const analytics=state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await commercialAnalyticsPanel().catch(err=>info(commercialAnalyticsLabels().title+': '+err.message,'error')):'';
  const notices=state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await subscriptionNoticesPanel().catch(err=>info(subscriptionNoticeLabels().title+': '+err.message,'error')):'';
  const sectionNames=[t('hotels'),t('features'),t('obligations')];
  const degraded=results.map((r,i)=>r.status==='rejected'
@@ -693,7 +706,7 @@ async function overview(){
  '<div class="grid two"><section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(h?.length?hotelTable(h.slice(0,5)):empty(t('noHotels')))+
  '<button class="subtle" type="button" data-view="hotels">'+safe(t('back'))+' →</button></section><section class="panel"><h2>'+safe(t('obligations'))+'</h2>'+
  (e?earningsSummary(e):empty(t('noPartners')))+'<button class="subtle" type="button" data-view="obligations">'+safe(t('go'))+' →</button></section></div>'+
- notices+info(t('warning'),'info');
+ analytics+notices+info(t('warning'),'info');
 }
 function hotelTable(items){return table([t('hotel'),t('status'),t('currency'),t('actions')],items.map(h=>'<tr><td>'+safe(h.name)+'</td><td><span class="chip">'+safe(h.status)+'</span></td><td>'+safe(h.currency)+'</td><td><button class="subtle" type="button" data-hotel="'+safe(h.id)+'">'+safe(t('open'))+' →</button></td></tr>'))}
 async function hotelList(){
@@ -1349,6 +1362,9 @@ main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-analytics-export')){
+  const rows=JSON.parse(b.dataset.analyticsExport),l=commercialAnalyticsLabels();saveCsv('FLEX-QA-cash-'+state.period,['QA ONLY',t('period'),l.receipts,l.refunds],rows.map(x=>['QA_ONLY',x.day,x.receipts,x.refunds]));return;
+ }
  if(b.hasAttribute('data-investor-schedule-export')){
   const rows=JSON.parse(b.dataset.investorScheduleExport),l=investorScheduleLabels();
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;

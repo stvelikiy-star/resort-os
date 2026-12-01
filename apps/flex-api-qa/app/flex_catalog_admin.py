@@ -1996,6 +1996,81 @@ async def append_partner_financial_event(payload: PartnerFinancialEventRequest,r
             return {**dict(saved),"amount":str(saved["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
 
 
+@app.get("/v1/platform/commercial-analytics")
+async def commercial_analytics(request: Request,period: str=Query("month",pattern="^(day|week|month)$"),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """All-hotel QA aggregates; never assert actual cash, MRR or profitability."""
+    from .flex_partner_portal import _window
+    require_admin(principal)
+    start,end=_window(period)
+    today=end.astimezone(ZoneInfo("Asia/Bishkek")).date()
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await as_writer(conn,principal)
+            hotels=await conn.fetchrow("""SELECT count(*) AS total,
+                count(*) FILTER (WHERE status='ACTIVE') AS active,
+                count(*) FILTER (WHERE status='PENDING') AS pending,
+                count(*) FILTER (WHERE status='ARCHIVED') AS archived,
+                count(*) FILTER (WHERE created_at>=$1 AND created_at<=$2) AS new_in_period
+                FROM flex_hotels""",start,end)
+            terms=await conn.fetchrow("""WITH terms AS (
+                SELECT q.hotel_id,p.subscription_term_total,p.term_months,p.period_start,p.period_end_exclusive,
+                CASE WHEN l.action='CANCEL' THEN 'CANCELLED'
+                WHEN l.action='SUSPEND' THEN 'SUSPENDED'
+                WHEN l.action='GRACE' AND l.grace_end_exclusive>$1::date THEN 'GRACE'
+                WHEN l.action='GRACE' THEN 'GRACE_EXPIRED'
+                WHEN p.period_start>$1::date THEN 'SCHEDULED'
+                WHEN p.period_end_exclusive<=$1::date THEN 'EXPIRED'
+                ELSE 'CURRENT' END AS state
+                FROM flex_qa_subscription_activations q
+                JOIN flex_commercial_agreement_versions a ON a.id=q.agreement_id AND a.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                JOIN flex_hotels h ON h.id=q.hotel_id AND h.status IN ('ACTIVE','PENDING')
+                LEFT JOIN LATERAL (SELECT action,grace_end_exclusive FROM flex_qa_subscription_lifecycle
+                WHERE agreement_id=q.agreement_id ORDER BY revision DESC LIMIT 1) l ON true
+                WHERE a.state='DRAFT'
+            ) SELECT count(*) FILTER (WHERE state='CURRENT') AS current_terms,
+                count(*) FILTER (WHERE state='SCHEDULED') AS scheduled_terms,
+                count(*) FILTER (WHERE state='EXPIRED') AS expired_terms,
+                count(*) FILTER (WHERE state='GRACE') AS grace_terms,
+                count(*) FILTER (WHERE state='GRACE_EXPIRED') AS expired_grace_terms,
+                count(*) FILTER (WHERE state='SUSPENDED') AS suspended_terms,
+                count(*) FILTER (WHERE state='CANCELLED') AS cancelled_terms,
+                count(DISTINCT hotel_id) FILTER (WHERE state='CURRENT') AS current_hotels,
+                coalesce(sum(subscription_term_total/nullif(term_months,0)) FILTER (WHERE state='CURRENT'),0) AS monthly_equivalent
+                FROM terms""",today)
+            trials=await conn.fetchval("""SELECT count(*) FROM flex_installation_completions i
+                JOIN flex_hotels h ON h.id=i.hotel_id WHERE h.status IN ('ACTIVE','PENDING')
+                AND i.trial_start<=$1 AND i.trial_end_exclusive>$1""",today)
+            cash=await conn.fetchrow("""SELECT
+                coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) AS receipts,
+                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds,
+                count(*) AS event_count FROM flex_qa_cash_events
+                WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            trend=await conn.fetch("""SELECT (created_at AT TIME ZONE 'Asia/Bishkek')::date AS day,
+                coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) AS receipts,
+                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds
+                FROM flex_qa_cash_events WHERE created_at>=$1 AND created_at<=$2
+                GROUP BY 1 ORDER BY 1""",start,end)
+            partner=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='ACCRUAL'),0) AS accruals,
+                coalesce(sum(amount) FILTER (WHERE action='REVERSAL'),0) AS reversals,
+                coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
+                FROM flex_qa_partner_financial_events WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            investment=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='TEST_CONTRIBUTION'),0) AS contributions,
+                coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
+                FROM flex_qa_investor_financial_events WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            def amounts(row):
+                return {k:f"{v:.2f}" if isinstance(v,Decimal) else v for k,v in dict(row).items()}
+            monthly=terms["monthly_equivalent"]
+            return {"mode":"SYNTHETIC_QA_ONLY","period":period,"as_of":today,"hotel_counts":dict(hotels),
+                "terms":amounts(terms),"active_trials":trials,
+                "monthly_equivalent":f"{monthly:.2f}","annualized_equivalent":f"{monthly*12:.2f}",
+                "cash":{**amounts(cash),"net":f"{cash['receipts']-cash['refunds']:.2f}"},
+                "daily_cash":[amounts(r) for r in trend],"partner_journal":amounts(partner),
+                "investor_journal":amounts(investment),"actual_revenue":None,"actual_profit":None,
+                "actual_payouts":None,"payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/commercial-center")
 async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
