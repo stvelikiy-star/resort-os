@@ -6,6 +6,12 @@ import { createHash } from "node:crypto";
 
 export function assertApprovedProfileShell(shell) {
   const shellPath = "apps/admin/components/AdminShell.tsx";
+  // P0 owner-approved Inbox role and permission-checked navigation are an
+  // exact reviewed delta, not a general exception for future AdminShell edits.
+  const p0Shell=execFileSync('git',['show','d13919018a9b58e2b55feae4001004dff4d02dbd:'+shellPath],{encoding:'utf8'});
+  if (shell === p0Shell) {
+    shell=execFileSync('git',['show','d87352741cdf71f1172e5cee4ecd46fb524ef041:'+shellPath],{encoding:'utf8'});
+  }
   const previousShell=execFileSync('git',['show','4f2548b827d282d9eae6988336a8a033be1682af:'+shellPath],{encoding:'utf8'});
   const actionBlock=source=>{
   const start=source.indexOf('        <div className="admin-shell-actions">');

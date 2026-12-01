@@ -48,6 +48,7 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
     "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
     "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
     "apps/admin/components/AdminShell.tsx": "2bac782bea9ad54eb0834a2a6ad2eefe5ff09fa3",
@@ -129,7 +130,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "scripts/marina_owner_posting_api_ci.py": "9028185d6f1bc009f71084a4374551bc54f00fc5",
     "services/api/app/owner_revenue_source_journal.py": "a748840fcce9904dbb4e52fe20c9ff6163bd9375",
     "scripts/marina_owner_expense_posting_ci.py": "3c5879734d3bff96269559b1aa08e25adfe937c2",
-    "scripts/marina_owner_served_cogs_posting_ci.py": "75bb2cc1fb85ff6379ec0b8010115a4aad6b290b",
+    "scripts/marina_owner_served_cogs_posting_ci.py": "345a698bd3a6e8a2ec28e545f4cb93550bd16b9a",
     "scripts/test_owner_recognition_policy.py": "7a856095b84319c654c9b536f763e1d763cf790a",
     ".github/workflows/marina-owner-recognition-policy-ci.yml": "7965e38127aaf6a9ffe73f0c0ce755425d36d6e1",
     "scripts/test_owner_accounting_decision_evidence.py": "fcc8c6f8f9da2496ae39d7d7ffdf960a093f9a89",

@@ -52,6 +52,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
     "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
     "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
     "apps/admin/components/AdminShell.tsx": "2bac782bea9ad54eb0834a2a6ad2eefe5ff09fa3",
@@ -95,7 +96,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "239d516d00db9a047c53be0a0a7ffad23675aa1c",
+    "scripts/marina_rc3_additive_gate.py": "01ec95a2d0d889d5e6f29e6ac35a688aa52cc074",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -172,7 +173,7 @@ APPROVED_P0_BLOBS = {
     "packages/database/prisma/migrations/zz138_marina_owner_full_cancellation_certificate_20261125/migration.sql": "ae173a21c1fcfd3f478d72cd55a2abd8d6bcbdfc",
     "packages/database/prisma/migrations/zz139_marina_partial_refund_evidence_foundation_20261125/migration.sql": "200faedd41491e059e1f09e13f0991d2f75282e2",
     "scripts/marina_owner_expense_posting_ci.py": "3c5879734d3bff96269559b1aa08e25adfe937c2",
-    "scripts/marina_owner_served_cogs_posting_ci.py": "75bb2cc1fb85ff6379ec0b8010115a4aad6b290b",
+    "scripts/marina_owner_served_cogs_posting_ci.py": "345a698bd3a6e8a2ec28e545f4cb93550bd16b9a",
     "packages/database/prisma/migrations/zz129_marina_owner_accounting_postings_20261125/migration.sql": "d26106e29e9314bd3260564a6f32312b0fd159d1",
     "packages/database/prisma/migrations/zz130_marina_owner_revenue_accounting_certification_20261125/migration.sql": "8840cd3bab57fa87a068e52ef769dd137f0f5e51",
     "scripts/test_owner_recognition_policy.py": "7a856095b84319c654c9b536f763e1d763cf790a",
