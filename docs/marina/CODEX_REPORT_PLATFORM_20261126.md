@@ -156,3 +156,6 @@ Added property-scoped OWNER-only immutable diagnostic review snapshots for elaps
 
 ## 2026-12-01 — precise package entitlement reconciliation
 Require each entitlement's own current delivery review, certificate snapshot and exact unreversed posting before clearing package allocation blockers. Keep cross-period rights, unmatched or unbalanced sources and unverified partial delivery blocked. No final period seal or recognized profit authorization. Runtime acceptance pending.
+
+## 2026-12-01 — posted ledger period close (zz147)
+Added explicit independent OWNER close endpoint, immutable close record and generated posted-ledger contribution, overlapping-period exclusion, revalidation of saved diagnostics and database journal write guards. This seals only the posted accounting journal, not all operational sources; external/full recognized profit remains unavailable. The API is still staging gated. Registry 72 migrations, 129 critical constraints. Runtime validation pending; no production mutation. SQL SHA256 426dd092c5f102bdbb699f6c9e008e83d8f6a0cde6d1950cc3fc4c2adb1bd2d6.

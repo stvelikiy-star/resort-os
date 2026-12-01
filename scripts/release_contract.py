@@ -81,6 +81,7 @@ EXPECTED_MIGRATIONS = (
     "zz144_marina_owner_partial_refund_reconciliation_20261201",
     "zz145_marina_owner_partial_package_reduction_20261201",
     "zz146_marina_owner_period_review_snapshots_20261201",
+    "zz147_marina_owner_ledger_period_close_20261201",
 )
 
 # Explicit business/data-integrity CHECK/EXCLUDE constraints whose loss must make
@@ -176,6 +177,8 @@ CRITICAL_CONSTRAINTS = frozenset(
         "owner_period_review_dates_check",
         "owner_period_review_reason_check",
         "owner_period_review_snapshot_check",
+        "owner_period_close_dates_check",
+        "owner_period_close_reason_check",
         "owner_package_delivery_action_check",
         "owner_package_delivery_portion_check",
         "owner_package_delivery_amount_check",

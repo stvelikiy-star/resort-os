@@ -1121,6 +1121,82 @@ async def list_period_reviews(request:Request,from_date:date=Query(),to_date:dat
         return {"items":[period_review_view(row) for row in rows],"period_sealed":False}
 
 
+class PeriodClose(PostingAction):
+    review_id: uuid.UUID
+    document_completeness_attested: bool
+
+
+def period_close_view(row):
+    return {"id":str(row["id"]),"review_id":str(row["reviewId"]),
+            "from_date":row["fromDate"].isoformat(),"to_date":row["toDate"].isoformat(),
+            "closed_by_id":str(row["closedById"]),"created_at":row["createdAt"].isoformat(),
+            "status":"POSTED_LEDGER_CLOSED","currency":"KGS",
+            "closed_ledger_revenue_kgs":str(row["revenueKgs"]),
+            "closed_ledger_expenses_kgs":str(row["expenseKgs"]),
+            "closed_ledger_profit_kgs":str(row["profitKgs"]),
+            "period_sealed":True,"scope":"POSTED_LEDGER_ONLY",
+            "recognized_profit_kgs":None}
+
+
+@router.post("/period-close",status_code=201)
+async def close_period(body:PeriodClose,request:Request,user=Depends(owner_only)):
+    """Seal the reviewed posted ledger, not unimplemented external accounting."""
+    posting_guard()
+    if body.document_completeness_attested is not True:
+        raise HTTPException(422,detail={"code":"OWNER_PERIOD_DOCUMENT_ATTESTATION_REQUIRED"})
+    async with request.app.state.db.acquire() as conn:
+        async with conn.transaction():
+            pid=await trusted_property_id(conn,user)
+            actor=uuid.UUID(str(user["id"]))
+            # The shared journal lock precedes the property lock used by posting
+            # triggers. Use a fresh READ COMMITTED snapshot after acquiring it.
+            await conn.execute("LOCK TABLE owner_accounting_postings, owner_accounting_posting_lines IN SHARE ROW EXCLUSIVE MODE")
+            await conn.execute('SELECT id FROM properties WHERE id=$1 FOR UPDATE',pid)
+            prior=await conn.fetchrow(
+                'SELECT * FROM owner_accounting_period_closes WHERE "propertyId"=$1 AND id=$2',pid,body.id)
+            if prior:
+                if prior["reviewId"]!=body.review_id or prior["closedById"]!=actor or prior["reason"]!=body.reason:
+                    raise HTTPException(409,detail={"code":"OWNER_PERIOD_CLOSE_CONFLICT"})
+                return {**period_close_view(prior),"already_processed":True}
+            review=await conn.fetchrow(
+                'SELECT * FROM owner_accounting_period_reviews WHERE "propertyId"=$1 AND id=$2',pid,body.review_id)
+            if not review:
+                raise HTTPException(404,detail={"code":"OWNER_PERIOD_REVIEW_NOT_FOUND"})
+            if review["reviewedById"]==actor:
+                raise HTTPException(409,detail={"code":"OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED"})
+            tz=await conn.fetchval('SELECT timezone FROM properties WHERE id=$1',pid)
+            if not tz:
+                raise HTTPException(503,detail={"code":"PROPERTY_TIMEZONE_UNAVAILABLE"})
+            # Compare the full live diagnostic, not only its monetary totals.
+            saved=period_review_view(review)["snapshot"]
+            fresh=await period_coverage(conn,pid,review["fromDate"],review["toDate"],tz)
+            if fresh!=saved or fresh["period_close_preparation"]["operational_reconciliation_blockers"]:
+                raise HTTPException(409,detail={"code":"OWNER_PERIOD_RECONCILIATION_CHANGED",
+                    "blockers":fresh["period_close_preparation"]["operational_reconciliation_blockers"]})
+            totals=fresh["posted_ledger_subtotals"]
+            try:
+                row=await conn.fetchrow(
+                    """INSERT INTO owner_accounting_period_closes
+                       (id,"propertyId","reviewId","closedById","fromDate","toDate",reason,"revenueKgs","expenseKgs")
+                       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
+                    body.id,pid,body.review_id,actor,review["fromDate"],review["toDate"],body.reason,
+                    Decimal(totals["revenue_kgs"]),Decimal(totals["expense_cogs_kgs"]))
+            except (asyncpg.CheckViolationError,asyncpg.UniqueViolationError) as exc:
+                raise HTTPException(409,detail={"code":"OWNER_PERIOD_CLOSE_CONFLICT"}) from exc
+            return {**period_close_view(row),"already_processed":False}
+
+
+@router.get("/period-close")
+async def list_closed_periods(request:Request,user=Depends(owner_only)):
+    posting_guard()
+    async with request.app.state.db.acquire() as conn:
+        pid=await trusted_property_id(conn,user)
+        rows=await conn.fetch(
+            """SELECT * FROM owner_accounting_period_closes WHERE "propertyId"=$1
+               ORDER BY "toDate" DESC,id LIMIT 100""",pid)
+        return {"items":[period_close_view(row) for row in rows]}
+
+
 class PartialRefundReview(PostingAction):
     reservation_id: uuid.UUID
     payment_id: uuid.UUID
