@@ -732,10 +732,9 @@ function hotelEditText(key){
  const labels={ru:{edit:'Редактировать гостиницу',save:'Сохранить',saved:'Название сохранено'},kg:{edit:'Мейманкананы түзөтүү',save:'Сактоо',saved:'Аталышы сакталды'},en:{edit:'Edit hotel',save:'Save',saved:'Hotel name saved'}};
  return (labels[state.lang]||labels.ru)[key];
 }
-async function hotelNameForm(id){
+async function hotelNameForm(id,knownHotel=null){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_onboarding_enabled)return '';
- const hotels=await api('/v1/hotels');
- const hotel=hotels.find(h=>h.id===id);
+ const hotel=knownHotel||await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id));
  if(!hotel||!['PENDING','ACTIVE'].includes(hotel.status))return '';
  return '<section class="panel spacing-top"><h2>'+safe(hotelEditText('edit'))+'</h2><form id="hotel-name-form" data-id="'+safe(id)+'">'+
  '<label for="hotel-edit-name">'+safe(t('name'))+'</label><br><input id="hotel-edit-name" name="display_name" required minlength="2" maxlength="180" value="'+safe(hotel.name)+'">'+
@@ -749,6 +748,7 @@ async function submitHotelName(form){
   const result=await postQaLink('hotels/'+form.dataset.id+'/name',{display_name:form.elements.display_name.value.trim(),expected_name:form.elements.expected_name.value});
   form.elements.expected_name.value=result.name;form.elements.display_name.value=result.name;
   output.textContent=hotelEditText('saved');
+  const subtitle=main.querySelector('.page-header .muted');if(subtitle&&state.hotelId===form.dataset.id)subtitle.textContent=result.name+' · '+(result.status||'');
  }catch(e){output.textContent=t('error')+': '+e.message;}
  finally{button.disabled=false;}
 }
@@ -884,7 +884,7 @@ function subscriptionModuleCell(x){
 }
 async function subscriptionPlanPanel(){
  const l=approvalLabels(),rows=await api('/v1/platform/subscription-plans?hotel_id='+state.hotelId);
- return '<section class="panel"><h2>'+safe(l.plan)+'</h2>'+info(l.note,'info')+(rows.length?table([t('packageType'),t('skuVersion'),l.term,t('period'),t('total'),l.setup,t('status'),subscriptionFinanceLabels().title,subscriptionFinanceLabels().next],rows.map(x=>'<tr data-plan-state="'+safe(x.state)+'" data-subscription-activated="'+safe(x.subscription_activated)+'"><td>'+safe(x.package_kind)+subscriptionModuleCell(x)+'</td><td>v'+safe(x.version)+'</td><td>'+safe(x.term_months)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+subscriptionLifecycleCell(x)+'</td><td>'+subscriptionFinanceCell(x)+'</td><td>'+subscriptionRenewalCell(x)+'</td></tr>')):empty(t('noData')))+'</section>';
+ return '<section class="panel"><h2>'+safe(l.plan)+'</h2>'+info(l.note,'info')+(rows.length?table([t('packageType'),t('skuVersion'),l.term,t('period'),t('total'),l.setup,t('status'),subscriptionFinanceLabels().title,subscriptionFinanceLabels().next],rows.map(x=>'<tr data-plan-agreement="'+safe(x.agreement_id)+'" data-plan-state="'+safe(x.state)+'" data-subscription-activated="'+safe(x.subscription_activated)+'"><td>'+safe(x.package_kind)+subscriptionModuleCell(x)+'</td><td>v'+safe(x.version)+'</td><td>'+safe(x.term_months)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+subscriptionLifecycleCell(x)+'</td><td>'+subscriptionFinanceCell(x)+'</td><td>'+subscriptionRenewalCell(x)+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 function invoiceDocumentLabels(){
  return ({ru:{download:'Скачать предварительный счёт',title:'ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ · QA',warning:'Не является счётом к оплате или фискальным документом. Налоги не рассчитаны. Не оплачивать.',reference:'Идентификатор документа',agreement:'Версия договора',modules:'Модули по зафиксированному предложению',monthly:'Цена модуля в месяц до скидки',subscription:'Подписка за период',implementation:'Внедрение',digest:'Контрольная сумма условий',currency:'Валюта',hotel:'ID гостиницы',created:'Создан',error:'Предварительный счёт недоступен или не соответствует условиям.'},kg:{download:'Алдын ала эсепти жүктөө',title:'АЛДЫН АЛА ЭСЕП · QA',warning:'Бул төлөнүүчү эсеп же фискалдык документ эмес. Салыктар эсептелген жок. Төлөбөңүз.',reference:'Документтин ID',agreement:'Келишимдин версиясы',modules:'Бекитилген сунуштагы модулдар',monthly:'Арзандатууга чейинки айлык баа',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',digest:'Шарттардын текшерүү суммасы',currency:'Валюта',hotel:'Мейманкананын ID',created:'Түзүлгөн',error:'Алдын ала эсеп жеткиликсиз же шарттарга туура келбейт.'},en:{download:'Download invoice preview',title:'INVOICE PREVIEW · QA',warning:'Not payable and not a fiscal document. Taxes not calculated. Do not pay.',reference:'Document ID',agreement:'Agreement version',modules:'Modules from immutable offer',monthly:'Monthly module price before discount',subscription:'Subscription term',implementation:'Implementation',digest:'Terms digest',currency:'Currency',hotel:'Hotel ID',created:'Created',error:'Invoice preview unavailable or inconsistent with terms.'}})[state.lang];
@@ -914,9 +914,13 @@ async function agreementPanel(){
  const selectedOffer=state.agreementOffer?.hotelId===state.hotelId?state.agreementOffer.id:null;
  const agreements=selectedOffer?r.agreements.filter(a=>a.source_offer_id===selectedOffer):r.agreements;
  const existingAgreement=selectedOffer&&agreements.length>0;
+ const selectedUsable=selectedOffer?usable.filter(x=>x.id===selectedOffer):usable;
+ const w=hotelWorkflowLabels();
  const previews=selectedOffer?r.previews.filter(p=>agreements.some(a=>a.id===p.agreement_version_id)):r.previews;
  return '<section class="panel"><h2>'+safe(l.agreements)+'</h2>'+info(l.note,'info')+
- (usable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+usable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
+ (selectedOffer?'<div class="formbar"><button type="button" data-open-agreements class="outline">'+safe(w.openAll)+'</button></div>':'')+
+ (selectedOffer&&!existingAgreement&&!selectedUsable.length?info(w.noOffer,'error'):'')+
+ (selectedUsable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+selectedUsable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
  (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
  '<h3>'+safe(l.previews)+'</h3>'+(previews.length?table([t('period'),t('total'),t('status'),t('actions')],previews.map(x=>'<tr><td>'+safe(x.period_start)+' — '+safe(x.period_end)+'</td><td>'+money(x.amount_before_unresolved_taxes,'KGS')+'</td><td>'+safe(x.status)+'</td><td><button class="outline" type="button" data-invoice-preview="'+safe(x.id)+'">'+safe(invoiceDocumentLabels().download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
@@ -1077,6 +1081,40 @@ function agentTermsPanel(r){
  if(!a)return '';
  return agentEmploymentSummary(a)+agentForecastPanel(a)+'<section class="panel"><h2>'+safe(l.terms)+'</h2><div class="grid two">'+kv(l.salary,money(a.monthly_salary,'KGS'))+kv(l.connection,money(a.connection_fee,'KGS'))+kv(l.addon,money(a.monthly_addon_fee,'KGS'))+kv(l.target,a.monthly_target)+'</div>'+info(l.eligible,'info')+'</section><section class="panel"><h2>'+safe(l.assigned)+'</h2>'+(h.length?table([t('hotel'),t('status'),t('periodStart')],h.map(x=>'<tr><td>'+safe(x.display_name)+'</td><td>'+safe(x.status)+'</td><td>'+safe(date(x.assigned_at))+'</td></tr>')):empty(t('noData')))+'</section>';
 }
+function hotelWorkflowLabels(){
+ return ({ru:{title:'Работа с гостиницей',note:'Выберите сохранённое предложение и продолжайте с его текущего этапа. Операции в режиме QA не изменяют доступ к PMS и реальные расчёты.',offer:'Тариф',agreement:'Договор',approval:'Согласование',acceptance:'Подтверждение клиента',activation:'Активация в QA',finance:'Тестовые расчёты',pending:'Ожидает',done:'Готово',createOffer:'Подготовить тариф',openAgreement:'Открыть выбранный договор',createAgreement:'Оформить договор',openPlan:'Перейти к подписке',openFinance:'Открыть журнал договора',openAll:'Все договоры',selectedMissing:'Выбранное предложение отсутствует. Откройте список договоров.',preview:'Предварительный счёт',stage:'Следующее действие',none:'Нет коммерческих предложений. Подготовьте первое предложение для этой гостиницы.',total:'Всего по условиям',name:'Гостиница',status:'Статус карточки',testOnly:'Только QA',notAccepted:'Подтвердите условия договора, чтобы открыть журнал.',noOffer:'Выбранный тариф не готов для оформления договора.'},kg:{title:'Мейманкана менен иштөө',note:'Сакталган сунушту тандап, учурдагы кадамдан улантыңыз. QA аракеттери PMS укуктарын жана чыныгы эсептешүүлөрдү өзгөртпөйт.',offer:'Тариф',agreement:'Келишим',approval:'Макулдашуу',acceptance:'Кардардын ырастоосу',activation:'QA активдештирүү',finance:'Тесттик эсептешүү',pending:'Күтүүдө',done:'Даяр',createOffer:'Тариф даярдоо',openAgreement:'Тандалган келишимди ачуу',createAgreement:'Келишим түзүү',openPlan:'Жазылууга өтүү',openFinance:'Келишимдин журналын ачуу',openAll:'Бардык келишимдер',selectedMissing:'Тандалган сунуш табылган жок. Келишимдердин тизмесин ачыңыз.',preview:'Алдын ала эсеп',stage:'Кийинки аракет',none:'Коммерциялык сунуш жок. Мейманкана үчүн биринчи сунушту даярдаңыз.',total:'Шарттар боюнча жалпы сумма',name:'Мейманкана',status:'Карточканын абалы',testOnly:'QA гана',notAccepted:'Журналды ачуу үчүн келишим шарттарын ырастоо керек.',noOffer:'Тандалган тариф келишим түзүүгө даяр эмес.'},en:{title:'Hotel workflow',note:'Choose a saved offer and continue at its current stage. QA operations do not alter PMS access or real settlement.',offer:'Tariff',agreement:'Agreement',approval:'Internal review',acceptance:'Customer acceptance',activation:'QA activation',finance:'Test settlement',pending:'Pending',done:'Recorded',createOffer:'Prepare tariff',openAgreement:'Open selected agreement',createAgreement:'Prepare agreement',openPlan:'Open subscription',openFinance:'Open agreement journal',openAll:'All agreements',selectedMissing:'Selected offer unavailable. Open the agreement list.',preview:'Invoice preview',stage:'Next action',none:'No commercial offers yet. Prepare the first offer for this hotel.',total:'Contract total',name:'Hotel',status:'Hotel status',testOnly:'QA only',notAccepted:'Accept the agreement terms before opening its journal.',noOffer:'Selected offer is not eligible for agreement creation.'}})[state.lang];
+}
+async function hotelWorkflowPanel(hotelId){
+ const l=hotelWorkflowLabels(),[offers,r,plans]=await Promise.all([
+  api('/v1/platform/tariff-packages?hotel_id='+hotelId),
+  api('/v1/platform/agreement-drafts?hotel_id='+hotelId),
+  api('/v1/platform/subscription-plans?hotel_id='+hotelId)]);
+ const ordered=offers.filter(x=>x.commercial_policy_version&&x.term_months).sort((a,b)=>b.version-a.version);
+ const button=(attribute,value,label)=>'<button type="button" class="outline" '+attribute+'="'+safe(value)+'">'+safe(label)+'</button>';
+ const steps=(label,done)=>'<p><strong>'+safe(label)+'</strong> · '+safe(done?l.done:l.pending)+'</p>';
+ const rows=ordered.map(o=>{
+  const a=r.agreements.find(x=>x.source_offer_id===o.id),approved=Boolean(a&&(r.approvals||[]).some(x=>x.agreement_id===a.id)),accepted=Boolean(a&&(r.acceptances||[]).some(x=>x.agreement_id===a.id)),preview=Boolean(a&&(r.previews||[]).some(x=>x.agreement_version_id===a.id)),plan=a&&plans.find(x=>x.agreement_id===a.id),active=Boolean(plan?.activated_at),f=plan?.test_finance;
+  const next=!a?l.createAgreement:!approved||!accepted||!preview?l.openAgreement:!active?l.openPlan:l.openFinance;
+  const action=!a||!approved||!accepted||!preview?button('data-agreement-offer',o.id,next):!active?button('data-workflow-plan',a.id,next):button('data-workflow-journal',a.id,next);
+  return '<article class="panel"><h3>'+safe(o.package_kind)+' · v'+safe(o.version)+'</h3><div class="grid two">'+kv(t('period'),o.period_start+' — '+o.period_end_exclusive)+kv(l.total,money((Number(o.subscription_term_total)+Number(o.implementation_total)).toFixed(2),'KGS'))+'</div><div class="grid two">'+steps(l.agreement,Boolean(a))+steps(l.approval,approved)+steps(l.acceptance,accepted)+steps(l.preview,preview)+steps(l.activation,active)+(f?kv(l.finance,money(f.outstanding,'KGS')+' · '+simulationLabels().debt):steps(l.finance,false))+'</div><div class="formbar">'+action+(a&&accepted&&next!==l.openFinance?button('data-workflow-journal',a.id,l.openFinance):'')+(a&&next!==l.openAgreement?button('data-agreement-offer',o.id,l.openAgreement):'')+'</div></article>';
+ });
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+'<div class="formbar">'+button('data-workflow-offer','new',l.createOffer)+button('data-open-agreements','all',l.openAll)+'</div>'+(rows.join('')||empty(l.none))+'</section>';
+}
+async function openHotelWorkflow(button,tab){
+ const hotel=state.hotelId,agreement=tab==='finance'?button.dataset.workflowJournal:button.dataset.workflowPlan;
+ state.hotelTab=tab;state.view='hotel';state.agreementOffer=null;
+ await render();
+ if(state.hotelId!==hotel||state.hotelTab!==tab)return;
+ if(tab==='finance'){
+  const form=main.querySelector('#synthetic-journal-open');
+  if(!form||![...form.elements.agreement_id.options].some(x=>x.value===agreement)){main.insertAdjacentHTML('afterbegin',info(hotelWorkflowLabels().notAccepted,'error'));return;}
+  form.elements.agreement_id.value=agreement;await openSyntheticJournal(form);
+  if(form.isConnected)form.scrollIntoView({block:'start',behavior:'smooth'});
+ }else{
+  const row=[...main.querySelectorAll('[data-plan-agreement]')].find(x=>x.dataset.planAgreement===agreement);
+  if(row)row.scrollIntoView({block:'center',behavior:'smooth'});
+ }
+}
 function hotelCardTabs(){
  const admin=state.me?.role==='SUPER_ADMIN';
  const sections=[['overview','hotelTabOverview'],['subscription','subscription'],['finance','hotelTabFinance'],['usage','hotelTabUsage']];
@@ -1091,7 +1129,8 @@ async function hotelDetail(){
  const id=state.hotelId;
  if(!/^[0-9a-fA-F-]{36}$/.test(id||'')) return heading(t('noSelected'))+empty(t('noSelected'));
  const tabBar=hotelCardTabs();
- const metadata=heading(t('selected'),id)+tabBar+toolbar()+
+ const currentHotel=await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id)).catch(()=>null);
+ const metadata=heading(t('selected'),currentHotel?currentHotel.name+' · '+currentHotel.status:id)+tabBar+toolbar()+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='subscription'&&state.status?.qa_catalog_admin_enabled?'<button type="button" class="outline" data-view="subscription-draft">'+safe(t('configure'))+'</button>':'')+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='overview'?'<button type="button" class="outline" data-link="'+safe(id)+'">'+safe(t('linkHotel'))+'</button>':'')+
   '<button type="button" class="subtle" data-view="'+(state.me?.role==='SUPER_ADMIN'?'hotels':'subscription')+'">← '+safe(t('openBack'))+'</button>';
@@ -1145,7 +1184,7 @@ async function hotelDetail(){
    empty(t('noInvoices')))+'</section>';
  if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
  if(state.hotelTab==='subscription')return metadata+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel().catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-open-agreements>'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
- return metadata+await hotelNameForm(id)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error')):'')+summary+subscriptionInfo+info(t('warning'),'info');
+ return metadata+await hotelNameForm(id,currentHotel)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error'))+await hotelWorkflowPanel(id).catch(e=>info(e.message,'error')):'')+summary+subscriptionInfo+info(t('warning'),'info');
 }
 
 
@@ -1360,6 +1399,9 @@ async function start(){
 nav.addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b){state.view=b.dataset.view;state.hotelId=null;state.search='';render();}});
 main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-workflow-journal')){openHotelWorkflow(b,'finance');return;}
+ if(b.hasAttribute('data-workflow-plan')){openHotelWorkflow(b,'subscription');return;}
+ if(b.hasAttribute('data-workflow-offer')){const hotel=state.hotelId;state.hotelTab='subscription';render().then(()=>{if(state.hotelId===hotel&&state.hotelTab==='subscription')main.querySelector('#hotel-commercial-offer')?.scrollIntoView({block:'start',behavior:'smooth'});});return;}
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
  if(b.hasAttribute('data-analytics-export')){
