@@ -531,13 +531,22 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
              AND (c."policyVersion"=p."policyVersion" OR
                   (p.id IS NULL AND c."netRevenueKgs"=0))
            ORDER BY e.id""",pid,from_date,to_date)
-    by_key={(r["sourceType"],str(r["sourceId"]),r["serviceDate"].isoformat()):r for r in rows}
+    # Never silently collapse multiple active approvals/postings into one
+    # source key. A duplicate must not certify a period with inflated revenue.
+    by_key={}
+    duplicate_keys=set()
+    for r in rows:
+        key=(r["sourceType"],str(r["sourceId"]),r["serviceDate"].isoformat())
+        if key in by_key:
+            duplicate_keys.add(key)
+        else:
+            by_key[key]=r
     matched=set()
     counts={"lodging_verified":0,"dining_verified":0}
     def match(kind,identifier,day,gross):
         key=(kind,str(identifier),str(day))
         row=by_key.get(key)
-        if row is None:
+        if row is None or key in duplicate_keys:
             return False
         matched.add(key)
         return (row["certification_id"] is not None
@@ -921,6 +930,34 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
     period_elapsed=property_day is not None and to_date<property_day
     counts["cogs_expected"]=len(orders)
     counts["unmatched_approved_sources"]=len(set(by_key)-matched)
+    counts["duplicate_revenue_source_keys"]=len(duplicate_keys)
+    # A posting whose underlying approval was reversed or no longer has a
+    # current certificate is not included in the source-driven coverage above.
+    # Detect it separately so it cannot inflate a sealed ledger.
+    counts["orphan_active_revenue_postings"]=await conn.fetchval(
+        """SELECT count(*)::int
+           FROM owner_accounting_postings p
+           JOIN owner_accounting_journal_proposals q
+             ON q."propertyId"=p."propertyId" AND q.id=p."proposalId"
+           WHERE p."propertyId"=$1 AND p.action='POST'
+             AND p."accountingDate" BETWEEN $2 AND $3
+             AND q."sourceType"='REVENUE_SOURCE'
+             AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings r
+                WHERE r."propertyId"=p."propertyId" AND r."reversesId"=p.id
+                  AND r.action='REVERSE')
+             AND NOT EXISTS(
+               SELECT 1 FROM owner_revenue_source_events e
+               JOIN owner_revenue_accounting_certifications c
+                 ON c."propertyId"=e."propertyId" AND c."sourceEventId"=e.id
+                 AND c."policyVersion"=p."policyVersion"
+               WHERE e."propertyId"=p."propertyId" AND e.id=q."sourceId"
+                 AND e.action='APPROVE_SOURCE' AND e."serviceDate"=p."accountingDate"
+                 AND c."grossAmountKgs"=e."faceValueKgs"
+                 AND owner_revenue_certificate_current(c)
+                 AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events r
+                   WHERE r."propertyId"=e."propertyId" AND r."reversesId"=e.id
+                     AND r.action='REVERSE_SOURCE')
+             )""",pid,from_date,to_date)
     blockers=[]
     for category in ("lodging","dining","other_service","expense","cogs"):
         if counts[category+"_expected"]!=counts[category+"_verified"]:
@@ -929,6 +966,10 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("DELIVERED_SOURCE_QUALIFICATION_INCOMPLETE")
     if counts["unmatched_approved_sources"]:
         blockers.append("APPROVED_SOURCE_NOT_MATCHED_TO_DELIVERY")
+    if counts["duplicate_revenue_source_keys"]:
+        blockers.append("DUPLICATE_REVENUE_SOURCE_COVERAGE")
+    if counts["orphan_active_revenue_postings"]:
+        blockers.append("ACTIVE_REVENUE_POSTING_SOURCE_NOT_CURRENT")
     if counts["active_corrections"]:
         blockers.append("ACTIVE_CORRECTIONS_REQUIRE_ACCOUNTING_POLICY")
     if counts["other_service_expected"]!=counts["other_service_verified"] or dining["non_dining_undated_folio_count"]:

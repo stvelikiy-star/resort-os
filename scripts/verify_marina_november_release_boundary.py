@@ -104,7 +104,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "362bc8afac10b2feffc9e7890297609dd5911ca8",
+    "scripts/marina_rc3_additive_gate.py": "06fe2f72a67ab83660897e5faa5f46292ed7e53e",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -165,7 +165,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "4f84033e399e2843f84d2b1c315fb4333ef138ed",
+    "services/api/app/owner_accounting_postings.py": "9099a5e676f384917e163edc826965ebcfb63461",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",

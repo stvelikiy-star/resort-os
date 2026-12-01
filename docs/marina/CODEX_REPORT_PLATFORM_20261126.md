@@ -186,3 +186,6 @@ Added Web OWNER review list, immutable review creation, snapshot blocker display
 
 ## Sole active OWNER period close (zz148)
 API and additive SQL guard permit same reviewer/closer only when exactly one active OWNER exists in the property. Multiple owners still require independent approval. Existing history, reconciliation, attestation and immutable ledger restrictions preserved. Exact migration ledger 73. Updated reviewed source pins. Runtime pending.
+
+## Revenue source reconciliation hardening
+Period coverage now rejects duplicate source identity/date rows rather than overwriting them, and independently detects unreversed revenue postings whose current approval/certification cannot be found. Both become explicit operational close blockers. No profit is fabricated and no historical rows changed. Runtime acceptance pending.
