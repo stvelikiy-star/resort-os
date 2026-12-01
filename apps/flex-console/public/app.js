@@ -1046,10 +1046,23 @@ function financialBreakdown(r){
  table([m.kind,l.charged,m.applied,m.debt],r.charge_lines.map(x=>'<tr><td>'+safe(l[x.kind])+'</td>'+['charged','applied','outstanding'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>'))+
  '<h3>'+safe(l.receipts)+'</h3>'+((r.receipt_balances||[]).length?table([j.source,l.gross,l.refunded,l.refundable,l.credit],r.receipt_balances.map(x=>'<tr><td>'+safe(x.payment_id)+'</td>'+['original','refunded','refundable','credit'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>')):empty(t('noData')));
 }
+function journalAmountLimitLabels(){
+ return ({ru:{refund:'Сумма превышает доступный остаток исходной оплаты.',credit:'Сумма превышает доступную переплату или задолженность.'},kg:{refund:'Сумма баштапкы төлөмдүн жеткиликтүү калдыгынан ашат.',credit:'Сумма жеткиликтүү ашыкча төлөмдөн же карыздан ашат.'},en:{refund:'Amount exceeds the refundable receipt balance.',credit:'Amount exceeds available credit or outstanding debt.'}})[state.lang];
+}
+function refreshJournalOperation(form){
+ const kind=form.elements.event_kind?.value,source=form.elements.payment_id;
+ if(!source||!kind)return;
+ for(const option of source.options){
+  const eligible=!option.value||kind==='PAYMENT'||Number(kind==='REFUND'?option.dataset.refundable:option.dataset.credit)>0;
+  option.hidden=!eligible;option.disabled=!eligible;
+ }
+ if(source.selectedOptions[0]?.disabled)source.value='';
+}
 function renderSyntheticJournal(container,r){
  const l=journalLabels(),m=simulationLabels(),jl=historicalJournalLabels();
  const payments=r.events.filter(e=>e.kind==='PAYMENT'),fl=financeBreakdownLabels();
  container.dataset.journalExport=JSON.stringify({agreement:r.agreement_id,events:r.events});
+ container.dataset.outstanding=String(r.outstanding);
  container.innerHTML='<div class="grid two">'+kv(l.state,r.test_balance_state==='TEST_SETTLED'?l.settled:l.due)+kv(m.cash,money(r.net_simulated_cash,'KGS'))+kv(m.debt,money(r.outstanding,'KGS'))+kv(m.credit,money(r.credit,'KGS'))+kv(m.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+'<button type="button" class="outline" data-journal-export>'+safe(invoiceRegistryLabels().journal)+'</button>'+
  table([l.id,m.kind,m.amount,l.source,jl.date,jl.actor],r.events.map(e=>'<tr><td>'+safe(e.event_id)+'</td><td>'+safe(journalOperationLabel(e.kind))+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.payment_id||'—')+'</td><td>'+safe(date(e.created_at))+'</td><td>'+safe(e.created_by||'—')+'</td></tr>'))+
  (r.sequence<100?info(fl.correct,'info')+'<div class="admin-form journal-append"><input type="hidden" name="journal_agreement_id" value="'+safe(r.agreement_id)+'"><input type="hidden" name="expected_sequence" value="'+safe(r.sequence)+'"><label>'+safe(m.kind)+'<select name="event_kind"><option value="PAYMENT">'+safe(m.payment)+'</option><option value="REFUND">'+safe(m.reversal)+'</option><option value="CREDIT_APPLY">'+safe(creditApplyLabel())+'</option></select></label><label>'+safe(l.id)+'<input name="event_id" value="'+safe('event-'+(r.sequence+1))+'" maxlength="64"></label><label>'+safe(m.amount)+'<input name="event_amount" inputmode="decimal" maxlength="15"></label><label>'+safe(l.source)+'<select name="payment_id"><option value="">'+safe(jl.select)+'</option>'+payments.map(p=>{const b=(r.receipt_balances||[]).find(x=>x.payment_id===p.event_id);return '<option value="'+safe(p.event_id)+'" data-refundable="'+safe(b?.refundable||'0')+'" data-credit="'+safe(b?.credit||'0')+'">'+safe(p.event_id)+' · '+safe(fl.refundable)+': '+money(b?.refundable,'KGS')+'</option>';}).join('')+'</select></label><button type="button" class="outline" data-journal-full-refund>'+safe(fl.full)+'</button><button type="button" class="primary" data-journal-append>'+safe(l.append)+'</button></div>':info(fl.limit,'info'));
@@ -1074,7 +1087,16 @@ async function appendSyntheticJournal(button){
  try{
   const event={kind:d.get('event_kind'),event_id:d.get('event_id'),amount:String(d.get('event_amount')||'').trim()};
   if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(event.amount)||Number(event.amount)<=0)throw Error(financeBreakdownLabels().amountError);
-  if(event.kind!=='PAYMENT'){event.payment_id=d.get('payment_id');if(!event.payment_id)throw Error(historicalJournalLabels().select);}
+  if(event.kind!=='PAYMENT'){
+   event.payment_id=d.get('payment_id');
+   if(!event.payment_id)throw Error(historicalJournalLabels().select);
+   const receipt=form.elements.payment_id.selectedOptions[0],limits=journalAmountLimitLabels();
+   if(event.kind==='REFUND'&&Number(event.amount)>Number(receipt?.dataset.refundable||0))throw Error(limits.refund);
+   if(event.kind==='CREDIT_APPLY'){
+    const debt=Number(form.querySelector('.journal-result').dataset.outstanding||0);
+    if(Number(event.amount)>Math.min(Number(receipt?.dataset.credit||0),debt))throw Error(limits.credit);
+   }
+  }
   const r=await saveQaCatalogAction('synthetic-cash-journal',{hotel_id:hotel,agreement_id:agreement,expected_sequence:Number(d.get('expected_sequence')),event});
   if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
   renderSyntheticJournal(form.querySelector('.journal-result'),r);updateContractBalance(r);status.textContent=l.saved;
@@ -1510,7 +1532,7 @@ main.addEventListener('click',e=>{
  if(b.hasAttribute('data-journal-full-refund')){
   const form=b.closest('form'),option=form.elements.payment_id.selectedOptions[0],amount=option?.dataset.refundable;
   if(!amount||Number(amount)<=0){form.querySelector('[role=status]').textContent=historicalJournalLabels().select;return;}
-  form.elements.event_kind.value='REFUND';form.elements.event_amount.value=amount;form.elements.event_amount.focus();return;
+  form.elements.event_kind.value='REFUND';refreshJournalOperation(form);form.elements.event_amount.value=amount;form.elements.event_amount.focus();return;
  }
  if(b.hasAttribute('data-open-contract-journal')){selectContractJournal(b);return;}
  if(b.hasAttribute('data-journal-append')){appendSyntheticJournal(b);return;}
@@ -1561,6 +1583,7 @@ main.addEventListener('change',e=>{
  if(e.target.hasAttribute('data-invoice-registry-status')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}
  const journal=e.target.closest('#synthetic-journal-open');
  if(journal&&e.target.name==='agreement_id'){openSyntheticJournal(journal);return;}
+ if(journal&&e.target.name==='event_kind'){refreshJournalOperation(journal);return;}
  if(e.target.id==='hotel-status'){state.hotelStatus=e.target.value;render()}
  const draft=e.target.closest('#subscription-draft-form');
  if(draft){
