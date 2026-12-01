@@ -109,3 +109,11 @@ input,select,textarea{max-width:100%}
 .agreement-downloads{margin:20px 0}
 .agreement-download-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
 .agreement-download-row button{white-space:normal;max-width:100%}
+
+/* Keep subscription controls readable and independently operable. */
+.subscription-plan-panel .table td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.subscription-plan-panel .table td:has(.qa-lifecycle-form){min-width:250px}
+.subscription-plan-panel .qa-lifecycle-form{gap:8px;margin-top:10px;min-width:0}
+.subscription-plan-panel .qa-lifecycle-form [hidden]{display:none}
+.subscription-plan-panel .qa-lifecycle-form input,.subscription-plan-panel .qa-lifecycle-form select{width:100%;min-width:0}
+.subscription-plan-panel .table button{white-space:normal;max-width:100%}

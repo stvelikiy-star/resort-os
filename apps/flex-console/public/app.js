@@ -823,7 +823,7 @@ function lifecycleControl(x){
  const l=lifecycleLabels(),h=x.lifecycle_history||[];
  const actions=x.lifecycle_state==='CANCELLED'?[]:x.lifecycle_state==='SUSPENDED'?['RESUME','CANCEL']:x.lifecycle_state==='NORMAL'?['GRACE','SUSPEND','CANCEL']:['GRACE','SUSPEND','RESUME','CANCEL'];
  const history=h.length?'<details><summary>'+safe(l.history)+'</summary>'+h.map(e=>'<p>'+safe(date(e.created_at))+' · '+safe(l[e.action])+' · '+safe(e.reason)+(e.grace_end_exclusive?' · '+safe(e.grace_end_exclusive):'')+'</p>').join('')+'</details>':'';
- return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label>'+safe(l.end)+'<input type="date" name="grace_end_exclusive"></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
+ return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form admin-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label data-grace-field'+(actions[0]==='GRACE'?'':' hidden')+'>'+safe(l.end)+'<input type="date" name="grace_end_exclusive"'+(actions[0]==='GRACE'?' required':' disabled')+'></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
 }
 async function saveLifecycle(form){
  const button=form.querySelector('button'),status=form.querySelector('[role=status]'),d=new FormData(form),action=String(d.get('action'));
@@ -882,9 +882,21 @@ function subscriptionModuleCell(x){
  const line=(label,rows)=>'<p>'+safe(label)+': '+safe(rows.map(m=>m.sku).join(', ')||'—')+'</p>';
  return '<details><summary>'+safe(l.title)+' ('+safe(items.length)+')</summary>'+line(l.included,included)+line(l.extra,extras)+'<p>'+safe(l.next)+'</p></details>';
 }
-async function subscriptionPlanPanel(){
- const l=approvalLabels(),rows=await api('/v1/platform/subscription-plans?hotel_id='+state.hotelId);
- return '<section class="panel"><h2>'+safe(l.plan)+'</h2>'+info(l.note,'info')+(rows.length?table([t('packageType'),t('skuVersion'),l.term,t('period'),t('total'),l.setup,t('status'),subscriptionFinanceLabels().title,subscriptionFinanceLabels().next],rows.map(x=>'<tr data-plan-agreement="'+safe(x.agreement_id)+'" data-plan-state="'+safe(x.state)+'" data-subscription-activated="'+safe(x.subscription_activated)+'"><td>'+safe(x.package_kind)+subscriptionModuleCell(x)+'</td><td>v'+safe(x.version)+'</td><td>'+safe(x.term_months)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+subscriptionLifecycleCell(x)+'</td><td>'+subscriptionFinanceCell(x)+'</td><td>'+subscriptionRenewalCell(x)+'</td></tr>')):empty(t('noData')))+'</section>';
+function qaSubscriptionLabels(){
+ return ({ru:{title:'Подписки FLEX · QA',note:'Состояния и сроки получены из сохранённых договоров. Реальная подписка и доступ к PMS управляются отдельно.',current:'Текущий период',next:'Следующий период',previous:'Последний завершённый период',none:'Нет активированных периодов QA',pending:'Ожидают активации',cancelled:'Отменённые периоды',balance:'Остаток по тестовым операциям',real:'Реальная подписка (не QA)',plan:'Договоры и управление подписками',planNote:'Зафиксированные договоры и состояния QA. Активация и изменение состояния не включают реальные платежи или доступ к PMS.',manage:'Управление состоянием',unavailable:'Состояние QA недоступно. Повторите загрузку.'},kg:{title:'FLEX жазылуулары · QA',note:'Абалдар жана мөөнөттөр сакталган келишимдерден алынат. Чыныгы жазылуу жана PMS укуктары өзүнчө башкарылат.',current:'Учурдагы мөөнөт',next:'Кийинки мөөнөт',previous:'Акыркы аяктаган мөөнөт',none:'Активдештирилген QA мөөнөттөрү жок',pending:'Активдештирүүнү күтөт',cancelled:'Жокко чыгарылган мөөнөттөр',balance:'Тесттик операциялардын калдыгы',real:'Чыныгы жазылуу (QA эмес)',plan:'Келишимдер жана жазылууларды башкаруу',planNote:'Катталган келишимдер жана QA абалдары. Активдештирүү чыныгы төлөмдөрдү же PMS укуктарын иштетпейт.',manage:'Абалды башкаруу',unavailable:'QA абалы жеткиликсиз. Кайра жүктөңүз.'},en:{title:'FLEX subscriptions · QA',note:'States and dates come from stored agreements. Real subscriptions and PMS entitlements are managed separately.',current:'Current term',next:'Next term',previous:'Last completed term',none:'No activated QA terms',pending:'Awaiting activation',cancelled:'Cancelled terms',balance:'Test settlement balance',real:'Real subscription (not QA)',plan:'Agreements and subscription management',planNote:'Stored agreements and QA states. Activation and lifecycle changes do not enable real payments or PMS access.',manage:'Manage state',unavailable:'QA state unavailable. Reload to retry.'}})[state.lang];
+}
+function qaSubscriptionSummary(rows){
+ const l=qaSubscriptionLabels(),life=lifecycleLabels(),terms=subscriptionTermLabels();
+ const activated=rows.filter(x=>x.activated_at&&x.lifecycle_state!=='CANCELLED');
+ const current=activated.filter(x=>x.term_state==='CURRENT').sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start)));
+ const next=activated.filter(x=>x.term_state==='SCHEDULED').sort((a,b)=>String(a.period_start).localeCompare(String(b.period_start)));
+ const previous=activated.filter(x=>x.term_state==='EXPIRED').sort((a,b)=>String(b.period_end_exclusive).localeCompare(String(a.period_end_exclusive)));
+ const card=(label,x)=>'<div class="metric"><small>'+safe(label)+'</small><strong>'+safe(x.package_kind)+' · v'+safe(x.version)+'</strong><p>'+safe(terms[x.term_state]||x.term_state)+' · '+safe(life[x.lifecycle_state]||x.lifecycle_state)+'</p><p>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</p>'+(x.test_finance?'<p>'+safe(l.balance)+': '+money(x.test_finance.outstanding,'KGS')+'</p>':'')+'<button type="button" class="outline" data-workflow-plan="'+safe(x.agreement_id)+'">'+safe(l.manage)+'</button></div>';
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+'<div class="grid two">'+(current.map(x=>card(l.current,x)).join('')||(!next.length&&!previous.length?kv(l.current,l.none):''))+(next.length?card(l.next,next[0]):'')+(!current.length&&previous.length?card(l.previous,previous[0]):'')+kv(l.pending,rows.filter(x=>!x.activated_at).length)+kv(l.cancelled,rows.filter(x=>x.lifecycle_state==='CANCELLED').length)+'</div></section>';
+}
+async function subscriptionPlanPanel(knownRows=null){
+ const l=approvalLabels(),q=qaSubscriptionLabels(),rows=knownRows||await api('/v1/platform/subscription-plans?hotel_id='+state.hotelId);
+ return '<section class="panel subscription-plan-panel"><h2>'+safe(l.plan)+'</h2>'+info(q.planNote,'info')+(rows.length?table([t('packageType'),t('skuVersion'),l.term,t('period'),t('total'),l.setup,t('status'),subscriptionFinanceLabels().title,subscriptionFinanceLabels().next],rows.map(x=>'<tr data-plan-agreement="'+safe(x.agreement_id)+'" data-plan-state="'+safe(x.state)+'" data-subscription-activated="'+safe(x.subscription_activated)+'"><td>'+safe(x.package_kind)+subscriptionModuleCell(x)+'</td><td>v'+safe(x.version)+'</td><td>'+safe(x.term_months)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+subscriptionLifecycleCell(x)+'</td><td>'+subscriptionFinanceCell(x)+'</td><td>'+subscriptionRenewalCell(x)+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 function invoiceDocumentLabels(){
  return ({ru:{download:'Скачать предварительный счёт',title:'ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ · QA',warning:'Не является счётом к оплате или фискальным документом. Налоги не рассчитаны. Не оплачивать.',reference:'Идентификатор документа',agreement:'Версия договора',modules:'Модули по зафиксированному предложению',monthly:'Цена модуля в месяц до скидки',subscription:'Подписка за период',implementation:'Внедрение',digest:'Контрольная сумма условий',currency:'Валюта',hotel:'ID гостиницы',created:'Создан',error:'Предварительный счёт недоступен или не соответствует условиям.'},kg:{download:'Алдын ала эсепти жүктөө',title:'АЛДЫН АЛА ЭСЕП · QA',warning:'Бул төлөнүүчү эсеп же фискалдык документ эмес. Салыктар эсептелген жок. Төлөбөңүз.',reference:'Документтин ID',agreement:'Келишимдин версиясы',modules:'Бекитилген сунуштагы модулдар',monthly:'Арзандатууга чейинки айлык баа',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',digest:'Шарттардын текшерүү суммасы',currency:'Валюта',hotel:'Мейманкананын ID',created:'Түзүлгөн',error:'Алдын ала эсеп жеткиликсиз же шарттарга туура келбейт.'},en:{download:'Download invoice preview',title:'INVOICE PREVIEW · QA',warning:'Not payable and not a fiscal document. Taxes not calculated. Do not pay.',reference:'Document ID',agreement:'Agreement version',modules:'Modules from immutable offer',monthly:'Monthly module price before discount',subscription:'Subscription term',implementation:'Implementation',digest:'Terms digest',currency:'Currency',hotel:'Hotel ID',created:'Created',error:'Invoice preview unavailable or inconsistent with terms.'}})[state.lang];
@@ -996,9 +1008,31 @@ async function submitFinanceSimulation(form){
 function journalLabels(){
  return ({ru:{title:'Тестовый финансовый журнал',note:'Сохраняемые синтетические операции. Не являются реальными поступлениями или счетами.',open:'Открыть журнал',append:'Добавить тестовую операцию',id:'ID операции',source:'ID исходной оплаты',state:'Тестовый остаток',settled:'Погашен в тесте',due:'Остаток в тесте'},kg:{title:'Тесттик каржы журналы',note:'Сакталган синтетикалык операциялар. Чыныгы түшүм же эсеп эмес.',open:'Журналды ачуу',append:'Тесттик операция кошуу',id:'Операциянын ID',source:'Баштапкы төлөмдүн ID',state:'Тесттик калдык',settled:'Тестте төлөндү',due:'Тесттик карыз'},en:{title:'Synthetic cash journal',note:'Persistent synthetic events, never actual receipts or invoices.',open:'Open journal',append:'Append test event',id:'Event ID',source:'Original payment ID',state:'Test balance',settled:'Settled in test',due:'Outstanding in test'}})[state.lang];
 }
+function contractBalancesLabels(){
+ return ({ru:{title:'Расчёты по договорам · QA',note:'Остатки по каждому подтверждённому договору, включая предыдущие периоды. Это не реальные обязательства к оплате. Суммы разных договоров не зачитываются автоматически.',open:'Открыть журнал',loading:'Загрузка журнала…',saved:'Операция сохранена',scope:'Журнал не соответствует выбранному договору. Откройте его заново.',busy:'Дождитесь завершения текущей операции.'},kg:{title:'Келишимдер боюнча эсептешүүлөр · QA',note:'Ар бир ырасталган келишимдин, анын ичинде мурунку мөөнөттөрдүн калдыктары. Бул чыныгы төлөм милдеттенмелери эмес. Ар башка келишимдердин суммалары автоматтык эсепке алынбайт.',open:'Журналды ачуу',loading:'Журнал жүктөлүүдө…',saved:'Операция сакталды',scope:'Журнал тандалган келишимге туура келбейт. Кайра ачыңыз.',busy:'Учурдагы операциянын аякташын күтүңүз.'},en:{title:'Agreement balances · QA',note:'Balances for each accepted agreement, including previous terms. These are not real amounts payable. Balances are not automatically transferred across agreements.',open:'Open journal',loading:'Loading journal…',saved:'Operation saved',scope:'Journal does not match the selected agreement. Reopen it.',busy:'Finish the current operation first.'}})[state.lang];
+}
+async function contractBalancesPanel(hotel){
+ const l=contractBalancesLabels(),m=simulationLabels(),f=financeBreakdownLabels(),rows=(await api('/v1/platform/subscription-plans?hotel_id='+hotel)).filter(x=>x.hotel_id===hotel&&x.customer_acceptance_state==='ACCEPTED'&&x.test_finance);
+ const amounts=['net_simulated_cash','outstanding','credit'];
+ return '<section class="panel" data-contract-balances-hotel="'+safe(hotel)+'"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.length?table([t('packageType'),t('period'),f.subscription,f.implementation,m.cash,m.debt,m.credit,t('actions')],rows.map(x=>'<tr data-contract-balance-agreement="'+safe(x.agreement_id)+'"><td>'+safe(x.package_kind)+' · v'+safe(x.version)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td>'+amounts.map(k=>'<td data-contract-balance="'+k+'">'+money(x.test_finance[k],'KGS')+'</td>').join('')+'<td><button type="button" class="outline" data-open-contract-journal="'+safe(x.agreement_id)+'">'+safe(l.open)+'</button></td></tr>')):empty(t('noData')))+'</section>';
+}
+function updateContractBalance(snapshot){
+ if(state.hotelId!==snapshot.hotel_id)return;
+ const panel=main.querySelector('[data-contract-balances-hotel]');
+ if(!panel||panel.dataset.contractBalancesHotel!==snapshot.hotel_id)return;
+ const row=[...panel.querySelectorAll('[data-contract-balance-agreement]')].find(x=>x.dataset.contractBalanceAgreement===snapshot.agreement_id);
+ if(!row)return;
+ for(const cell of row.querySelectorAll('[data-contract-balance]'))cell.textContent=money(snapshot[cell.dataset.contractBalance],'KGS');
+}
+async function selectContractJournal(button){
+ const form=main.querySelector('#synthetic-journal-open'),agreement=button.dataset.openContractJournal;
+ if(!form||form.dataset.hotel!==state.hotelId||form.dataset.saving==='true'||![...form.elements.agreement_id.options].some(x=>x.value===agreement))return;
+ form.elements.agreement_id.value=agreement;await openSyntheticJournal(form);
+ if(form.isConnected&&form.elements.agreement_id.value===agreement)form.scrollIntoView({block:'start',behavior:'smooth'});
+}
 async function syntheticJournalPanel(){
  const l=journalLabels(),r=await api('/v1/platform/agreement-drafts?hotel_id='+state.hotelId),ids=new Set((r.acceptances||[]).map(x=>x.agreement_id)),rows=r.agreements.filter(a=>ids.has(a.id));
- return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.length?'<form id="synthetic-journal-open"><label>'+safe(customerLabels().agreements)+'<select name="agreement_id">'+rows.map(a=>'<option value="'+safe(a.id)+'">'+safe(a.terms?.package_kind)+' · v'+safe(a.version)+'</option>').join('')+'</select></label><button type="submit" class="outline">'+safe(l.open)+'</button><div role="status"></div><div class="journal-result"></div></form>':empty(t('noData')))+'</section>';
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.length?'<form id="synthetic-journal-open" data-hotel="'+safe(state.hotelId)+'"><label>'+safe(customerLabels().agreements)+'<select name="agreement_id">'+rows.map(a=>'<option value="'+safe(a.id)+'">'+safe(a.terms?.package_kind)+' · v'+safe(a.version)+'</option>').join('')+'</select></label><button type="submit" class="outline">'+safe(l.open)+'</button><div role="status"></div><div class="journal-result"></div></form>':empty(t('noData')))+'</section>';
 }
 function creditApplyLabel(){return ({ru:'Зачесть переплату',kg:'Ашыкча төлөмдү эсепке алуу',en:'Apply credit'})[state.lang];}
 function journalOperationLabel(kind){const l=simulationLabels();return kind==='CREDIT_APPLY'?creditApplyLabel():kind==='PAYMENT'?l.payment:l.reversal;}
@@ -1021,24 +1055,31 @@ function renderSyntheticJournal(container,r){
  (r.sequence<100?info(fl.correct,'info')+'<div class="admin-form journal-append"><input type="hidden" name="journal_agreement_id" value="'+safe(r.agreement_id)+'"><input type="hidden" name="expected_sequence" value="'+safe(r.sequence)+'"><label>'+safe(m.kind)+'<select name="event_kind"><option value="PAYMENT">'+safe(m.payment)+'</option><option value="REFUND">'+safe(m.reversal)+'</option><option value="CREDIT_APPLY">'+safe(creditApplyLabel())+'</option></select></label><label>'+safe(l.id)+'<input name="event_id" value="'+safe('event-'+(r.sequence+1))+'" maxlength="64"></label><label>'+safe(m.amount)+'<input name="event_amount" inputmode="decimal" maxlength="15"></label><label>'+safe(l.source)+'<select name="payment_id"><option value="">'+safe(jl.select)+'</option>'+payments.map(p=>{const b=(r.receipt_balances||[]).find(x=>x.payment_id===p.event_id);return '<option value="'+safe(p.event_id)+'" data-refundable="'+safe(b?.refundable||'0')+'" data-credit="'+safe(b?.credit||'0')+'">'+safe(p.event_id)+' · '+safe(fl.refundable)+': '+money(b?.refundable,'KGS')+'</option>';}).join('')+'</select></label><button type="button" class="outline" data-journal-full-refund>'+safe(fl.full)+'</button><button type="button" class="primary" data-journal-append>'+safe(l.append)+'</button></div>':info(fl.limit,'info'));
 }
 async function openSyntheticJournal(form){
- const d=new FormData(form),status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]'),hotel=state.hotelId,agreement=d.get('agreement_id'),container=form.querySelector('.journal-result');
- status.textContent='';container.innerHTML='';button.disabled=true;
+ const l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]'),hotel=form.dataset.hotel,agreement=d.get('agreement_id'),container=form.querySelector('.journal-result');
+ if(form.dataset.saving==='true'||!form.isConnected||state.hotelId!==hotel)return;
+ const request=String(Number(form.dataset.journalRequest||0)+1);form.dataset.journalRequest=request;
+ const current=()=>form.isConnected&&state.hotelId===hotel&&form.elements.agreement_id.value===agreement&&form.dataset.journalRequest===request;
+ status.textContent=l.loading;container.innerHTML='';delete container.dataset.journalExport;button.disabled=true;
  try{const r=await api('/v1/platform/synthetic-cash-journal?hotel_id='+hotel+'&agreement_id='+agreement);
- if(form.isConnected&&state.hotelId===hotel&&form.elements.agreement_id.value===agreement)renderSyntheticJournal(container,r);}
- catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+ if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
+ renderSyntheticJournal(container,r);updateContractBalance(r);status.textContent='';}
+ catch(e){if(current())status.textContent=e.message;}finally{if(current())button.disabled=false;}
 }
 async function appendSyntheticJournal(button){
- const form=button.closest('form'),d=new FormData(form),status=form.querySelector('[role=status]');
- button.disabled=true;status.textContent='';
+ const form=button.closest('form'),l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel,agreement=d.get('journal_agreement_id'),selector=form.elements.agreement_id,open=form.querySelector('button[type=submit]');
+ if(form.dataset.saving==='true'||state.hotelId!==hotel||!form.isConnected)return;
+ if(d.get('agreement_id')!==agreement){await openSyntheticJournal(form);return;}
+ button.disabled=true;selector.disabled=true;open.disabled=true;form.dataset.saving='true';status.textContent='';
+ const current=()=>form.isConnected&&state.hotelId===hotel&&selector.value===agreement;
  try{
   const event={kind:d.get('event_kind'),event_id:d.get('event_id'),amount:String(d.get('event_amount')||'').trim()};
   if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(event.amount)||Number(event.amount)<=0)throw Error(financeBreakdownLabels().amountError);
   if(event.kind!=='PAYMENT'){event.payment_id=d.get('payment_id');if(!event.payment_id)throw Error(historicalJournalLabels().select);}
-  const hotel=state.hotelId,agreement=d.get('journal_agreement_id');
-  if(d.get('agreement_id')!==agreement){await openSyntheticJournal(form);return;}
   const r=await saveQaCatalogAction('synthetic-cash-journal',{hotel_id:hotel,agreement_id:agreement,expected_sequence:Number(d.get('expected_sequence')),event});
-  if(form.isConnected&&state.hotelId===hotel&&form.elements.agreement_id.value===agreement)renderSyntheticJournal(form.querySelector('.journal-result'),r);
- }catch(e){status.textContent=e.message;button.disabled=false;}
+  if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
+  renderSyntheticJournal(form.querySelector('.journal-result'),r);updateContractBalance(r);status.textContent=l.saved;
+ }catch(e){if(current())status.textContent=e.message;}
+ finally{form.dataset.saving='false';selector.disabled=false;open.disabled=false;button.disabled=false;}
 }
 async function financeReconciliationPanel(){
  const l=({ru:{title:'Финансовая сверка',amount_due:'Выставлено',net_confirmed_cash:'Получено за вычетом возвратов',net_applied_to_lines:'Зачтено',outstanding:'Задолженность',unapplied_cash_credit:'Переплата',ok:'Сверка пройдена',bad:'Расхождение',note:'Только выставленные счета с подтверждённым выпуском. Черновики не являются задолженностью.'},kg:{title:'Каржылык салыштыруу',amount_due:'Эсептелген',net_confirmed_cash:'Кайтаруулардан кийинки түшүм',net_applied_to_lines:'Эсепке алынган',outstanding:'Карыз',unapplied_cash_credit:'Ашыкча төлөм',ok:'Салыштыруу ийгиликтүү',bad:'Айырма бар',note:'Ырасталган эсептер гана. Долбоорлор карыз болуп эсептелбейт.'},en:{title:'Financial reconciliation',amount_due:'Issued total',net_confirmed_cash:'Net confirmed cash',net_applied_to_lines:'Applied',outstanding:'Outstanding',unapplied_cash_credit:'Unapplied credit',ok:'Reconciled',bad:'Discrepancy',note:'Only invoices with issuance evidence. Drafts are not receivables.'}})[state.lang];
@@ -1209,7 +1250,13 @@ async function hotelDetail(){
  const summary='<div class="grid three spacing-top">'+metric(t('planStatus'),subscription?.status??'—')+
   metric(t('enforcement'),subscription?.enforcement??'—')+
   metric(t('expires'),date(subscription?.period_end))+'</div>';
- const subscriptionInfo='<section class="panel"><h2>'+safe(t('subscription'))+'</h2>'+
+ const qaAdmin=state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled;
+ let qaPlans=null,qaSummary='';
+ if(qaAdmin&&['overview','subscription'].includes(state.hotelTab)){
+  try{qaPlans=await api('/v1/platform/subscription-plans?hotel_id='+id);qaSummary=qaSubscriptionSummary(qaPlans);}
+  catch(e){qaSummary=info(qaSubscriptionLabels().unavailable+' '+e.message,'error');}
+ }
+ const subscriptionInfo='<section class="panel"><h2>'+safe(qaAdmin?qaSubscriptionLabels().real:t('subscription'))+'</h2>'+
   (subscription?'<div class="grid three">'+kv(t('periodStart'),date(subscription.period_start))+
   kv(t('periodEnd'),date(subscription.period_end))+kv(t('grace'),date(subscription.grace_until))+
   '</div>':empty(t('noSubscription')))+'</section>';
@@ -1218,9 +1265,9 @@ async function hotelDetail(){
    '<tr><td>'+safe(i.number||i.id)+'</td><td><span class="chip">'+safe(i.status)+
    '</span></td><td>'+money(i.total,i.currency)+'</td><td>'+safe(date(i.due_at))+'</td></tr>')):
    empty(t('noInvoices')))+'</section>';
- if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
- if(state.hotelTab==='subscription')return metadata+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel().catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-open-agreements>'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
- return metadata+await hotelNameForm(id,currentHotel)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error'))+await hotelWorkflowPanel(id).catch(e=>info(e.message,'error')):'')+summary+subscriptionInfo+info(t('warning'),'info');
+ if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await contractBalancesPanel(id).catch(e=>info(e.message,'error'))+await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
+ if(state.hotelTab==='subscription')return metadata+qaSummary+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel(qaPlans).catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-open-agreements>'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
+ return metadata+await hotelNameForm(id,currentHotel)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error'))+await hotelWorkflowPanel(id).catch(e=>info(e.message,'error')):'')+qaSummary+summary+subscriptionInfo+info(t('warning'),'info');
 }
 
 
@@ -1465,6 +1512,7 @@ main.addEventListener('click',e=>{
   if(!amount||Number(amount)<=0){form.querySelector('[role=status]').textContent=historicalJournalLabels().select;return;}
   form.elements.event_kind.value='REFUND';form.elements.event_amount.value=amount;form.elements.event_amount.focus();return;
  }
+ if(b.hasAttribute('data-open-contract-journal')){selectContractJournal(b);return;}
  if(b.hasAttribute('data-journal-append')){appendSyntheticJournal(b);return;}
  if(b.dataset.view){const target=b.dataset.view;if(!['hotel','hotel-link','subscription-draft','subscription'].includes(target))state.hotelId=null;state.view=target;render();}
  if(b.dataset.hotel){state.hotelId=b.dataset.hotel;state.hotelTab='overview';state.view=state.me.role==='SUPER_ADMIN'?'hotel':'subscription';state.linkChallenge=null;state.linkSuccess=false;render();}
@@ -1507,6 +1555,8 @@ main.addEventListener('click',e=>{
 });
 main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;const rows=main.querySelectorAll('tbody tr');rows.forEach(tr=>tr.hidden=!tr.querySelector('td')?.textContent.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));}});
 main.addEventListener('change',e=>{
+ const lifecycle=e.target.closest('.qa-lifecycle-form');
+ if(lifecycle&&e.target.name==='action'){const grace=e.target.value==='GRACE',field=lifecycle.querySelector('[data-grace-field]'),input=lifecycle.elements.grace_end_exclusive;field.hidden=!grace;input.disabled=!grace;input.required=grace;if(!grace)input.value='';return;}
  if(e.target.hasAttribute('data-invoice-registry-hotel')){state.invoiceRegistryHotel=e.target.value;render();return;}
  if(e.target.hasAttribute('data-invoice-registry-status')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}
  const journal=e.target.closest('#synthetic-journal-open');
