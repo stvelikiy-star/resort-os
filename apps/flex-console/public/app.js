@@ -1238,10 +1238,31 @@ async function savePartnerContract(form){
  try{await saveQaCatalogAction('partner-contract-events',{proposal_id:form.dataset.proposal,hotel_id:form.dataset.hotel,expected_revision:Number(form.dataset.revision),action:form.dataset.action,document_ref:String(d.get('document_ref')).trim(),effective_on:String(d.get('effective_on'))});await render();}
  catch(e){status.textContent=e.message;b.disabled=false;}
 }
+function partnerFinanceLabels(){
+ return ({ru:{title:'Финансовый журнал партнёра',note:'Ручные операции QA по индивидуальному документу. Не являются реальными обязательствами и выплатами.',ACCRUAL:'Тестовое начисление',REVERSAL:'Сторно начисления',TEST_PAYOUT:'Тестовая выплата',basis:'Основание по договору',source:'Исходное начисление (№)',balance:'Тестовый остаток',recover:'Сумма к возврату в тесте',save:'Записать операцию'},kg:{title:'Өнөктөштүн каржы журналы',note:'Жеке документ боюнча QA операциялары. Чыныгы милдеттенме же төлөм эмес.',ACCRUAL:'Тесттик эсептөө',REVERSAL:'Эсептөөнү жокко чыгаруу',TEST_PAYOUT:'Тесттик төлөм',basis:'Келишимдин негизи',source:'Баштапкы эсептөө (№)',balance:'Тесттик калдык',recover:'Тесттик кайтаруу суммасы',save:'Операцияны жазуу'},en:{title:'Partner financial journal',note:'Manual QA events under individual documents. Not real liabilities or payouts.',ACCRUAL:'Test accrual',REVERSAL:'Accrual reversal',TEST_PAYOUT:'Test payout',basis:'Contract basis',source:'Original accrual (#)',balance:'Test balance',recover:'Test recoverable',save:'Record event'}})[state.lang];
+}
+function partnerFinancePanel(r,admin=false){
+ const l=partnerFinanceLabels(),events=r.financial_events||[],docs=r.contract_events||[];
+ const rows=(r.proposals||[]).filter(p=>docs.some(d=>d.proposal_id===p.id&&d.action==='RECORD_DOCUMENT')).map(p=>{
+  const history=events.filter(e=>e.proposal_id===p.id).sort((a,b)=>a.revision-b.revision),last=history[history.length-1];
+  const doc=docs.filter(d=>d.proposal_id===p.id).sort((a,b)=>a.revision-b.revision).at(-1),active=doc?.action==='RECORD_DOCUMENT';
+  const cents=v=>Math.round(Number(v)*100),sum=k=>history.filter(e=>e.action===k).reduce((s,e)=>s+cents(e.amount),0);
+  const gross=sum('ACCRUAL'),reversed=sum('REVERSAL'),paid=sum('TEST_PAYOUT'),balance=gross-reversed-paid;
+  const actions=[...(active?['ACCRUAL']:[]),...(gross>reversed?['REVERSAL']:[]),...(balance>0?['TEST_PAYOUT']:[])];
+  const form=admin&&actions.length&&(!last||last.revision<1000)?'<form class="partner-finance-form" data-proposal="'+safe(p.id)+'" data-hotel="'+safe(p.hotel_id)+'" data-revision="'+safe(last?.revision||0)+'"><label>'+safe(t('actions'))+'<select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select></label><label>'+safe(t('total'))+'<input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></label><label>'+safe(l.basis)+'<input name="basis" maxlength="500" required></label><label>'+safe(l.source)+'<select name="source_revision"><option value="">—</option>'+history.filter(e=>e.action==='ACCRUAL').map(e=>'<option value="'+e.revision+'">#'+e.revision+' · '+money(e.amount,'KGS')+'</option>').join('')+'</select></label><button class="outline" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':'';
+  return '<article><h3>'+safe(p.hotel_name_snapshot)+' · '+safe(p.title)+' · v'+safe(p.revision)+(admin?' · '+safe(p.partner_subject_id):'')+'</h3><div class="grid two">'+kv(l.ACCRUAL,money(gross/100,'KGS'))+kv(l.REVERSAL,money(reversed/100,'KGS'))+kv(l.TEST_PAYOUT,money(paid/100,'KGS'))+kv(l.balance,money(Math.max(0,balance)/100,'KGS'))+(balance<0?kv(l.recover,money(-balance/100,'KGS')):'')+'</div>'+(history.length?table([t('skuVersion'),t('actions'),t('total'),l.basis,l.source,t('periodStart')],history.map(e=>'<tr><td>'+safe(e.revision)+'</td><td>'+safe(l[e.action])+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.basis)+'</td><td>'+safe(e.source_revision||'—')+'</td><td>'+safe(date(e.created_at))+'</td></tr>')):empty(t('noData')))+form+'</article>';
+ });
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.join('')||empty(t('noData')))+'</section>';
+}
+async function savePartnerFinance(form){
+ const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),action=String(d.get('action'));b.disabled=true;
+ try{await saveQaCatalogAction('partner-financial-events',{proposal_id:form.dataset.proposal,hotel_id:form.dataset.hotel,expected_revision:Number(form.dataset.revision),action,amount:String(d.get('amount')).trim(),basis:String(d.get('basis')).trim(),source_revision:action==='REVERSAL'?Number(d.get('source_revision')):null});await render();}
+ catch(e){status.textContent=e.message;b.disabled=false;}
+}
 async function partnerProposalAdminPanel(){
  const l=partnerProposalLabels(),r=await api('/v1/platform/partner-proposals'),partners=r.partners.filter(p=>p.active);
  const form=partners.length&&r.hotels.length?'<form id="partner-proposal-form" class="admin-form"><label>'+safe(t('role'))+'<select name="partner_subject_id">'+partners.map(p=>'<option value="'+safe(p.subject_id)+'">'+safe(p.subject_id)+'</option>').join('')+'</select></label><label>'+safe(t('hotel'))+'<select name="hotel_id">'+r.hotels.map(h=>'<option value="'+safe(h.id)+'">'+safe(h.display_name)+'</option>').join('')+'</select></label><label>'+safe(l.name)+'<input name="title" minlength="2" maxlength="120" required></label><label>'+safe(l.terms)+'<textarea name="terms_text" minlength="2" maxlength="2000" required></textarea></label><button class="primary" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':info(partners.length?t('noHotels'):l.noPartner,'info');
- return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+partnerProposalTable(r.proposals,true)+'</section>'+partnerContractPanel(r,true);
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+partnerProposalTable(r.proposals,true)+'</section>'+partnerContractPanel(r,true)+partnerFinancePanel(r,true);
 }
 async function savePartnerProposal(form){
  const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=String(d.get('partner_subject_id')),hotel=String(d.get('hotel_id'));b.disabled=true;
@@ -1254,7 +1275,7 @@ async function savePartnerProposal(form){
 }
 async function partner(){
  const l=partnerProposalLabels(),r=await api('/v1/partner/me/proposals');
- return heading(l.title,t('helpQa'))+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r);
+ return heading(l.title,t('helpQa'))+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
 }
 async function obligations(){const r=await api('/v1/platform/partner-earnings-summary?period='+state.period);return heading(t('obligations'),t('helpQa'))+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await agentEmploymentPanel().catch(e=>info(e.message,'error'))+await investorPlanAdminPanel().catch(e=>info(e.message,'error'))+await partnerProposalAdminPanel().catch(e=>info(e.message,'error')):'')+info(t('notImplemented'))}
 function participantDetails(r){
@@ -1389,6 +1410,7 @@ async function submitCommercialPrice(form){
  catch(err){status.textContent=err.message;button.disabled=false;}
 }
 main.addEventListener('submit',e=>{
+ if(e.target.classList.contains('partner-finance-form')){e.preventDefault();savePartnerFinance(e.target);return;}
  if(e.target.classList.contains('partner-contract-form')){e.preventDefault();savePartnerContract(e.target);return;}
  if(e.target.classList.contains('qa-lifecycle-form')){e.preventDefault();saveLifecycle(e.target);return;}
  if(e.target.id==='partner-proposal-form'){e.preventDefault();savePartnerProposal(e.target);return;}

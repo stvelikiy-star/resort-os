@@ -1770,8 +1770,9 @@ async def partner_proposals(request: Request,principal: PlatformPrincipal=Depend
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE status IN ('PENDING','ACTIVE') ORDER BY display_name,id")
             proposals=await conn.fetch("SELECT * FROM flex_qa_partner_proposals ORDER BY partner_subject_id,hotel_id,revision DESC")
             events=await conn.fetch("SELECT * FROM flex_qa_partner_contract_events ORDER BY proposal_id,revision")
+            finance=await conn.fetch("SELECT * FROM flex_qa_partner_financial_events ORDER BY proposal_id,revision")
             return {"partners":[dict(p) for p in partners],"hotels":[dict(h) for h in hotels],
-                "proposals":[dict(p) for p in proposals],"contract_events":[dict(e) for e in events],"payouts_enabled":False}
+                "proposals":[dict(p) for p in proposals],"contract_events":[dict(e) for e in events],"financial_events":[{**dict(e),"amount":str(e["amount"])} for e in finance],"payouts_enabled":False}
 
 
 @app.post("/v1/platform/partner-proposals",status_code=201)
@@ -1848,6 +1849,62 @@ async def append_partner_contract_event(payload: PartnerContractEventRequest,req
                 VALUES($1,$2,$3,$4,$5,$6) RETURNING *""",
                 payload.proposal_id,revision+1,payload.action,payload.document_ref,payload.effective_on,principal.subject_id)
             return {**dict(saved),"hotel_id":payload.hotel_id,"payouts_enabled":False,"legal_signature_verified":False}
+
+
+class PartnerFinancialEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    proposal_id: uuid.UUID
+    hotel_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=999)
+    action: str=Field(pattern=r"^(ACCRUAL|REVERSAL|TEST_PAYOUT)$")
+    amount: str=Field(pattern=r"^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$")
+    basis: str=Field(min_length=1,max_length=500)
+    source_revision: int|None=Field(default=None,strict=True,ge=1,le=1000)
+
+
+@app.post("/v1/platform/partner-financial-events",status_code=201)
+async def append_partner_financial_event(payload: PartnerFinancialEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    amount=Decimal(payload.amount)
+    if amount<=0 or (payload.action=="REVERSAL")!=(payload.source_revision is not None):
+        raise HTTPException(422,detail="Invalid financial event")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            proposal=await conn.fetchrow("SELECT * FROM flex_qa_partner_proposals WHERE id=$1 AND hotel_id=$2",payload.proposal_id,payload.hotel_id)
+            if not proposal:
+                raise HTTPException(404,detail="Partner proposal unavailable")
+            records=await conn.fetch("SELECT * FROM flex_qa_partner_financial_events WHERE proposal_id=$1 ORDER BY revision",payload.proposal_id)
+            last=records[-1] if records else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and last["amount"]==amount and all(last[k]==getattr(payload,k) for k in ("action","basis","source_revision")):
+                return {**dict(last),"amount":str(last["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
+            if revision!=payload.expected_revision or revision>=1000:
+                raise HTTPException(409,detail="Partner journal changed or limit reached")
+            document=await conn.fetchrow("SELECT action FROM flex_qa_partner_contract_events WHERE proposal_id=$1 ORDER BY revision DESC LIMIT 1",payload.proposal_id)
+            if not document:
+                raise HTTPException(409,detail="Record contract document first")
+            if payload.action=="ACCRUAL":
+                if document["action"]!="RECORD_DOCUMENT":
+                    raise HTTPException(409,detail="No current documented contract")
+                if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_platform_memberships WHERE subject_id=$1 AND role='PARTNER' AND active)",proposal["partner_subject_id"]):
+                    raise HTTPException(409,detail="Partner inactive")
+            if payload.action=="REVERSAL":
+                original=next((r for r in records if r["revision"]==payload.source_revision and r["action"]=="ACCRUAL"),None)
+                used=sum((r["amount"] for r in records if r["action"]=="REVERSAL" and r["source_revision"]==payload.source_revision),Decimal(0))
+                if not original or amount>original["amount"]-used:
+                    raise HTTPException(422,detail="Reversal exceeds original accrual")
+            if payload.action=="TEST_PAYOUT":
+                available=sum((r["amount"] if r["action"]=="ACCRUAL" else -r["amount"] for r in records),Decimal(0))
+                if amount>available:
+                    raise HTTPException(422,detail="Test payout exceeds test balance")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_partner_financial_events
+                (proposal_id,revision,action,amount,basis,source_revision,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *""",
+                payload.proposal_id,revision+1,payload.action,amount,payload.basis,payload.source_revision,principal.subject_id)
+            return {**dict(saved),"amount":str(saved["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
 
 
 @app.get("/v1/platform/commercial-center")
