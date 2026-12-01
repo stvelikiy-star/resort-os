@@ -1197,13 +1197,21 @@ function investmentProjectionPanel(plans,admin=false){
  const l=projectionLabels(),month=dateValue(0).slice(0,7);
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+'<form class="investment-projection-form admin-form" data-admin="'+(admin?'1':'0')+'"><label>'+safe(t('skuVersion'))+'<select name="plan_id">'+plans.map(p=>'<option value="'+safe(p.id)+'">'+safe(p.investor_id.slice(0,8))+' · v'+safe(p.revision)+' · '+money(p.principal,'KGS')+' · '+safe(p.share_bps/100)+'%</option>').join('')+'</select></label><label>'+safe(l.revenue)+'<input name="monthly_revenue" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxlength="15" value="0" required></label><label>'+safe(l.start)+'<input name="start_month" type="month" min="2000-01" max="2090-12" value="'+safe(month)+'" required></label><label>'+safe(l.elapsed)+'<input name="elapsed_months" type="number" min="0" max="120" step="1" value="0" required></label><button type="submit" class="primary">'+safe(l.calculate)+'</button><div role="status" aria-live="polite"></div></form></section>';
 }
+function investorScheduleLabels(){
+ return ({ru:{title:'Помесячный график · прогноз',month:'Месяц',share:'Расчётная доля',principal:'Возврат вклада',bonus:'Бонус',remaining:'Остаток вклада',cumulative:'Всего по сценарию',passed:'В пределах выбранного периода',future:'Будущий прогноз',export:'Экспорт графика CSV',note:'Это сценарий на постоянной выручке, а не история выплат. В месяце покрытия возврат ограничен остатком вклада; затем три полных бонусных месяца.'},kg:{title:'Айлык график · болжол',month:'Ай',share:'Эсептик үлүш',principal:'Салымды кайтаруу',bonus:'Бонус',remaining:'Салымдын калдыгы',cumulative:'Сценарий боюнча жалпы сумма',passed:'Тандалган мөөнөттө',future:'Келечектеги болжол',export:'CSV графигин экспорттоо',note:'Бул туруктуу киреше сценарийи, төлөм тарыхы эмес. Салымды жабуу айында калдык менен чектелет, андан кийин үч толук бонус айы.'},en:{title:'Monthly forecast schedule',month:'Month',share:'Calculated share',principal:'Principal repayment',bonus:'Bonus',remaining:'Principal remaining',cumulative:'Scenario cumulative total',passed:'Within selected elapsed period',future:'Future projection',export:'Export schedule CSV',note:'Constant-revenue scenario, not payment history. The final principal payment is capped at the balance; three full bonus months follow.'}})[state.lang];
+}
+function investorSchedule(r){
+ const l=investorScheduleLabels(),p=projectionLabels(),rows=r.schedule||[];
+ if(!rows.length)return '';
+ return '<section class="panel"><h3>'+safe(l.title)+'</h3>'+info(l.note,'info')+'<button type="button" class="outline" data-investor-schedule-export="'+safe(JSON.stringify(rows))+'">'+safe(l.export)+'</button><details><summary>'+safe(l.title)+' ('+rows.length+')</summary>'+table([l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>'<tr><td>'+safe(x.month)+'</td><td>'+safe(p[x.stage])+' · '+safe(x.within_elapsed_scenario?l.passed:l.future)+'</td>'+['share_before_cap','principal_payment','bonus_payment','principal_remaining','cumulative_received'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>'))+'</details></section>';
+}
 async function runInvestmentProjection(form){
  const l=projectionLabels(),d=new FormData(form),b=form.querySelector('button'),out=form.querySelector('[role=status]');b.disabled=true;out.textContent='';
  try{
   const params=new URLSearchParams({plan_id:String(d.get('plan_id')),monthly_revenue:String(d.get('monthly_revenue')),start_month:String(d.get('start_month'))+'-01',elapsed_months:String(d.get('elapsed_months'))});
   const r=await api((form.dataset.admin==='1'?'/v1/platform':'/v1/partner/me')+'/investment-projection?'+params.toString());
   if(r.mode!=='FORECAST_ONLY'||r.payouts_enabled!==false||r.actual_principal_repaid!==null||r.plan_id!==d.get('plan_id'))throw Error(t('error'));
-  out.innerHTML='<div class="grid two">'+kv(t('status'),l[r.stage])+kv(l.monthly,money(r.monthly_share,'KGS'))+kv(l.repaid,money(r.projected_principal_repaid,'KGS'))+kv(l.remaining,money(r.projected_principal_remaining,'KGS'))+kv(l.bonus,money(r.projected_bonus_paid,'KGS'))+kv(l.total,money(r.projected_total_received,'KGS'))+kv(l.date,r.projected_repayment_date||l.unknown)+kv(l.bonusPeriod,r.bonus_start?r.bonus_start+' — '+r.bonus_end_exclusive:l.unknown)+'</div>';
+  out.innerHTML='<div class="grid two">'+kv(t('status'),l[r.stage])+kv(l.monthly,money(r.monthly_share,'KGS'))+kv(l.repaid,money(r.projected_principal_repaid,'KGS'))+kv(l.remaining,money(r.projected_principal_remaining,'KGS'))+kv(l.bonus,money(r.projected_bonus_paid,'KGS'))+kv(l.total,money(r.projected_total_received,'KGS'))+kv(l.date,r.projected_repayment_date||l.unknown)+kv(l.bonusPeriod,r.bonus_start?r.bonus_start+' — '+r.bonus_end_exclusive:l.unknown)+'</div>'+investorSchedule(r);
  }catch(e){out.textContent=e.message;}finally{b.disabled=false;}
 }
 function ownInvestorPlans(r){
@@ -1321,6 +1329,10 @@ main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-investor-schedule-export')){
+  const rows=JSON.parse(b.dataset.investorScheduleExport),l=investorScheduleLabels();
+  saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
+ }
  if(b.hasAttribute('data-agent-statement-export')){
   const rows=JSON.parse(b.dataset.agentStatementExport);
   saveCsv('FLEX-QA-agent-earnings-'+state.period,['QA ONLY','Hotel ID',t('hotel'),t('gross'),t('refunds'),t('net'),t('events')],rows.map(x=>['QA_ONLY',x.hotel_id,x.display_name,x.gross,x.reversed,x.net,x.events]));return;

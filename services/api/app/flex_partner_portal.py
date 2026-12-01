@@ -270,6 +270,20 @@ def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
         final_principal_payment=principal-share*(months_to_return-1)
         bonus_paid=share*min(bonus_months,max(0,elapsed_months-months_to_return))
     stage=("RETURN" if remaining>0 else "BONUS" if elapsed_months<months_to_return+bonus_months else "ENDED")
+    schedule=[]
+    outstanding=principal
+    cumulative=zero
+    # Full hypothetical schedule, capped at the existing 120-month horizon.
+    for offset in range(min(120,months_to_return+bonus_months if months_to_return is not None else 120)):
+        repayment=min(outstanding,share)
+        bonus=share if outstanding==zero and months_to_return is not None and months_to_return<=offset<months_to_return+bonus_months else zero
+        phase="RETURN" if outstanding>zero else "BONUS"
+        outstanding-=repayment
+        cumulative+=repayment+bonus
+        schedule.append({"month":month_at(offset),"stage":phase,"monthly_revenue":money(monthly_revenue),
+            "share_before_cap":money(share),"principal_payment":money(repayment),"bonus_payment":money(bonus),
+            "principal_remaining":money(outstanding),"cumulative_received":money(cumulative),
+            "within_elapsed_scenario":offset<elapsed_months})
     return {"mode":"FORECAST_ONLY","currency":"KGS","stage":stage,
         "monthly_share":money(share),"projected_principal_repaid":money(repaid),
         "projected_principal_remaining":money(remaining),"projected_bonus_paid":money(bonus_paid),
@@ -277,7 +291,7 @@ def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
         "final_principal_payment":money(final_principal_payment) if final_principal_payment is not None else None,
         "months_to_return":months_to_return if months_to_return is not None and months_to_return<=120 else None,
         "projected_repayment_date":repayment_date,"bonus_start":bonus_start,"bonus_end_exclusive":bonus_end,
-        "payouts_enabled":False,"actual_principal_repaid":None}
+        "schedule":schedule,"payouts_enabled":False,"actual_principal_repaid":None}
 
 
 @app.get("/v1/partner/me/investment-projection")

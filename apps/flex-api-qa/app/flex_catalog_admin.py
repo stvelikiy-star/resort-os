@@ -1710,6 +1710,8 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
     async with request.app.state.flex_pool.acquire() as conn:
         async with conn.transaction():
             await as_writer(conn,principal)
+            # Serialize current draft assignments across investors, including concurrent revisions.
+            await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_CURRENT_PLAN_SCOPE")
             await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_PLAN_"+str(payload.investor_id))
             last=await conn.fetchrow("SELECT * FROM flex_qa_investor_plans WHERE investor_id=$1 ORDER BY revision DESC LIMIT 1",payload.investor_id)
             revision=last["revision"] if last else 0
@@ -1724,6 +1726,15 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE id=ANY($1::uuid[]) AND status IN ('PENDING','ACTIVE') ORDER BY id",payload.hotel_ids)
             if len(hotels)!=len(payload.hotel_ids):
                 raise HTTPException(404,detail="Commercial hotel unavailable")
+            conflicts=await conn.fetch("""WITH latest AS (
+                SELECT DISTINCT ON(investor_id) id,investor_id FROM flex_qa_investor_plans
+                ORDER BY investor_id,revision DESC)
+                SELECT h.hotel_id,h.hotel_name_snapshot FROM latest p
+                JOIN flex_qa_investor_plan_hotels h ON h.plan_id=p.id
+                WHERE p.investor_id<>$1 AND h.hotel_id=ANY($2::uuid[])
+                ORDER BY h.hotel_id""",payload.investor_id,payload.hotel_ids)
+            if conflicts:
+                raise HTTPException(409,detail="Hotel already included in another investor's current proposal: "+", ".join(h["hotel_name_snapshot"] for h in conflicts))
             row=await conn.fetchrow("""INSERT INTO flex_qa_investor_plans(investor_id,revision,principal,share_bps,created_by)
                 VALUES($1,$2,$3,$4,$5) RETURNING *""",payload.investor_id,revision+1,Decimal(payload.principal_kg),INVESTOR_DRAFT_TIERS[payload.principal_kg],principal.subject_id)
             await conn.executemany("""INSERT INTO flex_qa_investor_plan_hotels(plan_id,investor_id,hotel_id,hotel_name_snapshot)
