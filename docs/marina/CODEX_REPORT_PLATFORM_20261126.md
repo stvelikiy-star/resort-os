@@ -162,3 +162,6 @@ Added explicit independent OWNER close endpoint, immutable close record and gene
 
 ## 2026-12-01 — mobile production dependency remediation
 Original audit run 46620008000 reported 1 critical and 9 moderate advisories. Updated locked cross-spawn 7.0.6 -> 7.1.2, glob 14.0.3 -> 14.0.7, nested minimatch 11.0.4 -> 11.0.9 with npm registry verified integrity and compatible dependency ranges. No Expo/React Native/Jest major change or audit waiver. SentinelX bulk npm advisory response for non-dev lock tree: empty object. Full npm ci and audit on committed SHA pending. No production change.
+
+## 2026-12-01 — hotel onboarding questionnaire
+Extended existing versioned hotel-rules JSON and owner board to 13 topics, adding 14 bounded descriptive fields. Scoped public facts feed existing Inbox AI draft allowlist; descriptive rate/offer/media fields are deliberately excluded from guest draft context. No new table or migration. Existing operational catalogs, website publishing and automatic Green API sends are not changed. Existing synthetic hotel rules E2E expanded. Runtime and browser acceptance pending.

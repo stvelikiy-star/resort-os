@@ -32,6 +32,10 @@ async def main():
                       free_cancellation_days=7, late_cancellation_penalty="1 ночь", pets_policy="Не допускаются",
                       hotel_short_description="Тестовый отель, только синтетические данные",
                       location_address="Синтетический адрес",
+                      facilities_information="Синтетическая площадка",
+                      room_descriptions="Синтетическая категория",
+                      rate_information="Только условия, не текущая цена",
+                      media_information="https://example.invalid/test.png",
                       ai_faq="Вопрос: Есть парковка?\\nОтвет: уточните у администратора")
         create = await client.put("/api/v1/admin/hotel-rules", json={"expected_version": 0, "rules": policy})
         assert create.status_code == 200, (create.status_code, create.text)
@@ -50,6 +54,8 @@ async def main():
         read = await client.get("/api/v1/admin/hotel-rules")
         assert read.status_code == 200 and read.json()["rules"]["pets_policy"] == changed["pets_policy"]
         assert read.json()["rules"]["ai_faq"] == changed["ai_faq"]
+        assert read.json()["rules"]["facilities_information"] == changed["facilities_information"]
+        assert read.json()["rules"]["room_descriptions"] == changed["room_descriptions"]
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services" / "api"))
         from app.marina_assistant import _safe_property_rules
         dsn = os.environ["DATABASE_URL"].replace("?schema=public", "")
@@ -57,6 +63,15 @@ async def main():
         pool = await asyncpg.create_pool(dsn)
         try:
             fake_request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(db=pool)))
+            from app.ai_sales import _approved_public_hotel_knowledge
+            async with pool.acquire() as conn:
+                pid = await conn.fetchval("SELECT id FROM properties WHERE code=$1", "MARINA_FULL_CI")
+                public = await _approved_public_hotel_knowledge(conn, pid)
+                assert public["facilities_information"] == changed["facilities_information"]
+                assert public["room_descriptions"] == changed["room_descriptions"]
+                assert "rate_information" not in public and "media_information" not in public
+                import uuid
+                assert await _approved_public_hotel_knowledge(conn, uuid.uuid4()) == {}
             for role in ("OWNER", "MANAGER", "RECEPTION"):
                 context = await _safe_property_rules(fake_request, {"property_code": "MARINA_FULL_CI", "role": role})
                 assert context["available"] is True and context["version"] == 2, context

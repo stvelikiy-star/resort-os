@@ -52,6 +52,21 @@ class HotelRules(BaseModel):
     review_2gis_url: str = Field(default="", max_length=500)
     review_yandex_url: str = Field(default="", max_length=500)
 
+    room_descriptions: str = Field(default="", max_length=4000)
+    rate_information: str = Field(default="", max_length=1800)
+    facilities_information: str = Field(default="", max_length=3000)
+    activities_information: str = Field(default="", max_length=2000)
+    extra_services_information: str = Field(default="", max_length=3000)
+    event_information: str = Field(default="", max_length=1600)
+    offers_information: str = Field(default="", max_length=2000)
+    media_information: str = Field(default="", max_length=3000)
+    public_contact_information: str = Field(default="", max_length=1800)
+    map_information: str = Field(default="", max_length=1400)
+    hotel_story: str = Field(default="", max_length=2000)
+    public_marketing_information: str = Field(default="", max_length=1800)
+    booking_information: str = Field(default="", max_length=1800)
+    ai_guest_service_information: str = Field(default="", max_length=2400)
+
     @model_validator(mode="after")
     def validate_deposit(self):
         if self.prepayment_type == "PERCENT" and not 1 <= self.prepayment_value <= 100:
