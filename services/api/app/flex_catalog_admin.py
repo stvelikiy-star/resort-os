@@ -999,7 +999,7 @@ async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(..
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):
                 raise HTTPException(404,detail="Commercial hotel unavailable")
             # Issued invoices only; NON_ISSUABLE previews are never receivables.
-            rows=await conn.fetch("SELECT b.* FROM flex_refund_adjusted_invoice_balances b JOIN flex_issued_invoice_records e ON e.invoice_id=b.invoice_id AND e.hotel_id=b.hotel_id JOIN flex_invoices i ON i.id=b.invoice_id WHERE b.hotel_id=$1 AND i.status IN ('ISSUED','PARTIALLY_PAID','PAID') ORDER BY b.invoice_id",hotel_id)
+            rows=await conn.fetch("SELECT b.*,i.invoice_number,i.status,i.due_at,e.issued_at,e.agreement_version_id,e.period_start,e.period_end,e.net_amount,e.tax_amount,e.total_amount FROM flex_refund_adjusted_invoice_balances b JOIN flex_issued_invoice_records e ON e.invoice_id=b.invoice_id AND e.hotel_id=b.hotel_id JOIN flex_invoices i ON i.id=b.invoice_id AND i.hotel_id=b.hotel_id WHERE b.hotel_id=$1 AND i.status IN ('ISSUED','PARTIALLY_PAID','PAID') ORDER BY e.issued_at DESC,b.invoice_id",hotel_id)
             fields=("amount_due","net_confirmed_cash","net_applied_to_lines","outstanding","unapplied_cash_credit")
             totals={key:sum((r[key] for r in rows),Decimal("0.00")) for key in fields}
             def reconciled(r):
@@ -1009,7 +1009,7 @@ async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(..
             return {"hotel_id":str(hotel_id),"currency":"KGS","invoice_count":len(rows),
                     "totals":{k:str(v) for k,v in totals.items()},
                     "reconciled":all(reconciled(r) for r in rows),
-                    "invoices":[{**dict(r),**{k:str(r[k]) for k in fields}} for r in rows],
+                    "invoices":[{**dict(r),**{k:str(r[k]) for k in (*fields,"net_amount","tax_amount","total_amount")}} for r in rows],
                     "payments_enabled":False,"payouts_enabled":False}
 
 

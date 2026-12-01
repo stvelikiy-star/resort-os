@@ -628,16 +628,48 @@ function financeCenterLabels(){
 function historicalJournalLabels(){
  return ({ru:{title:'Все договоры с финансовыми операциями',note:'Отдельная сводка всех версий договоров с сохранёнными тестовыми операциями на этой странице. Не складывать с суммой последних предложений.',count:'Договоров с операциями',journal:'Финансовый журнал',date:'Дата операции',actor:'Кто внёс',select:'Выберите исходную оплату'},kg:{title:'Каржылык операциялары бар бардык келишимдер',note:'Бул беттеги сакталган тесттик операциялары бар бардык келишимдердин өзүнчө жыйынтыгы. Акыркы сунуштарга кошпоңуз.',count:'Операциялары бар келишимдер',journal:'Каржы журналы',date:'Операциянын күнү',actor:'Ким киргизди',select:'Баштапкы төлөмдү тандаңыз'},en:{title:'All agreements with financial events',note:'Separate totals for all agreement versions with saved synthetic events on this page. Do not add to latest-proposal totals.',count:'Agreements with events',journal:'Financial journal',date:'Event date',actor:'Recorded by',select:'Select original payment'}})[state.lang];
 }
+function invoiceRegistryLabels(){
+ return ({ru:{title:'Реестр счетов',note:'Предварительные счета не подлежат оплате. Выставленные счета относятся к реестру QA, не к банковской сверке.',all:'Все документы',preview:'Предварительный',issued:'Выставлен',partial:'Частично оплачен',paid:'Оплачен',search:'Поиск по номеру или ID',net:'Без налога',tax:'Налог',balance:'Остаток',credit:'Переплата',created:'Дата документа',scope:'Гостиница (текущая страница)',shown:'Документов',journal:'Экспорт истории операций',detail:'Открыть договоры',unresolved:'Не рассчитан'},kg:{title:'Эсептер реестри',note:'Алдын ала эсептер төлөнбөйт. Берилген эсептер QA реестрине тиешелүү, банктык салыштыруу эмес.',all:'Бардык документтер',preview:'Алдын ала',issued:'Берилди',partial:'Жарым-жартылай төлөндү',paid:'Төлөндү',search:'Номери же ID боюнча издөө',net:'Салыксыз',tax:'Салык',balance:'Калдык',credit:'Ашыкча төлөм',created:'Документтин күнү',scope:'Мейманкана (учурдагы бет)',shown:'Документтер',journal:'Операциялардын тарыхын экспорттоо',detail:'Келишимдерди ачуу',unresolved:'Эсептелген жок'},en:{title:'Invoice registry',note:'Previews are not payable. Issued invoices belong to the QA ledger and are not bank-reconciled.',all:'All documents',preview:'Preview',issued:'Issued',partial:'Partially paid',paid:'Paid',search:'Search by number or ID',net:'Net',tax:'Tax',balance:'Outstanding',credit:'Credit',created:'Document date',scope:'Hotel (current page)',shown:'Documents',journal:'Export event history',detail:'Open agreements',unresolved:'Not calculated'}})[state.lang];
+}
+function registryStatus(x,l){return ({NON_ISSUABLE:l.preview,ISSUED:l.issued,PARTIALLY_PAID:l.partial,PAID:l.paid})[x]||x;}
+async function invoiceRegistryPanel(hotel,hotels=null){
+ const l=invoiceRegistryLabels();
+ if(!hotel)return '';
+ const [drafts,ledger]=await Promise.all([api('/v1/platform/agreement-drafts?hotel_id='+hotel),api('/v1/platform/financial-reconciliation?hotel_id='+hotel)]);
+ const rows=[
+  ...drafts.previews.map(p=>({id:p.id,number:p.id,status:'NON_ISSUABLE',created:p.created_at,period_start:p.period_start,period_end:p.period_end,net:p.amount_before_unresolved_taxes,tax:null,total:p.amount_before_unresolved_taxes,balance:null,credit:null,currency:p.currency,agreement:p.agreement_version_id})),
+  ...ledger.invoices.map(i=>({id:i.invoice_id,number:i.invoice_number||i.invoice_id,status:i.status,created:i.issued_at,period_start:i.period_start,period_end:i.period_end,net:i.net_amount,tax:i.tax_amount,total:i.total_amount??i.amount_due,balance:i.outstanding,credit:i.unapplied_cash_credit,currency:i.currency,agreement:i.agreement_version_id}))
+ ].sort((a,b)=>String(b.created).localeCompare(String(a.created))||String(a.id).localeCompare(String(b.id)));
+ const headers=[t('invoice'),t('status'),l.created,t('period'),l.net,l.tax,t('total'),l.balance,l.credit];
+ const data=x=>[x.number,registryStatus(x.status,l),x.created,x.period_start+' — '+x.period_end,x.net,x.tax,x.total,x.balance,x.credit];
+ const cells=x=>[safe(x.number),safe(registryStatus(x.status,l)),safe(date(x.created)),safe(x.period_start)+' — '+safe(x.period_end),money(x.net,x.currency),x.tax===null?safe(l.unresolved):money(x.tax,x.currency),money(x.total,x.currency),money(x.balance,x.currency),money(x.credit,x.currency)];
+ const picker=hotels?'<label>'+safe(l.scope)+'<select data-invoice-registry-hotel>'+hotels.map(h=>'<option value="'+safe(h.id)+'"'+(h.id===hotel?' selected':'')+'>'+safe(h.display_name)+'</option>').join('')+'</select></label>':'';
+ return '<section class="panel invoice-registry" data-hotel="'+safe(hotel)+'"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
+ '<div class="formbar">'+picker+'<select data-invoice-registry-status><option value="">'+safe(l.all)+'</option>'+['NON_ISSUABLE','ISSUED','PARTIALLY_PAID','PAID'].map(k=>'<option value="'+k+'">'+safe(registryStatus(k,l))+'</option>').join('')+'</select><input type="search" data-invoice-registry-search placeholder="'+safe(l.search)+'"><button type="button" class="outline" data-invoice-registry-export>'+safe(t('export'))+'</button><span data-invoice-registry-count>'+safe(l.shown)+': '+rows.length+'</span></div>'+
+ (rows.length?table([...headers,t('actions')],rows.map(x=>'<tr data-registry-row="'+safe(JSON.stringify([x.id,x.agreement,x.currency,...data(x)]))+'" data-registry-status="'+safe(x.status)+'" data-registry-search="'+safe((x.id+' '+x.number+' '+x.agreement).toLowerCase())+'">'+cells(x).map(v=>'<td>'+v+'</td>').join('')+'<td>'+(x.status==='NON_ISSUABLE'?'<button type="button" class="outline" data-invoice-preview="'+safe(x.id)+'" data-preview-hotel="'+safe(hotel)+'">'+safe(invoiceDocumentLabels().download)+'</button>':'<button type="button" class="outline" data-finance-hotel="'+safe(hotel)+'">'+safe(t('open'))+'</button>')+'</td></tr>')):empty(t('noData')))+'</section>';
+}
+function filterInvoiceRegistry(section){
+ const status=section.querySelector('[data-invoice-registry-status]').value,search=section.querySelector('[data-invoice-registry-search]').value.trim().toLowerCase();
+ let count=0;
+ for(const row of section.querySelectorAll('[data-registry-row]')){row.hidden=!!((status&&row.dataset.registryStatus!==status)||(search&&!row.dataset.registrySearch.includes(search)));if(!row.hidden)count++;}
+ section.querySelector('[data-invoice-registry-count]').textContent=invoiceRegistryLabels().shown+': '+count;
+}
+function exportInvoiceRegistry(section){
+ const l=invoiceRegistryLabels(),rows=[...section.querySelectorAll('[data-registry-row]')].filter(r=>!r.hidden).map(r=>JSON.parse(r.dataset.registryRow));
+ saveCsv('FLEX-QA-invoices-'+section.dataset.hotel,['QA ONLY · NOT BANK RECONCILED','Agreement ID','Currency',t('invoice'),t('status'),l.created,t('period'),l.net,l.tax,t('total'),l.balance,l.credit],rows);
+}
 async function financeCenter(){
  const l=financeCenterLabels(),offset=state.financeOffset||0,r=await api('/v1/platform/commercial-center?offset='+offset);
  const d=r.test_plan_totals,g=r.ledger_totals,c=r.participant_counts,j=r.test_journal_totals,jl=historicalJournalLabels();
+ const chosen=r.rows.find(h=>h.id===state.invoiceRegistryHotel)?.id||r.rows[0]?.id;
+ const registry=chosen?await invoiceRegistryPanel(chosen,r.rows).catch(e=>info(e.message,'error')):'';
  return heading(t('financeCenter'),t('helpQa'))+toolbar(false)+info(l.note,'info')+
  '<div class="grid spacing-top">'+metric(l.all,r.hotel_count)+metric(l.agents,c.active_agents)+metric(l.investors,c.active_investors)+metric(l.partners,c.active_partners)+'</div>'+
  '<section class="panel"><h2>'+safe(l.drafts)+'</h2><div class="grid two">'+kv(l.subscription,money(d.subscription))+kv(l.setup,money(d.implementation))+kv(l.cash,money(d.net_simulated_cash))+kv(l.debt,money(d.outstanding))+kv(l.credit,money(d.credit))+kv(l.preview,r.preview_count_on_page)+kv(l.trial,r.trial_active_on_page)+'</div></section>'+
  (j?'<section class="panel"><h2>'+safe(jl.title)+'</h2>'+info(jl.note,'info')+'<div class="grid two">'+kv(jl.count,r.test_journal_agreement_count)+kv(l.subscription,money(j.subscription))+kv(l.setup,money(j.implementation))+kv(l.cash,money(j.net_simulated_cash))+kv(l.debt,money(j.outstanding))+kv(l.credit,money(j.credit))+'</div></section>':'')+
  '<section class="panel"><h2>'+safe(l.ledger)+'</h2><div class="grid two">'+kv(t('invoices'),r.ledger_invoice_count)+kv(l.invoiceDebt,money(g.outstanding))+kv(l.invoiceCash,money(g.net_confirmed_cash))+kv(l.reconcile,r.ledger_reconciled?l.ok:l.bad)+'</div></section>'+
  '<section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(r.rows.length?table([t('hotel'),t('status'),l.testPlan,l.debt,l.credit,jl.journal+' · '+l.debt,jl.journal+' · '+l.credit,l.invoiceDebt,t('actions')],r.rows.map(h=>'<tr><td>'+safe(h.display_name)+'</td><td>'+safe(h.status)+'</td><td>'+safe(h.test_plan?h.test_plan.package_kind+' · v'+h.test_plan.version:'—')+'</td><td>'+money(h.test_plan?.outstanding)+'</td><td>'+money(h.test_plan?.credit)+'</td><td>'+money(h.test_journal_totals?.outstanding)+'</td><td>'+money(h.test_journal_totals?.credit)+'</td><td>'+money(h.ledger.outstanding)+'</td><td><button class="outline" type="button" data-finance-hotel="'+safe(h.id)+'">'+safe(t('open'))+'</button></td></tr>')):empty(t('noData')))+'<div class="formbar"><button class="outline" data-finance-offset="'+Math.max(0,offset-r.limit)+'" '+(offset===0?'disabled':'')+'>'+safe(l.previous)+'</button><span>'+safe(r.page_count?offset+1:0)+' — '+safe(offset+r.page_count)+' / '+safe(r.hotel_count)+'</span><button class="outline" data-finance-offset="'+(offset+r.limit)+'" '+(offset+r.limit>=r.hotel_count?'disabled':'')+'>'+safe(l.next)+'</button></div></section>'+
- '<section class="panel"><div class="grid two">'+kv(l.actual,l.unknown)+kv(l.actualPayout,l.unknown)+kv(l.liability,l.unknown)+'</div><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
+ registry+'<section class="panel"><div class="grid two">'+kv(l.actual,l.unknown)+kv(l.actualPayout,l.unknown)+kv(l.liability,l.unknown)+'</div><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
 }
 function subscriptionNoticeLabels(){
  return ({ru:{title:'Сроки подписок',TERM_EXPIRED:'Подписка завершена',TERM_END:'Окончание подписки',GRACE_EXPIRED:'Льгота завершена',GRACE_END:'Окончание льготы',days:'дн. осталось',overdue:'дн. после окончания',today:'Сегодня',none:'Нет уведомлений на ближайшие 30 дней',scope:'Внутренние уведомления FLEX за 30 дней. Без отправки сообщений и блокировки PMS.',limit:'Показано'},kg:{title:'Жазылуулардын мөөнөтү',TERM_EXPIRED:'Жазылуу аяктады',TERM_END:'Жазылуунун аягы',GRACE_EXPIRED:'Жеңилдик аяктады',GRACE_END:'Жеңилдиктин аягы',days:'күн калды',overdue:'күн өттү',today:'Бүгүн',none:'Алдыдагы 30 күнгө билдирүү жок',scope:'FLEX ичиндеги 30 күндүк билдирүүлөр. PMS бөгөттөлбөйт, билдирүү жөнөтүлбөйт.',limit:'Көрсөтүлдү'},en:{title:'Subscription deadlines',TERM_EXPIRED:'Subscription ended',TERM_END:'Subscription ends',GRACE_EXPIRED:'Grace period ended',GRACE_END:'Grace period ends',days:'days remaining',overdue:'days past deadline',today:'Today',none:'No notices for the next 30 days',scope:'Internal FLEX notices for 30 days. No external delivery or PMS restriction.',limit:'Showing'}})[state.lang];
@@ -845,11 +877,11 @@ function invoiceDocumentLabels(){
  return ({ru:{download:'Скачать предварительный счёт',title:'ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ · QA',warning:'Не является счётом к оплате или фискальным документом. Налоги не рассчитаны. Не оплачивать.',reference:'Идентификатор документа',agreement:'Версия договора',modules:'Модули по зафиксированному предложению',monthly:'Цена модуля в месяц до скидки',subscription:'Подписка за период',implementation:'Внедрение',digest:'Контрольная сумма условий',currency:'Валюта',hotel:'ID гостиницы',created:'Создан',error:'Предварительный счёт недоступен или не соответствует условиям.'},kg:{download:'Алдын ала эсепти жүктөө',title:'АЛДЫН АЛА ЭСЕП · QA',warning:'Бул төлөнүүчү эсеп же фискалдык документ эмес. Салыктар эсептелген жок. Төлөбөңүз.',reference:'Документтин ID',agreement:'Келишимдин версиясы',modules:'Бекитилген сунуштагы модулдар',monthly:'Арзандатууга чейинки айлык баа',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',digest:'Шарттардын текшерүү суммасы',currency:'Валюта',hotel:'Мейманкананын ID',created:'Түзүлгөн',error:'Алдын ала эсеп жеткиликсиз же шарттарга туура келбейт.'},en:{download:'Download invoice preview',title:'INVOICE PREVIEW · QA',warning:'Not payable and not a fiscal document. Taxes not calculated. Do not pay.',reference:'Document ID',agreement:'Agreement version',modules:'Modules from immutable offer',monthly:'Monthly module price before discount',subscription:'Subscription term',implementation:'Implementation',digest:'Terms digest',currency:'Currency',hotel:'Hotel ID',created:'Created',error:'Invoice preview unavailable or inconsistent with terms.'}})[state.lang];
 }
 async function downloadInvoicePreview(button){
- const hotel=state.hotelId,id=button.dataset.invoicePreview,l=invoiceDocumentLabels();
+ const hotel=button.dataset.previewHotel||state.hotelId,id=button.dataset.invoicePreview,l=invoiceDocumentLabels();
  button.disabled=true;
  try{
   const r=await api('/v1/platform/agreement-drafts?hotel_id='+hotel);
-  if(state.hotelId!==hotel)return;
+  if(!button.isConnected||(!button.dataset.previewHotel&&state.hotelId!==hotel))return;
   const p=r.previews.find(x=>x.id===id&&x.hotel_id===hotel&&x.status==='NON_ISSUABLE');
   const a=p&&r.agreements.find(x=>x.id===p.agreement_version_id&&x.hotel_id===hotel&&x.terms_digest===p.quote_sha256);
   if(!a||!a.terms||a.terms.currency!=='KGS'||p.currency!=='KGS')throw Error(l.error);
@@ -930,7 +962,8 @@ function financialBreakdown(r){
 function renderSyntheticJournal(container,r){
  const l=journalLabels(),m=simulationLabels(),jl=historicalJournalLabels();
  const payments=r.events.filter(e=>e.kind==='PAYMENT'),fl=financeBreakdownLabels();
- container.innerHTML='<div class="grid two">'+kv(l.state,r.test_balance_state==='TEST_SETTLED'?l.settled:l.due)+kv(m.cash,money(r.net_simulated_cash,'KGS'))+kv(m.debt,money(r.outstanding,'KGS'))+kv(m.credit,money(r.credit,'KGS'))+kv(m.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+
+ container.dataset.journalExport=JSON.stringify({agreement:r.agreement_id,events:r.events});
+ container.innerHTML='<div class="grid two">'+kv(l.state,r.test_balance_state==='TEST_SETTLED'?l.settled:l.due)+kv(m.cash,money(r.net_simulated_cash,'KGS'))+kv(m.debt,money(r.outstanding,'KGS'))+kv(m.credit,money(r.credit,'KGS'))+kv(m.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+'<button type="button" class="outline" data-journal-export>'+safe(invoiceRegistryLabels().journal)+'</button>'+
  table([l.id,m.kind,m.amount,l.source,jl.date,jl.actor],r.events.map(e=>'<tr><td>'+safe(e.event_id)+'</td><td>'+safe(journalOperationLabel(e.kind))+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.payment_id||'—')+'</td><td>'+safe(date(e.created_at))+'</td><td>'+safe(e.created_by||'—')+'</td></tr>'))+
  (r.sequence<100?info(fl.correct,'info')+'<div class="admin-form journal-append"><input type="hidden" name="journal_agreement_id" value="'+safe(r.agreement_id)+'"><input type="hidden" name="expected_sequence" value="'+safe(r.sequence)+'"><label>'+safe(m.kind)+'<select name="event_kind"><option value="PAYMENT">'+safe(m.payment)+'</option><option value="REFUND">'+safe(m.reversal)+'</option><option value="CREDIT_APPLY">'+safe(creditApplyLabel())+'</option></select></label><label>'+safe(l.id)+'<input name="event_id" value="'+safe('event-'+(r.sequence+1))+'" maxlength="64"></label><label>'+safe(m.amount)+'<input name="event_amount" inputmode="decimal" maxlength="15"></label><label>'+safe(l.source)+'<select name="payment_id"><option value="">'+safe(jl.select)+'</option>'+payments.map(p=>{const b=(r.receipt_balances||[]).find(x=>x.payment_id===p.event_id);return '<option value="'+safe(p.event_id)+'" data-refundable="'+safe(b?.refundable||'0')+'" data-credit="'+safe(b?.credit||'0')+'">'+safe(p.event_id)+' · '+safe(fl.refundable)+': '+money(b?.refundable,'KGS')+'</option>';}).join('')+'</select></label><button type="button" class="outline" data-journal-full-refund>'+safe(fl.full)+'</button><button type="button" class="primary" data-journal-append>'+safe(l.append)+'</button></div>':info(fl.limit,'info'));
 }
@@ -1078,7 +1111,7 @@ async function hotelDetail(){
    '<tr><td>'+safe(i.number||i.id)+'</td><td><span class="chip">'+safe(i.status)+
    '</span></td><td>'+money(i.total,i.currency)+'</td><td>'+safe(date(i.due_at))+'</td></tr>')):
    empty(t('noInvoices')))+'</section>';
- if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
+ if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
  if(state.hotelTab==='subscription')return metadata+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel().catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-open-agreements>'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
  return metadata+await hotelNameForm(id)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error')):'')+summary+subscriptionInfo+info(t('warning'),'info');
 }
@@ -1228,6 +1261,11 @@ main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-invoice-registry-export')){exportInvoiceRegistry(b.closest('.invoice-registry'));return;}
+ if(b.hasAttribute('data-journal-export')){
+  const block=b.closest('.journal-result'),data=JSON.parse(block.dataset.journalExport),jl=historicalJournalLabels(),l=journalLabels(),m=simulationLabels();
+  saveCsv('FLEX-QA-journal-'+data.agreement,['QA ONLY · SYNTHETIC',l.id,m.kind,m.amount,l.source,jl.date,jl.actor],data.events.map(e=>[e.sequence,e.event_id,journalOperationLabel(e.kind),e.amount,e.payment_id,e.created_at,e.created_by]));return;
+ }
  if(b.hasAttribute('data-invoice-preview')){downloadInvoicePreview(b);return;}
  if(b.hasAttribute('data-notice-hotel')){state.hotelId=b.dataset.noticeHotel;state.hotelTab='subscription';state.view='hotel';render();return;}
  if(b.hasAttribute('data-renewal-plan')){prepareRenewalOffer(b);return;}
@@ -1276,8 +1314,10 @@ main.addEventListener('click',e=>{
    }).catch(()=>{state.identityError=identityText('failed');render()});
  }
 });
-main.addEventListener('input',e=>{if(e.target.id==='hotel-search'){state.search=e.target.value;const rows=main.querySelectorAll('tbody tr');rows.forEach(tr=>tr.hidden=!tr.querySelector('td')?.textContent.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));}});
+main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;const rows=main.querySelectorAll('tbody tr');rows.forEach(tr=>tr.hidden=!tr.querySelector('td')?.textContent.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));}});
 main.addEventListener('change',e=>{
+ if(e.target.hasAttribute('data-invoice-registry-hotel')){state.invoiceRegistryHotel=e.target.value;render();return;}
+ if(e.target.hasAttribute('data-invoice-registry-status')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}
  const journal=e.target.closest('#synthetic-journal-open');
  if(journal&&e.target.name==='agreement_id'){openSyntheticJournal(journal);return;}
  if(e.target.id==='hotel-status'){state.hotelStatus=e.target.value;render()}
