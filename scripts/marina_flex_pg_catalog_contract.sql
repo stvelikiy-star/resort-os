@@ -3,8 +3,10 @@
 BEGIN TRANSACTION READ ONLY;
 DO $guard$
 BEGIN
-  IF current_database() <> 'flex_ci' OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999
-     OR inet_server_addr() IS NULL OR NOT (inet_server_addr() <<= inet '127.0.0.0/8' OR inet_server_addr() = inet '::1') THEN
+  -- CI connects explicitly to 127.0.0.1; PostgreSQL sees its Docker bridge address.
+  -- Guard the disposable database and fixture owner, not the container's private IP.
+  IF current_database() <> 'flex_ci' OR current_user <> 'flex_ci'
+     OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
   IF (SELECT count(*) FROM public.flex_schema_migrations) <> 37
