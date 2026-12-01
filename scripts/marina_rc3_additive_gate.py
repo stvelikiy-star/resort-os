@@ -40,7 +40,7 @@ NEW_MIGRATIONS = {
     "zz139_marina_partial_refund_evidence_foundation_20261125": "8fa7d2833def337a09a418a802a0be18df0a61114e85b27d888934f498afc3e8",
     "zz140_marina_owner_finance_property_calendar_20261126": "fbb37beed614c3f7686e060e340f58c3608a92e3108b20287e366dda9a82e16a",
     "zz141_marina_owner_package_delivery_evidence_20261201": "714b17b423edf0e5c4f3de35eaa61bc38568862e8a489b4f859d992fff33d421",
-    "zz142_marina_owner_same_day_package_posting_20261201": "4e135ea63bf2748f03c5def4264265d9b89e74492e83918c2abe9b89c9c71018"
+    "zz142_marina_owner_same_day_package_posting_20261201": "b7d841ca26decefa8a31f677e7923e0554b14b581d50612ce2496aa6a8465c3d"
 }
 # Reviewed tightening: summary is trimmed and whitespace-only reports are rejected.
 # Keep the historical RC3 manifest immutable; pin this additive source exactly.

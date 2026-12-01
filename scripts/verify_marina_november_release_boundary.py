@@ -52,7 +52,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
-    "packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql": "bacd38777afe96e163055f0041b05ffd94aee980",
+    "packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql": "6c99cc39d7c705dc1f104a03f20564b2fe6f3259",
     "packages/database/prisma/migrations/zz141_marina_owner_package_delivery_evidence_20261201/migration.sql": "573d24aa417f53c459b9a955ab5ff921f7d8cc59",
     "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
     "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
@@ -98,7 +98,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "c071c48408e87877fba03706ea7d963a863683f2",
+    "scripts/marina_rc3_additive_gate.py": "3c1fb253d00f59d95e2f6905a2773c7e3137b9c1",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",

@@ -183,7 +183,7 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
             CASE c.service_type WHEN 'ROOM_NIGHT' THEN 'LODGING'
               WHEN 'DINING_ORDER' THEN 'DINING' WHEN 'OTHER_SERVICE' THEN 'OTHER' END)))
    ),false) END
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION owner_revenue_certificate_current(c owner_revenue_accounting_certifications)
 RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -207,7 +207,7 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
        AND c."packageDeliveryEventIds" IS NOT NULL
        AND c."packageDeliveryEventIds"=owner_package_delivery_snapshot(c."propertyId",c."sourceEventId")
       ELSE c."packageDeliveryEventIds" IS NULL END
-$;
+$$;
 
 CREATE FUNCTION owner_package_posting_lines_match(pid uuid,posting uuid,c owner_revenue_accounting_certifications)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $$
@@ -231,7 +231,7 @@ CREATE OR REPLACE FUNCTION validate_owner_certified_posted_split() RETURNS trigg
 DECLARE
  p record;
  e record;
- c record;
+ c owner_revenue_accounting_certifications%ROWTYPE;
  debit_receivable numeric(20,4);
  credit_revenue numeric(20,4);
  credit_tax numeric(20,4);
