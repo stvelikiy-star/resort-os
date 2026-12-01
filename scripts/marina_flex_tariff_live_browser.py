@@ -405,7 +405,7 @@ def run():
             journal.locator('[name="event_kind"]').select_option(kind)
             journal.locator('[name="event_amount"]').fill(amount)
             if source:
-                journal.locator('[name="payment_id"]').fill(source)
+                journal.locator('[name="payment_id"]').select_option(source)
             with page.expect_response(ORIGIN+"/api/actions/synthetic-cash-journal") as submitted:
                 journal.locator('[data-journal-append]').click()
             response=submitted.value
