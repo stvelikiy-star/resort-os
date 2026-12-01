@@ -500,6 +500,12 @@ export default function HotelFinanceBoard() {
               <div><span>Проведённые расходы и себестоимость</span><strong>{exactSom(ledger.posted_ledger_subtotals.expense_cogs_kgs)}</strong></div>
               <div><span>Промежуточный результат журнала</span><strong>{exactSom(ledger.posted_ledger_subtotals.contribution_kgs)}</strong></div>
               <div><span>Итоговая прибыль</span><strong>Требуется сверка</strong></div>
+              {ledger.counts.partial_refund_verified_count !== undefined && <>
+                <div><span>Фактические частичные возвраты</span><strong>{exactSom(String(ledger.counts.partial_refund_amount_kgs ?? 0))}</strong></div>
+                <div><span>Возвраты, сверенные с выручкой</span><strong>{exactSom(String(ledger.counts.partial_refund_verified_amount_kgs ?? 0))}</strong></div>
+                <div><span>Возвраты без бухгалтерской сверки</span><strong>{exactSom(String(ledger.counts.partial_refund_unverified_amount_kgs ?? 0))}</strong></div>
+                <div><span>Сверено частичных возвратов</span><strong>{ledger.counts.partial_refund_verified_count} / {ledger.counts.partial_refund_event_count ?? "—"}</strong></div>
+              </>}
             </div>
           </article>
           <article className="finance-section">

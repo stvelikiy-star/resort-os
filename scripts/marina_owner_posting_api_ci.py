@@ -975,6 +975,61 @@ def verify_partial_refund_review_api():
         finally:
             os.environ.pop("MARINA_PARTIAL_REFUND_REVIEW_QA_ENABLED",None)
         check(client.post(endpoint,json=payload).status_code,503,"guard restored")
+
+    async def verify_partial_bindings():
+        conn=await asyncpg.connect(parsed.geturl())
+        tx=conn.transaction()
+        await tx.start()
+        try:
+            maker=await conn.fetchval("""SELECT id FROM staff_users WHERE "propertyId"=$1 AND username='owner'""",p)
+            reviewer=await conn.fetchval("""SELECT id FROM staff_users WHERE "propertyId"=$1 AND username='accounting_reviewer'""",p)
+            day=await conn.fetchval("SELECT owner_finance_property_day($1)",p)
+            service=await conn.fetchval('SELECT "checkIn" FROM reservations WHERE id=$1',rid)
+            sid=uuid.uuid4()
+            await conn.execute("""INSERT INTO owner_revenue_source_events
+              (id,"propertyId","sourceType","sourceId","serviceDate",action,"faceValueKgs","sourceSnapshot",reason,"createdById")
+              VALUES($1,$2,'ROOM_NIGHT',$3,$4,'APPROVE_SOURCE',700,'{}'::jsonb,'Synthetic refund binding evidence',$5)""",
+              sid,p,rid,service,maker)
+            ids=[]; event_ids=[]
+            for doc in docs[:2]:
+                event=await conn.fetchrow('SELECT * FROM owner_partial_refund_events WHERE "evidenceDocumentId"=$1',doc)
+                cid=uuid.uuid4();ids.append(cid);event_ids.append(event["id"])
+                await conn.execute("""INSERT INTO owner_revenue_correction_events
+                  (id,"propertyId","approvalId",action,kind,component,"amountKgs","documentReference",
+                   "documentDate","documentSha256","evidenceReference",reason,"sourceSnapshot","createdById","evidenceDocumentId")
+                  SELECT $1,$2,$3,'RECORD','REFUND','LODGING',$4,"documentReference","documentDate",
+                    sha256,"documentReference",'Synthetic exact external refund','{}'::jsonb,$5,id
+                  FROM owner_revenue_evidence_documents WHERE id=$6 AND "propertyId"=$2""",
+                  cid,p,sid,event["amountKgs"],maker,doc)
+                check(await conn.fetchval("SELECT owner_revenue_partial_refund_event_id($1,$2,$3)",p,cid,reviewer),
+                      event["id"],"exact partial event matched")
+                check(await conn.fetchval("SELECT owner_revenue_partial_refund_event_id($1,$2,$3)",pb,cid,reviewer),
+                      None,"foreign refund proof denied")
+                check(await conn.fetchval("SELECT owner_revenue_partial_refund_event_id($1,$2,$3)",p,cid,maker),
+                      None,"self review denied")
+            cert=uuid.uuid4()
+            # Refund cash alone does not change the independently certified gross/net.
+            await conn.execute("""INSERT INTO owner_revenue_accounting_certifications
+               (id,"propertyId","sourceEventId","evidenceDocumentId","reviewedById","grossAmountKgs",
+                "taxAmountKgs","netRevenueKgs","policyVersion",reason,"correctionEventIds")
+               VALUES($1,$2,$3,$4,$5,700,0,700,'CI-PARTIAL-BINDING','Synthetic independent refund cash review',$6)""",
+               cert,p,sid,docs[0],reviewer,sorted(ids))
+            check(await conn.fetchval("""SELECT owner_revenue_certificate_current(c)
+                FROM owner_revenue_accounting_certifications c WHERE id=$1""",cert),True,"two partial refunds certified")
+            rows=await conn.fetch("""SELECT "partialRefundEventId" FROM owner_revenue_partial_refund_bindings
+                WHERE "propertyId"=$1 AND "certificateId"=$2""",p,cert)
+            check(sorted(r["partialRefundEventId"] for r in rows),sorted(event_ids),"two events bound to one receipt")
+            check(await conn.fetchval('SELECT "netRevenueKgs" FROM owner_revenue_accounting_certifications WHERE id=$1',cert),700,
+                  "cash refund is not a revenue deduction")
+            check(await conn.fetchval('SELECT count(*) FROM owner_revenue_refund_bindings WHERE "certificateId"=$1',cert),0,
+                  "partial refund does not occupy full refund binding")
+            check(await conn.fetchval('SELECT "remainingReceivedKgs" FROM owner_reservation_payment_balances WHERE "propertyId"=$1 AND "paymentId"=$2',p,pay_id),
+                  400,"binding creates no additional money movement")
+        finally:
+            await tx.rollback()
+            await conn.close()
+
+    asyncio.run(verify_partial_bindings())
 before_partial_api=checks
 verify_partial_refund_review_api()
 print("MARINA_OWNER_PARTIAL_REFUND_REVIEW_API_PASS",checks-before_partial_api)

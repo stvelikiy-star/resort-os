@@ -154,17 +154,20 @@ async def certify_revenue_source(body:RevenueSourceCertification,request:Request
                 "SELECT owner_full_cancellation_proof($1,$2,$3,$4)",
                 pid,body.source_event_id,gross,ids):
                 raise HTTPException(409,detail={"code":"OWNER_FULL_CANCELLATION_PROOF_REQUIRED"})
-            row=await conn.fetchrow(
-                """INSERT INTO owner_revenue_accounting_certifications
-                   (id,"propertyId","sourceEventId","evidenceDocumentId",
-                    "reviewedById","grossAmountKgs","taxAmountKgs",
-                    "netRevenueKgs","policyVersion",reason,
-                    "reductionAmountKgs","reductionBasis","correctionEventIds")
-                   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-                   ON CONFLICT (id) DO NOTHING RETURNING id""",
-                body.id,pid,body.source_event_id,body.evidence_document_id,
-                actor,gross,body.tax_amount_kgs,net,body.policy_version,body.reason,
-                body.reduction_amount_kgs,body.reduction_basis,ids)
+            try:
+                row=await conn.fetchrow(
+                    """INSERT INTO owner_revenue_accounting_certifications
+                       (id,"propertyId","sourceEventId","evidenceDocumentId",
+                        "reviewedById","grossAmountKgs","taxAmountKgs",
+                        "netRevenueKgs","policyVersion",reason,
+                        "reductionAmountKgs","reductionBasis","correctionEventIds")
+                       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                       ON CONFLICT (id) DO NOTHING RETURNING id""",
+                    body.id,pid,body.source_event_id,body.evidence_document_id,
+                    actor,gross,body.tax_amount_kgs,net,body.policy_version,body.reason,
+                    body.reduction_amount_kgs,body.reduction_basis,ids)
+            except (asyncpg.CheckViolationError,asyncpg.UniqueViolationError,asyncpg.ForeignKeyViolationError) as exc:
+                raise HTTPException(409,detail={"code":"REVENUE_SOURCE_CERTIFICATION_CONFLICT"}) from exc
             if row is None:
                 raise HTTPException(409,detail={"code":"REVENUE_SOURCE_CERTIFICATION_CONFLICT"})
             await conn.execute(
@@ -792,10 +795,37 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
            FROM evidence""",pid,from_date,to_date,tz)
     counts.update(dict(refunds))
     partial=await conn.fetchrow(
-        """SELECT count(*)::int AS partial_refund_event_count,
-                  COALESCE(sum("amountKgs"),0)::bigint AS partial_refund_amount_kgs
-           FROM owner_partial_refund_events WHERE "propertyId"=$1
-             AND ("refundedAt" AT TIME ZONE $4)::date BETWEEN $2 AND $3""",
+        """WITH evidence AS (
+             SELECT x."amountKgs",EXISTS(
+               SELECT 1 FROM owner_revenue_partial_refund_bindings b
+               JOIN owner_revenue_accounting_certifications c
+                 ON c."propertyId"=b."propertyId" AND c.id=b."certificateId"
+               WHERE b."propertyId"=x."propertyId" AND b."partialRefundEventId"=x.id
+                 AND owner_revenue_certificate_current(c)
+                 AND (owner_zero_revenue_certificate_current(c) OR EXISTS(
+                   SELECT 1 FROM owner_accounting_postings p
+                   JOIN owner_accounting_journal_proposals q
+                     ON q."propertyId"=p."propertyId" AND q.id=p."proposalId"
+                   JOIN owner_revenue_source_events e
+                     ON e."propertyId"=c."propertyId" AND e.id=c."sourceEventId"
+                   WHERE p."propertyId"=c."propertyId" AND p.action='POST'
+                     AND q."sourceType"='REVENUE_SOURCE' AND q."sourceId"=e.id
+                     AND p."accountingDate"=e."serviceDate"
+                     AND p."policyVersion"=c."policyVersion"
+                     AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
+                       WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
+                         AND rev.action='REVERSE')
+                 ))) AS verified
+             FROM owner_partial_refund_events x WHERE x."propertyId"=$1
+               AND (x."refundedAt" AT TIME ZONE $4)::date BETWEEN $2 AND $3
+           )
+           SELECT count(*)::int AS partial_refund_event_count,
+                  COALESCE(sum("amountKgs"),0)::bigint AS partial_refund_amount_kgs,
+                  count(*) FILTER(WHERE verified)::int AS partial_refund_verified_count,
+                  COALESCE(sum("amountKgs") FILTER(WHERE verified),0)::bigint AS partial_refund_verified_amount_kgs,
+                  count(*) FILTER(WHERE NOT verified)::int AS partial_refund_unverified_count,
+                  COALESCE(sum("amountKgs") FILTER(WHERE NOT verified),0)::bigint AS partial_refund_unverified_amount_kgs
+           FROM evidence""",
         pid,from_date,to_date,tz)
     counts.update(dict(partial))
     amounts=await conn.fetchrow(
@@ -827,7 +857,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED")
     if counts["package_partially_delivered_count"]:
         blockers.append("PACKAGE_PARTIAL_DELIVERY_VALUE_RECONCILIATION_REQUIRED")
-    if counts["partial_refund_event_count"]:
+    if counts["partial_refund_unverified_count"]:
         blockers.append("PARTIAL_REFUND_LEDGER_RECONCILIATION_REQUIRED")
     if counts["refund_payment_expected"]!=counts["refund_payment_verified"] or counts["refund_undated_count"]:
         blockers.append("CASH_REFUND_RECONCILIATION_INCOMPLETE")
