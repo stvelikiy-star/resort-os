@@ -907,6 +907,41 @@ async function downloadInvoicePreview(button){
  }catch(e){main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
  finally{button.disabled=false;}
 }
+function agreementDocumentLabels(){
+ return ({ru:{download:'Скачать условия договора',title:'УСЛОВИЯ ДОГОВОРА · QA',warning:'Документ содержит зафиксированные коммерческие условия. Не является подписанным договором, счётом к оплате или фискальным документом.',reference:'ID договора',hotel:'Гостиница',offer:'ID предложения',version:'Версия договора',policy:'Версия коммерческой политики',term:'Срок, месяцев',start:'Начало периода',end:'Окончание (дата не включена)',modules:'Состав тарифа',included:'В составе пакета',extra:'Дополнительный модуль',price:'Цена до скидки, сом/мес.',subscription:'Подписка за период',implementation:'Внедрение',total:'Итого до налогов',tax:'Налоги не рассчитаны',review:'Внутреннее согласование',acceptance:'Подтверждение условий',recorded:'Зафиксировано',missing:'Не зафиксировано',evidence:'Реквизиты внешнего документа',date:'Дата подписания по предоставленным сведениям',digest:'Контрольная сумма условий',note:'Подпись и юридическая действительность внешнего документа системой не проверены.',error:'Не удалось получить точную версию договора.'},kg:{download:'Келишим шарттарын жүктөө',title:'КЕЛИШИМ ШАРТТАРЫ · QA',warning:'Бул документте бекитилген коммерциялык шарттар көрсөтүлөт. Кол коюлган келишим, төлөнүүчү эсеп же фискалдык документ эмес.',reference:'Келишимдин ID',hotel:'Мейманкана',offer:'Сунуштун ID',version:'Келишимдин версиясы',policy:'Коммерциялык саясаттын версиясы',term:'Мөөнөт, ай',start:'Мөөнөттүн башталышы',end:'Аяктоо (күн кирбейт)',modules:'Тарифтин курамы',included:'Пакетке кирет',extra:'Кошумча модуль',price:'Арзандатууга чейинки айлык баа, сом',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',total:'Салыкка чейинки жалпы сумма',tax:'Салыктар эсептелген жок',review:'Ички макулдашуу',acceptance:'Шарттарды ырастоо',recorded:'Катталды',missing:'Катталган жок',evidence:'Тышкы документтин реквизиттери',date:'Берилген маалымат боюнча кол коюлган күн',digest:'Шарттардын текшерүү суммасы',note:'Система тышкы документтин кол тамгасын жана юридикалык күчүн текшерген жок.',error:'Келишимдин так версиясын алуу мүмкүн болгон жок.'},en:{download:'Download agreement terms',title:'AGREEMENT TERMS · QA',warning:'This document reproduces stored commercial terms. It is not a signed agreement, payable invoice or fiscal document.',reference:'Agreement ID',hotel:'Hotel',offer:'Offer ID',version:'Agreement version',policy:'Commercial policy version',term:'Term, months',start:'Period start',end:'Exclusive period end',modules:'Tariff composition',included:'Included in package',extra:'Add-on module',price:'Monthly price before discount, KGS',subscription:'Subscription term',implementation:'Implementation',total:'Total before tax',tax:'Taxes not calculated',review:'Internal review',acceptance:'Terms acceptance',recorded:'Recorded',missing:'Not recorded',evidence:'External document reference',date:'Signing date as reported',digest:'Terms digest',note:'The system has not verified the signature or legal validity of the external document.',error:'Unable to retrieve the exact agreement version.'}})[state.lang];
+}
+function agreementDocumentHtml(a,r,hotel,l){
+ const terms=a.terms;
+ if(!terms||terms.currency!=='KGS'||terms.hotel_id!==hotel||!Array.isArray(terms.items)||!/^\d{4}-\d{2}-\d{2}$/.test(terms.period_start)||!/^\d{4}-\d{2}-\d{2}$/.test(terms.period_end_exclusive))throw Error(l.error);
+ const amount=v=>{
+  const raw=String(v);
+  if(!/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,2})?$/.test(raw))throw Error(l.error);
+  const [whole,fraction='']=raw.split('.');
+  return BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+ };
+ const display=n=>String(n/100n)+'.'+String(n%100n).padStart(2,'0')+' KGS';
+ const sub=amount(terms.subscription_term_total),setup=amount(terms.implementation_total);
+ const approval=(r.approvals||[]).find(x=>x.agreement_id===a.id&&x.hotel_id===hotel&&x.terms_digest===a.terms_digest);
+ const acceptance=(r.acceptances||[]).find(x=>x.agreement_id===a.id&&x.hotel_id===hotel&&x.terms_digest===a.terms_digest);
+ const row=(label,value)=>'<tr><th>'+safe(label)+'</th><td>'+safe(value)+'</td></tr>';
+ const items=terms.items.map(m=>'<tr><td>'+safe(m.sku)+'</td><td>'+safe(m.sku==='BASE_PMS'||m.included_in_package===true?l.included:l.extra)+'</td><td>'+safe(display(amount(m.monthly_price)))+'</td></tr>').join('');
+ const lang=state.lang==='kg'?'ky':state.lang;
+ return '<!doctype html><html lang="'+safe(lang)+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(l.title)+'</title><style>body{font:15px system-ui,sans-serif;color:#14213d;max-width:800px;margin:32px auto;padding:24px}h1{font-size:24px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;border-bottom:1px solid #ddd;padding:10px;overflow-wrap:anywhere}.warning{background:#fff2d0;border:1px solid #b58a25;padding:14px;font-weight:bold}@media print{body{margin:0;padding:0}tr{break-inside:avoid}}</style></head><body><header><strong>MARINA SMART FLEX</strong><h1>'+safe(l.title)+'</h1></header><p class="warning">'+safe(l.warning)+'</p><table>'+row(l.reference,a.id)+row(l.hotel,hotel)+row(l.offer,a.source_offer_id)+row(l.version,a.version)+row(l.policy,terms.policy_version)+row(t('packageType'),terms.package_kind)+row(l.term,terms.term_months)+row(l.start,terms.period_start)+row(l.end,terms.period_end_exclusive)+'</table><h2>'+safe(l.modules)+'</h2><table><thead><tr><th>'+safe(t('sku'))+'</th><th>'+safe(t('status'))+'</th><th>'+safe(l.price)+'</th></tr></thead><tbody>'+items+'</tbody></table><table>'+row(t('packageDiscount'),String(terms.discount_pct)+'%')+row(l.subscription,display(sub))+row(l.implementation,display(setup))+row(l.total,display(sub+setup))+'</table><p>'+safe(l.tax)+'</p><table>'+row(l.review,approval?l.recorded+' · '+String(approval.approved_at):l.missing)+row(l.acceptance,acceptance?l.recorded+' · '+String(acceptance.accepted_at):l.missing)+(acceptance?.document_ref?row(l.evidence,acceptance.document_ref)+row(l.date,acceptance.signed_on):'')+row(l.digest,a.terms_digest)+'</table><p>'+safe(l.note)+'</p></body></html>';
+}
+async function downloadAgreementTerms(button){
+ const hotel=state.hotelId,id=button.dataset.agreementDocument,l=agreementDocumentLabels();
+ button.disabled=true;
+ try{
+  const r=await api('/v1/platform/agreement-drafts?hotel_id='+hotel);
+  if(!button.isConnected||state.hotelId!==hotel)return;
+  const a=r.agreements.find(x=>x.id===id&&x.hotel_id===hotel&&x.source_offer_id&&x.state==='DRAFT');
+  if(!a||a.terms?.source_offer_id!==a.source_offer_id||! /^[0-9a-f]{64}$/.test(a.terms_digest))throw Error(l.error);
+  const content=agreementDocumentHtml(a,r,hotel,l);
+  const url=URL.createObjectURL(new Blob([content],{type:'text/html;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='FLEX-QA-agreement-'+a.id+'.html';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(e){if(button.isConnected)main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
+ finally{button.disabled=false;}
+}
 async function agreementPanel(){
  const l=customerLabels(),id=state.hotelId;
  const [r,offers]=await Promise.all([api('/v1/platform/agreement-drafts?hotel_id='+id),api('/v1/platform/tariff-packages?hotel_id='+id)]);
@@ -921,7 +956,7 @@ async function agreementPanel(){
  (selectedOffer?'<div class="formbar"><button type="button" data-open-agreements class="outline">'+safe(w.openAll)+'</button></div>':'')+
  (selectedOffer&&!existingAgreement&&!selectedUsable.length?info(w.noOffer,'error'):'')+
  (selectedUsable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+selectedUsable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
- (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
+ (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id?'<button class="outline" type="button" data-agreement-document="'+safe(a.id)+'">'+safe(agreementDocumentLabels().download)+'</button>':'')+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
  '<h3>'+safe(l.previews)+'</h3>'+(previews.length?table([t('period'),t('total'),t('status'),t('actions')],previews.map(x=>'<tr><td>'+safe(x.period_start)+' — '+safe(x.period_end)+'</td><td>'+money(x.amount_before_unresolved_taxes,'KGS')+'</td><td>'+safe(x.status)+'</td><td><button class="outline" type="button" data-invoice-preview="'+safe(x.id)+'">'+safe(invoiceDocumentLabels().download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
 async function submitCustomerOperation(form,kind){
@@ -1420,6 +1455,7 @@ main.addEventListener('click',e=>{
   const block=b.closest('.journal-result'),data=JSON.parse(block.dataset.journalExport),jl=historicalJournalLabels(),l=journalLabels(),m=simulationLabels();
   saveCsv('FLEX-QA-journal-'+data.agreement,['QA ONLY · SYNTHETIC',l.id,m.kind,m.amount,l.source,jl.date,jl.actor],data.events.map(e=>[e.sequence,e.event_id,journalOperationLabel(e.kind),e.amount,e.payment_id,e.created_at,e.created_by]));return;
  }
+ if(b.hasAttribute('data-agreement-document')){downloadAgreementTerms(b);return;}
  if(b.hasAttribute('data-invoice-preview')){downloadInvoicePreview(b);return;}
  if(b.hasAttribute('data-notice-hotel')){state.hotelId=b.dataset.noticeHotel;state.hotelTab='subscription';state.view='hotel';render();return;}
  if(b.hasAttribute('data-renewal-plan')){prepareRenewalOffer(b);return;}
