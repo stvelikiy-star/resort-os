@@ -888,6 +888,37 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
              ON l."propertyId"=p."propertyId" AND l."postingId"=p.id
            WHERE p."propertyId"=$1 AND p."accountingDate" BETWEEN $2 AND $3""",
         pid,from_date,to_date)
+    # Closing preparation: reconcile every journal entry, including reversals,
+    # independently of the P&L account totals. Never net unbalanced entries
+    # against one another, and never treat an empty journal as a closed period.
+    journal_integrity=await conn.fetchrow(
+        """WITH entries AS (
+             SELECT p.id,p.action,
+                    count(l."postingId") AS line_count,
+                    COALESCE(sum(l."amountKgs") FILTER(WHERE l.side='DEBIT'),0) AS debit,
+                    COALESCE(sum(l."amountKgs") FILTER(WHERE l.side='CREDIT'),0) AS credit,
+                    count(*) FILTER(WHERE l."postingId" IS NOT NULL AND
+                       (l.side NOT IN ('DEBIT','CREDIT') OR l."amountKgs"<=0 OR
+                        l."accountCode" NOT IN ('1000','1100','1300','2100','2200',
+                                                '4100','4200','4300','5100','5200'))) AS invalid_lines
+             FROM owner_accounting_postings p
+             LEFT JOIN owner_accounting_posting_lines l
+               ON l."propertyId"=p."propertyId" AND l."postingId"=p.id
+             WHERE p."propertyId"=$1 AND p."accountingDate" BETWEEN $2 AND $3
+             GROUP BY p.id,p.action
+           )
+           SELECT count(*)::int AS posting_count,
+                  count(*) FILTER(WHERE action='REVERSE')::int AS reversal_count,
+                  count(*) FILTER(WHERE line_count<2 OR debit<=0 OR debit<>credit
+                    OR invalid_lines>0)::int AS invalid_posting_count,
+                  COALESCE(sum(debit),0) AS total_debit,
+                  COALESCE(sum(credit),0) AS total_credit
+           FROM entries""",pid,from_date,to_date)
+    counts["period_journal_posting_count"]=journal_integrity["posting_count"]
+    counts["period_journal_reversal_count"]=journal_integrity["reversal_count"]
+    counts["period_journal_invalid_posting_count"]=journal_integrity["invalid_posting_count"]
+    property_day=await conn.fetchval("SELECT owner_finance_property_day($1)",pid)
+    period_elapsed=property_day is not None and to_date<property_day
     counts["cogs_expected"]=len(orders)
     counts["unmatched_approved_sources"]=len(set(by_key)-matched)
     blockers=[]
@@ -913,6 +944,11 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("PARTIAL_REFUND_LEDGER_RECONCILIATION_REQUIRED")
     if counts["refund_payment_expected"]!=counts["refund_payment_verified"] or counts["refund_undated_count"]:
         blockers.append("CASH_REFUND_RECONCILIATION_INCOMPLETE")
+    if journal_integrity["invalid_posting_count"]:
+        blockers.append("PERIOD_JOURNAL_ENTRY_INTEGRITY_FAILED")
+    if not period_elapsed:
+        blockers.append("PERIOD_NOT_ELAPSED")
+    reconciliation_blockers=list(blockers)
     # Even a perfect match of these supported source categories does not prove
     # legal document contents, completeness of all operations, or a sealed period.
     blockers.extend(["INDEPENDENT_DOCUMENT_CONTENT_REVIEW_REQUIRED",
@@ -930,6 +966,15 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
             "package_allocation_verified":False,
             "package_partial_delivery_adjustment_kgs":None,
             "period":{"from":from_date.isoformat(),"to":to_date.isoformat()},
+            "period_close_preparation":{
+                "status":"REVIEW_REQUIRED" if not reconciliation_blockers else "BLOCKED",
+                "period_elapsed":period_elapsed,
+                "journal_entries_balanced":journal_integrity["invalid_posting_count"]==0,
+                "journal_total_debit_kgs":str(journal_integrity["total_debit"].quantize(Decimal("0.0001"))),
+                "journal_total_credit_kgs":str(journal_integrity["total_credit"].quantize(Decimal("0.0001"))),
+                "operational_reconciliation_blockers":reconciliation_blockers,
+                "period_sealed":False,
+            },
             "posted_ledger_subtotals":{
                 "posting_line_count":amounts["posting_line_count"],
                 "revenue_kgs":str(amounts["revenue"].quantize(Decimal("0.0001"))),

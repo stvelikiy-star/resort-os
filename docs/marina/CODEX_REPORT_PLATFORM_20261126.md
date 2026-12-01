@@ -147,3 +147,6 @@ Added property/date-bound expected, verified and unverified package posting coun
 
 ## 2026-12-01 — refund reconciliation precision
 Revalidate exact full/partial refund bindings with existing SQL proof functions; package-linked refunds also require matching active journal lines. Expose full refund expected, verified, unverified and undated amount totals separately. No new cash movements, migration or close authorization. Runtime acceptance pending.
+
+## 2026-12-01 — period close preparation: journal integrity
+Added per-entry debit/credit integrity checks, including reversals, invalid lines and missing entries, tenant/date scope, elapsed property-local period check, and explicit preparation status. Does not authorize or persist a sealed period; recognized profit remains unavailable. No migration, cash write or production change. Runtime acceptance pending.
