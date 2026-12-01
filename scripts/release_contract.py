@@ -75,6 +75,7 @@ EXPECTED_MIGRATIONS = (
     "zz138_marina_owner_full_cancellation_certificate_20261125",
     "zz139_marina_partial_refund_evidence_foundation_20261125",
     "zz140_marina_owner_finance_property_calendar_20261126",
+    "zz141_marina_owner_package_delivery_evidence_20261201",
 )
 
 # Explicit business/data-integrity CHECK/EXCLUDE constraints whose loss must make
@@ -166,6 +167,10 @@ CRITICAL_CONSTRAINTS = frozenset(
         "kitchen_orders_delivery_fee_nonnegative",
         "operational_tasks_charge_nonnegative",
         "operational_tasks_charge_status_check",
+        "owner_package_delivery_action_check",
+        "owner_package_delivery_portion_check",
+        "owner_package_delivery_amount_check",
+        "owner_package_delivery_reason_check",
         "dining_entitlements_meal_check",
         "dining_entitlements_status_check",
         "dining_entitlements_adult_check",

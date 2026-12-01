@@ -649,6 +649,12 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                   count(DISTINCT "reservationId")::int AS package_related_reservation_count
            FROM related_rights""",pid,from_date,to_date)
     counts.update(dict(package))
+    reviewed_delivery=await conn.fetchrow(
+        """SELECT count(*)::int AS package_reviewed_delivery_count,
+                  COALESCE(sum("servedAdults"+"servedChildren"),0)::bigint AS package_reviewed_portions_count
+           FROM owner_package_meal_delivery_current
+           WHERE "propertyId"=$1 AND "serviceDate" BETWEEN $2 AND $3""",pid,from_date,to_date)
+    counts.update(dict(reviewed_delivery))
     # PACKAGE_SPLIT is documentary classification evidence only, not a
     # deduction, a second folio, or proof that a meal was actually consumed.
     package_evidence=await conn.fetchrow(
@@ -951,3 +957,126 @@ async def review_partial_refund(body:PartialRefundReview,request:Request,user=De
                         "refund_executed_by_platform":False,"recognized_profit_kgs":None}
         except (asyncpg.CheckViolationError,asyncpg.UniqueViolationError) as exc:
             raise HTTPException(409,detail={"code":"PARTIAL_REFUND_EVIDENCE_CONFLICT"}) from exc
+
+
+# Included-meal delivery evidence uses the existing immutable correction and
+# uploaded document, not a new invoice or cash movement. Only accounting QA
+# can create/reverse evidence while recognition policy is incomplete.
+class PackageMealDeliveryReview(PostingAction):
+    entitlement_id: uuid.UUID
+    correction_id: uuid.UUID
+    evidence_document_id: uuid.UUID
+    served_adults: int=Field(ge=0,le=50,strict=True)
+    served_children: int=Field(ge=0,le=50,strict=True)
+    actual_delivery_document_reviewed: bool
+
+
+def package_delivery_view(row,replay=False):
+    return {"id":str(row["id"]),"action":row["action"],
+            "entitlement_id":str(row["entitlementId"]),
+            "correction_id":str(row["correctionId"]),
+            "evidence_document_id":str(row["documentId"]),
+            "reverses_id":str(row["reversesId"]) if row["reversesId"] else None,
+            "service_date":row["serviceDate"].isoformat(),"meal_type":row["mealType"],
+            "served_adults":row["servedAdults"],"served_children":row["servedChildren"],
+            "entitled_adults":row["entitledAdults"],"entitled_children":row["entitledChildren"],
+            "documented_component_value_kgs":str(row["amountKgs"]),
+            "reviewed_by_id":str(row["reviewedById"]),"reason":row["reason"],
+            "created_at":row["createdAt"].isoformat(),
+            "already_processed":replay,"accounting_posted":False,
+            "recognized_profit_kgs":None,"currency":"KGS"}
+
+
+@router.post("/package-meal-deliveries",status_code=201)
+async def review_package_meal_delivery(body:PackageMealDeliveryReview,request:Request,user=Depends(owner_only)):
+    posting_guard()
+    if body.actual_delivery_document_reviewed is not True or body.served_adults+body.served_children==0:
+        raise HTTPException(422,detail={"code":"PACKAGE_DELIVERY_DOCUMENT_REVIEW_REQUIRED"})
+    async with request.app.state.db.acquire() as conn:
+        try:
+            async with conn.transaction():
+                pid=await trusted_property_id(conn,user)
+                actor=uuid.UUID(str(user["id"]))
+                await lock_keys(conn,"package-delivery-event:"+str(body.id))
+                old=await conn.fetchrow('SELECT * FROM owner_package_meal_delivery_events WHERE id=$1',body.id)
+                if old:
+                    if (old["propertyId"]!=pid or old["action"]!="RECORD"
+                        or old["entitlementId"]!=body.entitlement_id or old["correctionId"]!=body.correction_id
+                        or old["documentId"]!=body.evidence_document_id or old["reviewedById"]!=actor
+                        or old["servedAdults"]!=body.served_adults or old["servedChildren"]!=body.served_children
+                        or old["reason"]!=body.reason):
+                        raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_ID_CONFLICT"})
+                    return package_delivery_view(old,True)
+                # All monetary value and entitlement snapshots are derived
+                # from this property's records. The database trigger verifies
+                # identity, document hash, independence and delivery date.
+                row=await conn.fetchrow(
+                    """INSERT INTO owner_package_meal_delivery_events
+                       (id,"propertyId","entitlementId","correctionId","documentId",action,
+                        "reviewedById","servedAdults","servedChildren","entitledAdults","entitledChildren",
+                        "serviceDate","mealType","amountKgs",reason)
+                       SELECT $1,$2,e.id,c.id,$5,'RECORD',$6,$7,$8,e."adultPortions",e."childPortions",
+                              e."serviceDate",e."mealType",c."amountKgs",$9
+                       FROM dining_entitlements e CROSS JOIN owner_revenue_correction_events c
+                       WHERE e."propertyId"=$2 AND e.id=$3 AND c."propertyId"=$2 AND c.id=$4
+                       RETURNING *""",
+                    body.id,pid,body.entitlement_id,body.correction_id,body.evidence_document_id,
+                    actor,body.served_adults,body.served_children,body.reason)
+                if not row:
+                    raise HTTPException(404,detail={"code":"PACKAGE_DELIVERY_SOURCE_NOT_FOUND"})
+                return package_delivery_view(row)
+        except (asyncpg.CheckViolationError,asyncpg.UniqueViolationError,asyncpg.ForeignKeyViolationError) as exc:
+            raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_EVIDENCE_CONFLICT"}) from exc
+
+
+@router.post("/package-meal-deliveries/{event_id}/reverse",status_code=201)
+async def reverse_package_meal_delivery(event_id:uuid.UUID,body:PostingAction,request:Request,user=Depends(owner_only)):
+    posting_guard()
+    async with request.app.state.db.acquire() as conn:
+        try:
+            async with conn.transaction():
+                pid=await trusted_property_id(conn,user)
+                actor=uuid.UUID(str(user["id"]))
+                await lock_keys(conn,"package-delivery-event:"+str(body.id))
+                old=await conn.fetchrow('SELECT * FROM owner_package_meal_delivery_events WHERE id=$1',body.id)
+                if old:
+                    if (old["propertyId"]!=pid or old["action"]!="REVERSE"
+                        or old["reversesId"]!=event_id or old["reviewedById"]!=actor or old["reason"]!=body.reason):
+                        raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_ID_CONFLICT"})
+                    return package_delivery_view(old,True)
+                row=await conn.fetchrow(
+                    """INSERT INTO owner_package_meal_delivery_events
+                       (id,"propertyId","entitlementId","correctionId","documentId",action,"reversesId",
+                        "reviewedById","servedAdults","servedChildren","entitledAdults","entitledChildren",
+                        "serviceDate","mealType","amountKgs",reason)
+                       SELECT $1,"propertyId","entitlementId","correctionId","documentId",'REVERSE',id,
+                              $4,"servedAdults","servedChildren","entitledAdults","entitledChildren",
+                              "serviceDate","mealType","amountKgs",$5
+                       FROM owner_package_meal_delivery_events
+                       WHERE "propertyId"=$2 AND id=$3 AND action='RECORD' RETURNING *""",
+                    body.id,pid,event_id,actor,body.reason)
+                if not row:
+                    raise HTTPException(404,detail={"code":"PACKAGE_DELIVERY_SOURCE_NOT_FOUND"})
+                return package_delivery_view(row)
+        except (asyncpg.CheckViolationError,asyncpg.UniqueViolationError,asyncpg.ForeignKeyViolationError) as exc:
+            raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_EVIDENCE_CONFLICT"}) from exc
+
+
+@router.get("/package-meal-deliveries")
+async def list_package_meal_deliveries(request:Request,from_date:date=Query(),to_date:date=Query(),
+                                      user=Depends(owner_only)):
+    posting_guard()
+    if from_date>to_date or (to_date-from_date).days>366:
+        raise HTTPException(422,detail={"code":"ACCOUNTING_PERIOD_INVALID"})
+    async with request.app.state.db.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            pid=await trusted_property_id(conn,user)
+            rows=await conn.fetch(
+                """SELECT e.*,EXISTS(SELECT 1 FROM owner_package_meal_delivery_current c
+                       WHERE c."propertyId"=e."propertyId" AND c.id=e.id) AS current
+                   FROM owner_package_meal_delivery_events e
+                   WHERE e."propertyId"=$1 AND e."serviceDate" BETWEEN $2 AND $3
+                   ORDER BY e."serviceDate",e."createdAt",e.id LIMIT 501""",pid,from_date,to_date)
+            return {"items":[{**package_delivery_view(r),"current":r["current"]} for r in rows[:500]],
+                    "truncated":len(rows)>500,"scope":"OWNER_ONLY_PROPERTY_SCOPED",
+                    "accounting_posted":False,"recognized_profit_kgs":None}

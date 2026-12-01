@@ -52,6 +52,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "packages/database/prisma/migrations/zz141_marina_owner_package_delivery_evidence_20261201/migration.sql": "573d24aa417f53c459b9a955ab5ff921f7d8cc59",
     "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
     "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
     "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
@@ -96,7 +97,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "08b7e0944bd8f5a7303446ae8fe2fcbef39ef54a",
+    "scripts/marina_rc3_additive_gate.py": "ede648412864b475467850030dea5432fc05f151",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -143,8 +144,8 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "7871d08dee2d4a0ddba216404635fbffd8161be0",
-    "scripts/release_contract_test.py": "b57e90422c8afde12c1b67b2cb5c453d7cafe62d",
+    "scripts/release_contract.py": "87d2b22bcfed84ef13c9282b527adc587eb53581",
+    "scripts/release_contract_test.py": "1e02ce89e8c1e4e5ef5482250b75440032c06dcf",
     ".github/workflows/marina-zz113-rollback-ci.yml": "251b0b6f8a8d682bb58761863cecb895cb4c1afe",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
@@ -157,7 +158,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "a731aeec650163d590eccc671f950209a9842548",
-    "services/api/app/owner_accounting_postings.py": "5afaaef2c67f172afdc6f898ec1a685839cf6abc",
+    "services/api/app/owner_accounting_postings.py": "006abad3a8fa9019a2770cf82bd2d9b04e3fba01",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "169705fb329563a9599657b98f537ab0cfb403ce",
