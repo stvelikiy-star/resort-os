@@ -436,6 +436,7 @@ export default function HotelFinanceBoard() {
       if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось загрузить внутренние финансы");
       if (sequence !== loadSequence.current) return;
       const summary = body as FinanceResponse;
+      if (summary.range?.from !== fromDate || summary.range?.to !== toDate) throw new Error("Не удалось загрузить внутренние финансы");
       setData(summary);
       const result = summary.owner_ledger_period_coverage;
       if (summary.owner_accrual_readiness_snapshot && result?.scope === "PROPERTY_SCOPED_READ_ONLY_PERIOD_DIAGNOSTIC"
@@ -449,7 +450,9 @@ export default function HotelFinanceBoard() {
     }
   }, [fromDate, toDate]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { loadSequence.current++; }; }, [load]);
+
+  const reportCurrent = Boolean(data && !loading && !error && data.range.from === fromDate && data.range.to === toDate);
 
   return <main className="work-shell hotel-finance-shell">
     <div className="work-head">
@@ -470,11 +473,12 @@ export default function HotelFinanceBoard() {
       <label><span>С</span><input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
       <label><span>По</span><input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
       <button className="btn primary" onClick={load} disabled={loading}>Показать период</button>
-      {data && <small>Границы периода считаются по часовому поясу отеля: {data.range.timezone}</small>}
+      {reportCurrent && data && <small>Границы периода считаются по часовому поясу отеля: {data.range.timezone}</small>}
     </section>
 
     {error && <div className="error-box">{error}</div>}
-    {loading && !data ? <div className="loading">Загрузка финансов…</div> : data && <>
+    {loading && <div className="loading">Загрузка финансов…</div>}
+    {data && <div hidden={!reportCurrent} style={{display: reportCurrent ? "contents" : "none"}}>
       {!loading && !error && ledger && data.owner_accrual_readiness_snapshot && <PartialRefundPanel payments={data.recent_payments} onRecorded={()=>void load()}/>}
       {data.owner_accrual_readiness_snapshot && <OwnerExpensesPanel fromDate={fromDate} toDate={toDate} onRecorded={()=>void load()}/>}
       <section className="finance-kpis">
@@ -740,6 +744,6 @@ export default function HotelFinanceBoard() {
           </table>
         </div>
       </section>
-    </>}
+    </div>}
   </main>;
 }

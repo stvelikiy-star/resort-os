@@ -48,6 +48,9 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
+    "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
+    "apps/admin/components/AdminShell.tsx": "2bac782bea9ad54eb0834a2a6ad2eefe5ff09fa3",
     "apps/admin/components/ServicePointsBoard.tsx": "b7a7206128a101b568768967cc4fe2a5819ea658",
     "apps/web/next.config.mjs": "5eedb02cafad773aaabfe5fadcb9f7f2688b81eb",
     "apps/staff/next.config.mjs": "1a8ed5202dbd87a39419255d73166b71be7c951f",
@@ -100,7 +103,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "cad710b9e9801a019c3c750f1d5e1fa1e70aef61",
+    "apps/admin/components/HotelFinanceBoard.tsx": "2fc8276e0d135f0c9688ec06eb4f3d8c0c60c11a",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.

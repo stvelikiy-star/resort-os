@@ -105,7 +105,7 @@ function messageAuthor(message: Message) {
   return "Внутренняя заметка";
 }
 
-export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKind?: "WHATSAPP"; role?: string }) {
+export default function InboxBoard({ channelKind, role }: { channelKind?: "WHATSAPP"; role: string }) {
   const [items, setItems] = useState<Conversation[]>([]);
   const [filter, setFilter] = useState("NEEDS_REPLY");
   const [query, setQuery] = useState("");
@@ -146,6 +146,9 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
   }, [filter]);
 
   const loadCapabilities = useCallback(async () => {
+    setCapabilities(null);
+    setAiCapabilities(null);
+    setMyStaffId(null);
     try {
       const [outboundResponse, aiResponse, identityResponse] = await Promise.all([
         fetch("/core/api/v1/admin/inbox/outbound-capabilities", { cache: "no-store" }),
@@ -185,19 +188,21 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
   const telegramReplyEnabled = Boolean(
     detail
     && detail.conversation.channel_kind === "TELEGRAM"
-    && capabilities?.telegram.outbound_configured
+    && (role === "OWNER" || role === "MANAGER")
+    && capabilities?.telegram?.outbound_configured
     && detail.conversation.channel_code === capabilities.telegram.channel_code
   );
   const whatsappReplyEnabled = Boolean(
     detail
     && detail.conversation.channel_kind === "WHATSAPP"
-    && capabilities?.whatsapp.configured
+    && capabilities?.whatsapp?.configured
     && (role !== "RECEPTION" || (
       Boolean(myStaffId) && detail.conversation.assigned_to_id === myStaffId
     ))
   );
   const replyEnabled = telegramReplyEnabled || whatsappReplyEnabled;
   const aiDraftEnabled = Boolean(detail && aiCapabilities?.draft_configured);
+  const canLinkRequest = role === "OWNER" || role === "MANAGER";
 
   async function openConversation(id: string) {
     setDetailBusy(true);
@@ -210,15 +215,16 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
     try {
       const [detailResponse, requestResponse] = await Promise.all([
         fetch(`/core/api/v1/admin/inbox/conversations/${id}`, { cache: "no-store" }),
-        role === "RECEPTION" ? Promise.resolve(null) : fetch("/core/api/v1/admin/booking/requests?limit=200", { cache: "no-store" }),
+        canLinkRequest ? fetch("/core/api/v1/admin/booking/requests?limit=200", { cache: "no-store" }).catch(() => null) : Promise.resolve(null),
       ]);
       const body = await detailResponse.json().catch(() => ({}));
       if (!detailResponse.ok) throw new Error(body.detail || "Не удалось открыть диалог");
       setDetail(body as Detail);
       setLinkRequestId(body.conversation.reservation_request_id || "");
+      setRequests([]);
       if (requestResponse?.ok) {
-        const requestBody = await requestResponse.json();
-        setRequests(requestBody.items || []);
+        const requestBody = await requestResponse.json().catch(() => null);
+        if (Array.isArray(requestBody?.items)) setRequests(requestBody.items);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка диалога");
@@ -264,7 +270,7 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
   }
 
   async function linkRequest() {
-    if (!detail) return;
+    if (!detail || !canLinkRequest) return;
     setDetailBusy(true);
     try {
       const response = await fetch(`/core/api/v1/admin/inbox/conversations/${detail.conversation.id}/reservation-request`, {
@@ -313,7 +319,7 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
       const response = await fetch(`/core/api/v1/admin/inbox/conversations/${detail.conversation.id}/ai-draft`, { method: "POST" });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || "Не удалось создать AI-черновик");
-      const maxLength = capabilities?.telegram.max_text_length || 4096;
+      const maxLength = capabilities?.telegram?.max_text_length || 4096;
       setReply(String(body.text || "").slice(0, maxLength));
       setSendInfo("AI создал черновик. Проверьте и отредактируйте его перед отправкой.");
       await openConversation(detail.conversation.id);
@@ -403,7 +409,7 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
         <div className="inbox-management">
           <div><span className="field-label">Ответственный</span><strong>{detail.conversation.assigned_to_name || "Не назначен"}</strong>{!detail.conversation.assigned_to_id && <button className="btn" onClick={claim} disabled={detailBusy}>Взять диалог</button>}</div>
           <div><span className="field-label">Статус</span><select value={detail.conversation.status} onChange={(e) => changeStatus(e.target.value)} disabled={detailBusy}><option value="OPEN">Открыт</option><option value="WAITING_STAFF">Ждёт сотрудника</option><option value="WAITING_GUEST">Ждём гостя</option><option value="RESOLVED">Решён</option><option value="ARCHIVED">Архив</option></select></div>
-          {role !== "RECEPTION" && <div className="inbox-link-request"><span className="field-label">Заявка на бронь</span><div><select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)} disabled={detailBusy}><option value="">Не связана</option>{requests.map((request) => <option key={request.id} value={request.id}>{request.guest_name} · {request.phone} · {request.check_in} → {request.check_out} · {request.status}</option>)}</select><button className="btn" onClick={linkRequest} disabled={detailBusy}>Сохранить</button></div></div>}
+          {canLinkRequest && <div className="inbox-link-request"><span className="field-label">Заявка на бронь</span><div><select value={linkRequestId} onChange={(e) => setLinkRequestId(e.target.value)} disabled={detailBusy}><option value="">Не связана</option>{requests.map((request) => <option key={request.id} value={request.id}>{request.guest_name} · {request.phone} · {request.check_in} → {request.check_out} · {request.status}</option>)}</select><button className="btn" onClick={linkRequest} disabled={detailBusy}>Сохранить</button></div></div>}
         </div>
 
         <div className="message-stream">
@@ -416,7 +422,7 @@ export default function InboxBoard({ channelKind, role = "OWNER" }: { channelKin
         </div>
 
         {(aiDraftEnabled || replyEnabled) ? <form className="outbound-reply-form" onSubmit={sendReply}>
-          <label><span>{whatsappReplyEnabled ? "Ручной ответ гостиницы (без автоотправки ИИ)" : "Черновик ответа менеджера"}</span><textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={4} maxLength={whatsappReplyEnabled ? capabilities?.whatsapp.max_text_length || 4096 : capabilities?.telegram.max_text_length || 4096} placeholder="Напишите ответ или создайте AI-черновик…" /></label>
+          <label><span>{whatsappReplyEnabled ? "Ручной ответ гостиницы (без автоотправки ИИ)" : "Черновик ответа менеджера"}</span><textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={4} maxLength={whatsappReplyEnabled ? capabilities?.whatsapp?.max_text_length || 4096 : capabilities?.telegram?.max_text_length || 4096} placeholder="Напишите ответ или создайте AI-черновик…" /></label>
           <div className="reply-actions">
             {aiDraftEnabled && <button type="button" className="btn" onClick={generateAiDraft} disabled={aiBusy || sendBusy}>{aiBusy ? "Готовлю…" : "AI-черновик"}</button>}
             {replyEnabled ? <button className="btn primary" disabled={sendBusy || aiBusy || !reply.trim() || manualReconciliation}>{sendBusy ? "Обрабатываю…" : whatsappReplyEnabled ? "Передать в очередь WhatsApp" : "Отправить в Telegram"}</button> : <small>{role === "RECEPTION" && detail.conversation.channel_kind === "WHATSAPP" ? "Сначала возьмите диалог, затем отвечайте." : "Отправка наружу выключена, пока реальный адаптер канала не настроен."}</small>}
