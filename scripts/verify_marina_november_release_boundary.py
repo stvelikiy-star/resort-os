@@ -52,6 +52,11 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
+    "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
+    "scripts/verify_marina_qr_origin_guard.py": "98a510130c9d468764ce6417e6955cd245dfd76b",
+    "services/api/app/service_points.py": "311d3bc435b0a187718c0ce150ef9934dcd4442f",
+    "services/api/app/guest_os.py": "90e735ac0339c942c28d56db0c987aab01382130",
     # Restore reviewed historical #512 OWNER-only operating expense UI.
     "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
     # Merged PR #622: 37 successful checks, 35 successful workflows.
@@ -78,13 +83,13 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "7fe46a12f0396e7e9216763d1fa5a0d34f687d45",
+    "scripts/marina_rc3_additive_gate.py": "2e7522f98e555a0054d098c276ff4bfaa3cd9941",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
     "scripts/test_marina_shared_auth.py": "edb42395111dbd19fe2e3e3facaa9ff4d4cfe39e",
     "apps/staff/components/StoreStaffStock.tsx": "82b87098c1ab1355562551ec76cd8b4eb7b5478c",
-    "apps/staff/components/StaffRoleGateway.tsx": "957821d21a17350529f9fcef442527772a42e0c9",
+    "apps/staff/components/StaffRoleGateway.tsx": "2d0d974b0b8d6b9755b811826cf7167cc7bad4f6",
     # Reviewed P0 two-hotel OWNER financial facts, exact method-scoped routes,
     # and test-only workflow. No production shared-auth promotion.
     "scripts/marina_shared_owner_finance_p0_ci.py": "71cabedce521c0019a3fd900d075830d51891a13",
@@ -164,7 +169,7 @@ APPROVED_P0_BLOBS = {
     "scripts/marina_owner_accounting_decision_ci.py": "4b84740d89e497f976accaa6da3da082129e349e",
     ".github/workflows/marina-shared-staff-lifecycle-p0-ci.yml": "b07934ef9a5263dcc900192a0c06c10b6963c07f",
     "apps/staff/components/WaiterEntry.module.css": "7218c412d73930418c4d703267bf83e5f8153c0e",
-    "scripts/test_marina_staff_legacy_dining_preservation.py": "15fb8274b823c5dcb0842aa6be4ca585b85d05a5",
+    "scripts/test_marina_staff_legacy_dining_preservation.py": "2dfb96d026684d879585fb046bb31820c8081d9e",
 }
 
 

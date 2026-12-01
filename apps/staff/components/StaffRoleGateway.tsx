@@ -238,6 +238,15 @@ export default function StaffRoleGateway() {
     </form></main>;
   }
 
+  if (user.role === "DINING_STAFF") {
+    return <main className="shift-shell" data-testid="legacy-dining-role-notice">
+      <header className="shift-head"><StaffProductLogo size={44}/><h1>{user.display_name}</h1>
+        <button className="shift-ghost" onClick={() => void logout()}>Выйти</button>
+      </header>
+      <div className="shift-notice">Устаревшая роль. Попросите владельца назначить повара или официанта в разделе Персонал.</div>
+    </main>;
+  }
+
   if (mode === "shared_auth_preview" && isSharedDiningUser(user)) {
     return <SharedDiningShift key={user.property_id + ":" + user.id} user={user} onEnd={expireSharedSession} />;
   }
@@ -278,10 +287,10 @@ export default function StaffRoleGateway() {
       {telegramNotice && <div className="shift-notice">{telegramNotice}</div>}
       {user.role === "STORE_STAFF" && <StoreStaffStock />}
       {mode === "single_property" && user.role === "WAITER" && <div className="shift-empty"><strong>Рабочий зал официанта</strong><span>Столы, заказы и выдача кухни доступны в отдельном интерфейсе.</span><a className="shift-primary" href="/waiter">Открыть зал официанта</a></div>}
-      {(user.role === "COOK" || (mode === "single_property" && user.role === "DINING_STAFF")) && <div className="shift-empty"><strong>Kitchen Admin готов к работе.</strong><span>Меню, столы, заказы и новые заезды ведутся в отдельном кухонном интерфейсе.</span><a className="shift-primary" href="/kitchen">Открыть Kitchen Admin</a></div>}
+      {user.role === "COOK" && <div className="shift-empty"><strong>Kitchen Admin готов к работе.</strong><span>Меню, столы, заказы и новые заезды ведутся в отдельном кухонном интерфейсе.</span><a className="shift-primary" href="/kitchen">Открыть Kitchen Admin</a></div>}
       {user.role === "RECEPTION" && <div className="shift-empty"><strong>Рабочая очередь ниже обновляется автоматически.</strong><span>Берите заявку в работу и закрывайте её после фактического выполнения.</span></div>}
     </main>
-    {(user.role === "RECEPTION" || user.role === "WAITER" || (mode === "single_property" && user.role === "DINING_STAFF")) && <GuestRequestShiftPanel />}
+    {(user.role === "RECEPTION" || user.role === "WAITER") && <GuestRequestShiftPanel />}
     <MarinaAiAssistant screen="MY_SHIFT" role={user.role} />
   </>;
 }

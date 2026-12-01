@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 from .auth import MARINA_SHARED_AUTH_PREVIEW_ENABLED, _client_ip, require_roles, trusted_property_id
 
 PROPERTY_CODE = os.environ.get("PROPERTY_CODE", "THREE_CROWNS")
-PUBLIC_BASE_URL = os.environ.get("GUEST_OS_PUBLIC_BASE_URL", "https://3korony.com").rstrip("/")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "true").lower() not in {"0", "false", "no"}
 GUEST_COOKIE = "tc_guest_session"
 PIN_FAILURE_LIMIT = 5
@@ -240,42 +239,40 @@ async def write_verify_audit(
 
 
 
-def guest_qr_public_origin() -> str:
-    """An unrelated hotel's permanent QR must never default to a legacy domain.
-
-    Legacy single-property deployments retain their configured historical
-    default. Shared staging requires an explicitly configured HTTPS origin
-    serving all tenants; no tenant or request header may select its hostname.
-    """
-    if not MARINA_SHARED_AUTH_PREVIEW_ENABLED:
-        # Preserve the historical default exclusively for its own hotel.
-        # A different single-property hotel must configure its own guest origin.
-        if PROPERTY_CODE != "THREE_CROWNS" and not os.environ.get("GUEST_OS_PUBLIC_BASE_URL", "").strip():
-            raise HTTPException(
-                status_code=503,
-                detail={"code": "GUEST_QR_ORIGIN_NOT_CONFIGURED"},
-            )
-        return PUBLIC_BASE_URL
-    value = os.environ.get("GUEST_OS_PUBLIC_BASE_URL", "").strip()
+def configured_qr_origin(value: str, *, shared: bool, error_code: str) -> str:
+    """Validate an explicit operator-configured origin, never a request header."""
+    value = value.strip()
     try:
         parsed = urlsplit(value)
-        valid = (parsed.scheme == "https" and bool(parsed.hostname)
-                 and not parsed.username and not parsed.password
-                 and parsed.path in {"", "/"} and not parsed.query and not parsed.fragment)
-        # A private loopback QR is valid only for the disposable acceptance
-        # harness, never for an externally accessible shared deployment.
-        if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+        host = parsed.hostname
+        parsed.port  # Reject malformed ports.
+        loopback = host in {"localhost", "127.0.0.1", "::1"}
+        valid = (bool(host) and not parsed.username and not parsed.password
+                 and parsed.path in {"", "/"} and not parsed.query and not parsed.fragment
+                 and not any(ch.isspace() for ch in value)
+                 and "\\" not in value
+                 and (parsed.scheme == "https" or
+                      (not shared and parsed.scheme == "http" and loopback)))
+        if shared and loopback:
             valid = valid and os.environ.get("MARINA_GUEST_QR_CI_CONFIRM") == (
                 "ISOLATED_TWO_HOTEL_GUEST_QR_CI_ONLY"
             )
     except ValueError:
         valid = False
     if not valid:
-        raise HTTPException(
-            status_code=503,
-            detail={"code": "SHARED_GUEST_QR_ORIGIN_NOT_CONFIGURED"},
-        )
+        raise HTTPException(status_code=503, detail={"code": error_code})
     return value.rstrip("/")
+
+
+def guest_qr_public_origin() -> str:
+    """No hotel inherits another hotel's QR hostname."""
+    shared = MARINA_SHARED_AUTH_PREVIEW_ENABLED
+    return configured_qr_origin(
+        os.environ.get("GUEST_OS_PUBLIC_BASE_URL", ""),
+        shared=shared,
+        error_code=("SHARED_GUEST_QR_ORIGIN_NOT_CONFIGURED" if shared
+                    else "GUEST_QR_ORIGIN_NOT_CONFIGURED"),
+    )
 
 
 async def issue_room_qr(conn, *, property_id: uuid.UUID, room_id: uuid.UUID, room_code: str, label: str | None = None):

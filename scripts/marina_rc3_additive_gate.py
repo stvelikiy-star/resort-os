@@ -48,10 +48,16 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
+    "scripts/test_marina_staff_legacy_dining_preservation.py": "2dfb96d026684d879585fb046bb31820c8081d9e",
+    "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
+    "scripts/verify_marina_qr_origin_guard.py": "98a510130c9d468764ce6417e6955cd245dfd76b",
+    "services/api/app/service_points.py": "311d3bc435b0a187718c0ce150ef9934dcd4442f",
+    "services/api/app/guest_os.py": "90e735ac0339c942c28d56db0c987aab01382130",
     "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
     "services/api/app/shared_auth_preview.py": "cb4acbe3083a5981f550f6f614d67bc4f2acb436",
     "scripts/test_marina_shared_auth.py": "edb42395111dbd19fe2e3e3facaa9ff4d4cfe39e",
-    "apps/staff/components/StaffRoleGateway.tsx": "957821d21a17350529f9fcef442527772a42e0c9",
+    "apps/staff/components/StaffRoleGateway.tsx": "2d0d974b0b8d6b9755b811826cf7167cc7bad4f6",
     "apps/staff/components/StoreStaffStock.tsx": "82b87098c1ab1355562551ec76cd8b4eb7b5478c",
     "scripts/marina_shared_owner_finance_p0_ci.py": "71cabedce521c0019a3fd900d075830d51891a13",
     # Reviewed evidence-only full refund: no external transfer, no partial refund.
@@ -118,6 +124,13 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     ".github/workflows/marina-shared-staff-lifecycle-p0-ci.yml": "b07934ef9a5263dcc900192a0c06c10b6963c07f",
 }
 ALLOWED_LEGACY_ERRORS = frozenset({
+    "reviewed critical source changed: apps/admin/components/PMSUniversalBoard.tsx",
+    "reviewed critical source changed: scripts/test_marina_staff_legacy_dining_preservation.py",
+    "reviewed critical source changed: apps/staff/components/StaffLocaleRuntime.tsx",
+    "reviewed critical source changed: apps/staff/components/StaffRoleGateway.tsx",
+    "reviewed critical source changed: scripts/verify_marina_qr_origin_guard.py",
+    "reviewed critical source changed: services/api/app/service_points.py",
+    "reviewed critical source changed: services/api/app/guest_os.py",
     "Prisma migrations drift from frozen RC2 (name or content)",
     "reviewed critical source changed: " + TASK_REPORT_PATH,
     "reviewed critical source changed: " + WORKFLOW_PATH,
