@@ -85,6 +85,45 @@ def validate_posting(proposal_lines, *, source_type, evidence_complete, source_a
     return str(debits.quantize(MONEY))
 
 
+def package_candidate_lines(face, reductions, gross_components, component_taxes):
+    """Exact documentary split preview only; never use this as posting authorization.
+
+    Amounts are inclusive of documented tax. Every positive component must
+    have an explicit tax amount. Missing tax is not equivalent to zero.
+    """
+    def nonnegative(value):
+        if value is None:
+            raise ValueError("PACKAGE_TAX_UNSPECIFIED")
+        if value == 0:
+            return Decimal(0).quantize(MONEY)
+        return exact_amount(value)
+
+    face=exact_amount(face)
+    reductions=nonnegative(reductions)
+    codes={"LODGING":"4100","DINING":"4200","OTHER":"4300"}
+    if not gross_components or set(gross_components)-set(codes):
+        raise ValueError("PACKAGE_COMPONENT_UNSUPPORTED")
+    if set(component_taxes)!=set(gross_components):
+        raise ValueError("PACKAGE_TAX_UNSPECIFIED")
+    values={kind:exact_amount(value) for kind,value in gross_components.items()}
+    remaining=face-reductions
+    if remaining<=0 or sum(values.values(),Decimal(0))!=remaining:
+        raise ValueError("PACKAGE_COMPONENT_TOTAL_MISMATCH")
+    lines=[{"account_code":"1100","side":"DEBIT","amount_kgs":str(remaining.quantize(MONEY))}]
+    tax_total=Decimal(0)
+    for kind,code in codes.items():
+        if kind not in values:
+            continue
+        tax=nonnegative(component_taxes[kind])
+        if tax>=values[kind]:
+            raise ValueError("PACKAGE_COMPONENT_TAX_INVALID")
+        tax_total+=tax
+        lines.append({"account_code":code,"side":"CREDIT","amount_kgs":str((values[kind]-tax).quantize(MONEY))})
+    if tax_total:
+        lines.append({"account_code":"2100","side":"CREDIT","amount_kgs":str(tax_total.quantize(MONEY))})
+    return lines
+
+
 def posted_totals(lines, *, completeness_verified):
     """Compute recognized P&L only for a fully reconciled period."""
     if completeness_verified is not True:

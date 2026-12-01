@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .auth import require_roles, trusted_property_id
 from .owner_revenue_source_journal import lock_keys
-from .owner_ledger_policy import validate_posting, posted_totals
+from .owner_ledger_policy import validate_posting, posted_totals, package_candidate_lines
 
 router=APIRouter(prefix="/api/v1/admin/finance/owner/accounting-journal",
                  tags=["owner-accounting-postings"])
@@ -1080,3 +1080,121 @@ async def list_package_meal_deliveries(request:Request,from_date:date=Query(),to
             return {"items":[{**package_delivery_view(r),"current":r["current"]} for r in rows[:500]],
                     "truncated":len(rows)>500,"scope":"OWNER_ONLY_PROPERTY_SCOPED",
                     "accounting_posted":False,"recognized_profit_kgs":None}
+
+@router.get("/package-posting-preview/{source_event_id}")
+async def package_posting_preview(source_event_id:uuid.UUID,request:Request,user=Depends(owner_only)):
+    """Prepare exact same-day component lines from current documentary facts.
+
+    This is a read-only, explicitly non-postable proposal preview. The current
+    ledger and database certification policy do not authorize package splits.
+    In particular, deferred delivery and overlapping paid services are not
+    inferred or silently assigned to lodging.
+    """
+    posting_guard()
+    async with request.app.state.db.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            pid=await trusted_property_id(conn,user)
+            actor=uuid.UUID(str(user["id"]))
+            source=await conn.fetchrow(
+                """SELECT e.id,e."sourceId",e."serviceDate",e."faceValueKgs",e."createdById"
+                   FROM owner_revenue_source_events e
+                   WHERE e."propertyId"=$1 AND e.id=$2 AND e.action='APPROVE_SOURCE'
+                     AND e."sourceType"='ROOM_NIGHT'
+                     AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events r
+                       WHERE r."propertyId"=e."propertyId" AND r."reversesId"=e.id)""",pid,source_event_id)
+            if not source:
+                raise HTTPException(404,detail={"code":"PACKAGE_SOURCE_NOT_FOUND"})
+            rows=await conn.fetch(
+                """SELECT c.id,c.kind,c.component,c."amountKgs",c."createdById",
+                          d."uploadedById" AS uploader,
+                          COALESCE(c."documentReference"=d."documentReference"
+                            AND c."documentDate"=d."documentDate"
+                            AND c."documentSha256"=d.sha256
+                            AND encode(digest(d.content,'sha256'),'hex')=d.sha256
+                            AND d."documentDate">=$3
+                            AND d."documentDate"<=owner_finance_property_day($1),false) AS document_matches,
+                          m.id AS meal_review_id,m."serviceDate" AS meal_day,
+                          m."servedAdults",m."servedChildren",m."entitledAdults",m."entitledChildren",
+                          m."amountKgs" AS reviewed_amount
+                   FROM owner_revenue_correction_events c
+                   LEFT JOIN owner_revenue_evidence_documents d
+                     ON d."propertyId"=c."propertyId" AND d.id=c."evidenceDocumentId"
+                   LEFT JOIN owner_package_meal_delivery_current m
+                     ON m."propertyId"=c."propertyId" AND m."correctionId"=c.id
+                   WHERE c."propertyId"=$1 AND c."approvalId"=$2 AND c.action='RECORD'
+                     AND NOT EXISTS(SELECT 1 FROM owner_revenue_correction_events r
+                       WHERE r."propertyId"=c."propertyId" AND r."reversesId"=c.id)
+                   ORDER BY c.id""",pid,source_event_id,source["serviceDate"])
+            blockers=[]
+            gross={};taxes={};reductions=Decimal(0)
+            for row in rows:
+                kind=row["kind"];component=row["component"]
+                if (not row["document_matches"] or row["uploader"]==actor
+                    or row["createdById"]==actor):
+                    blockers.append("PACKAGE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED")
+                if kind=="PACKAGE_SPLIT":
+                    gross[component]=gross.get(component,Decimal(0))+row["amountKgs"]
+                    if component=="DINING":
+                        if (row["meal_review_id"] is None
+                            or row["reviewed_amount"]!=row["amountKgs"]
+                            or row["servedAdults"]!=row["entitledAdults"]
+                            or row["servedChildren"]!=row["entitledChildren"]):
+                            blockers.append("PACKAGE_MEAL_DELIVERY_INCOMPLETE")
+                        elif row["meal_day"]!=source["serviceDate"]:
+                            blockers.append("PACKAGE_CROSS_DATE_ALLOCATION_UNSUPPORTED")
+                    if component=="OTHER":
+                        blockers.append("PACKAGE_OTHER_SERVICE_DELIVERY_UNVERIFIED")
+                elif kind=="TAX_COMPONENT":
+                    taxes[component]=taxes.get(component,Decimal(0))+row["amountKgs"]
+                elif kind in ("DISCOUNT","CANCELLATION"):
+                    # Do not assume how a reduction is allocated between components.
+                    reductions+=row["amountKgs"]
+                    blockers.append("PACKAGE_REDUCTION_ALLOCATION_UNVERIFIED")
+                elif kind=="REFUND":
+                    blockers.append("PACKAGE_REFUND_RECONCILIATION_REQUIRED")
+                else:
+                    blockers.append("PACKAGE_CORRECTION_UNSUPPORTED")
+            if source["createdById"]==actor:
+                blockers.append("PACKAGE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED")
+            if not gross.get("LODGING") or not gross.get("DINING"):
+                blockers.append("PACKAGE_COMPONENTS_INCOMPLETE")
+            # Detect unreviewed same-day included rights and paid folio overlap.
+            # A separately billed meal may be legitimate; this preview refuses
+            # to guess whether it is additional or already in the package.
+            missing=await conn.fetchval(
+                """SELECT EXISTS(SELECT 1 FROM dining_entitlements d
+                    WHERE d."propertyId"=$1 AND d."reservationId"=$2
+                      AND d."serviceDate"=$3 AND d.status='ACTIVE'
+                      AND NOT EXISTS(SELECT 1 FROM owner_package_meal_delivery_current m
+                        JOIN owner_revenue_correction_events c
+                          ON c."propertyId"=m."propertyId" AND c.id=m."correctionId"
+                        WHERE m."propertyId"=d."propertyId" AND m."entitlementId"=d.id
+                          AND c."approvalId"=$4
+                          AND m."servedAdults"=m."entitledAdults"
+                          AND m."servedChildren"=m."entitledChildren"))""",
+                pid,source["sourceId"],source["serviceDate"],source_event_id)
+            if missing:
+                blockers.append("PACKAGE_MEAL_DELIVERY_INCOMPLETE")
+            if await conn.fetchval(
+                """SELECT EXISTS(SELECT 1 FROM guest_folio_charges
+                   WHERE "propertyId"=$1 AND "reservationId"=$2 AND "serviceDate"=$3
+                     AND status IN ('OPEN','PAID') AND "amountKgs">0)""",
+                pid,source["sourceId"],source["serviceDate"]):
+                blockers.append("PACKAGE_SEPARATE_FOLIO_RECONCILIATION_REQUIRED")
+            if await conn.fetchval("SELECT owner_revenue_has_active_posting($1,$2)",pid,source_event_id):
+                blockers.append("PACKAGE_EXISTING_POSTING_REQUIRES_REVERSAL")
+            candidate=[]
+            if not blockers:
+                try:
+                    candidate=package_candidate_lines(source["faceValueKgs"],reductions,gross,taxes)
+                except ValueError as exc:
+                    blockers.append(str(exc))
+            return {"source_event_id":str(source_event_id),
+                    "service_date":source["serviceDate"].isoformat(),
+                    "scope":"PROPERTY_SCOPED_PACKAGE_DOCUMENTARY_PREVIEW",
+                    "source_face_value_kgs":str(source["faceValueKgs"]),
+                    "candidate_lines":candidate,
+                    "documentary_blockers":sorted(set(blockers)),
+                    "posting_blockers":["PACKAGE_POSTING_POLICY_NOT_IMPLEMENTED"],
+                    "posting_allowed":False,"accounting_posted":False,
+                    "recognized_profit_kgs":None,"currency":"KGS"}

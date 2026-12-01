@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"services/api"))
-from app.owner_ledger_policy import validate_posting,posted_totals
+from app.owner_ledger_policy import validate_posting,posted_totals,package_candidate_lines
 from app.owner_accounting_postings import PostingAction, posting_guard
 from pydantic import ValidationError
 from uuid import uuid4
@@ -16,6 +16,22 @@ class OwnerLedgerPolicyTests(unittest.TestCase):
     revenue=[{"account_code":"1100","side":"DEBIT","amount_kgs":"700.0000"},
              {"account_code":"4200","side":"CREDIT","amount_kgs":"650.0000"},
              {"account_code":"2100","side":"CREDIT","amount_kgs":"50.0000"}]
+    def test_package_preview_exact_component_amounts(self):
+        lines=package_candidate_lines("1000",0,{"LODGING":"800","DINING":"200"},
+                                      {"LODGING":"80","DINING":"20"})
+        self.assertEqual(lines,[
+            {"account_code":"1100","side":"DEBIT","amount_kgs":"1000.0000"},
+            {"account_code":"4100","side":"CREDIT","amount_kgs":"720.0000"},
+            {"account_code":"4200","side":"CREDIT","amount_kgs":"180.0000"},
+            {"account_code":"2100","side":"CREDIT","amount_kgs":"100.0000"}])
+        with self.assertRaises(ValueError):
+            validate_posting(lines,source_type="REVENUE_SOURCE",revenue_service_type="ROOM_NIGHT",
+                             evidence_complete=True,source_amount="1000")
+        with self.assertRaisesRegex(ValueError,"PACKAGE_TAX_UNSPECIFIED"):
+            package_candidate_lines("1000",0,{"LODGING":"800","DINING":"200"},{"LODGING":"80"})
+        with self.assertRaisesRegex(ValueError,"PACKAGE_COMPONENT_TOTAL_MISMATCH"):
+            package_candidate_lines("1000",0,{"LODGING":"800","DINING":"300"},
+                                    {"LODGING":"80","DINING":"20"})
     def test_valid_net_of_tax(self):
         self.assertEqual(validate_posting(self.revenue,source_type="REVENUE_SOURCE",revenue_service_type="DINING_ORDER",
                          evidence_complete=True,source_amount="700"),"700.0000")
