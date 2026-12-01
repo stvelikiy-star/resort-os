@@ -1092,6 +1092,25 @@ async def activate_synthetic_subscription(payload: AgreementVersionKey, request:
                 WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
             if not accepted:
                 raise HTTPException(409, detail="Accepted agreement version required")
+            existing = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,activated_at
+                FROM flex_qa_subscription_activations
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if existing:
+                return {**dict(existing), "state": "ACTIVE_SYNTHETIC", "payments_enabled": False}
+            # A renewal can start at the exclusive end of the preceding term.
+            # Until a supersession/cancellation is recorded, do not activate overlapping terms.
+            overlapping = await conn.fetchval("""SELECT EXISTS (
+                SELECT 1 FROM flex_qa_subscription_activations q
+                JOIN flex_commercial_agreement_versions prior ON prior.id=q.agreement_id AND prior.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions pp ON pp.id=prior.source_offer_id AND pp.hotel_id=prior.hotel_id
+                JOIN flex_commercial_agreement_versions candidate ON candidate.id=$1 AND candidate.hotel_id=$2
+                JOIN flex_tariff_package_versions cp ON cp.id=candidate.source_offer_id AND cp.hotel_id=candidate.hotel_id
+                WHERE q.hotel_id=$2 AND q.agreement_id<>$1
+                  AND pp.period_start<cp.period_end_exclusive
+                  AND cp.period_start<pp.period_end_exclusive
+                )""", payload.agreement_id, payload.hotel_id)
+            if overlapping:
+                raise HTTPException(409, detail="Subscription term overlaps an existing activation; use the next available period")
             await conn.execute("""INSERT INTO flex_qa_subscription_activations
                 (agreement_id,hotel_id,terms_digest,activated_by) VALUES($1,$2,$3,$4)
                 ON CONFLICT(agreement_id) DO NOTHING""", *version, principal.subject_id)
