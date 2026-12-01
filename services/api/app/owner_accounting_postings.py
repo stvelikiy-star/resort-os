@@ -48,6 +48,21 @@ def posting_guard():
         raise HTTPException(503,detail={"code":"OWNER_ACCOUNTING_POSTING_DISABLED"})
 
 
+async def require_room_package_review(conn,pid,source_type,source_id):
+    """Do not classify a package as entirely lodging merely because no split was recorded.
+
+    Rights are not money or proof of consumption. Until the package evidence
+    model supports exact independently reviewed delivery/value allocation,
+    reject new whole-face room certifications/postings for these reservations.
+    The existing replay and reversal paths remain available.
+    """
+    if source_type=="ROOM_NIGHT" and await conn.fetchval(
+        """SELECT EXISTS(SELECT 1 FROM dining_entitlements
+              WHERE "propertyId"=$1 AND "reservationId"=$2 AND status='ACTIVE')""",
+        pid,source_id):
+        raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED"})
+
+
 class RevenueSourceCertification(BaseModel):
     id: uuid.UUID
     source_event_id: uuid.UUID
@@ -115,6 +130,7 @@ async def certify_revenue_source(body:RevenueSourceCertification,request:Request
                 or property_day is None or doc["documentDate"]>property_day):
                 raise HTTPException(409,detail={"code":"REVENUE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED"})
             await conn.execute("SELECT owner_lock_revenue_posting($1,$2)",pid,body.source_event_id)
+            await require_room_package_review(conn,pid,ev["sourceType"],ev["sourceId"])
             if ((body.reduction_amount_kgs>0 and
                  (body.reduction_basis!="ADDITIONAL_TO_APPROVED_FACE" or body.correction_event_ids is None))
                 or (body.reduction_amount_kgs==0 and body.reduction_basis is not None)):
@@ -206,6 +222,7 @@ async def qualified_posting_source(conn,pid,proposal):
         proposal["sourceId"],pid)
     if not row:
         raise HTTPException(409,detail={"code":"ACCOUNTING_SOURCE_UNVERIFIED_OR_REVERSED"})
+    await require_room_package_review(conn,pid,row["sourceType"],row["sourceId"])
     if row["serviceDate"]!=proposal["accountingDate"]:
         raise HTTPException(409,detail={"code":"ACCOUNTING_REVENUE_SERVICE_DATE_MISMATCH"})
     if row["sourceType"]=="OTHER_SERVICE" and await conn.fetchval(
@@ -652,6 +669,55 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                WHERE r."propertyId"=e."propertyId" AND r."reversesId"=e.id
                  AND r.action='REVERSE_SOURCE')""",pid,from_date,to_date)
     counts["package_split_evidence_count"]=package_evidence["evidence_count"]
+    # Compare the documentary classifications to the remaining pre-tax
+    # source face separately for each approval. An over-allocation on one
+    # approval must never hide a shortfall on another. Refunds are cash
+    # evidence, not an additional deduction. Equality is arithmetic only:
+    # it does not certify the component tax basis or delivered services.
+    package_balance=await conn.fetchrow(
+        """WITH active_sources AS (
+             SELECT e.id,e."sourceId",e."faceValueKgs"
+             FROM owner_revenue_source_events e
+             WHERE e."propertyId"=$1 AND e.action='APPROVE_SOURCE'
+               AND e."sourceType"='ROOM_NIGHT'
+               AND e."serviceDate" BETWEEN $2 AND $3
+               AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events r
+                 WHERE r."propertyId"=$1 AND r."reversesId"=e.id
+                   AND r.action='REVERSE_SOURCE')
+           ), amounts AS (
+             SELECT e.id,e."faceValueKgs",
+                    COALESCE(sum(c."amountKgs") FILTER(
+                      WHERE c.kind IN ('DISCOUNT','CANCELLATION')),0) AS reductions,
+                    COALESCE(sum(c."amountKgs") FILTER(
+                      WHERE c.kind='PACKAGE_SPLIT' AND c.component IN
+                            ('LODGING','DINING','OTHER')),0) AS classified,
+                    count(c.id) FILTER(WHERE c.kind='PACKAGE_SPLIT') AS splits
+             FROM active_sources e
+             LEFT JOIN owner_revenue_correction_events c
+               ON c."propertyId"=$1 AND c."approvalId"=e.id AND c.action='RECORD'
+               AND NOT EXISTS(SELECT 1 FROM owner_revenue_correction_events r
+                 WHERE r."propertyId"=$1 AND r."reversesId"=c.id
+                   AND r.action='REVERSE')
+             GROUP BY e.id,e."sourceId",e."faceValueKgs"
+             HAVING count(c.id) FILTER(WHERE c.kind='PACKAGE_SPLIT')>0
+               OR EXISTS(SELECT 1 FROM dining_entitlements de
+                 WHERE de."propertyId"=$1 AND de."reservationId"=e."sourceId"
+                   AND de.status='ACTIVE')
+           ), balances AS (
+             SELECT *, "faceValueKgs"-reductions-classified AS difference
+             FROM amounts
+           )
+           SELECT count(*)::int AS package_document_source_count,
+                  count(*) FILTER(WHERE difference=0 AND reductions<="faceValueKgs"
+                    AND splits>0)::int AS package_document_balanced_count,
+                  count(*) FILTER(WHERE difference>0)::int AS package_document_under_count,
+                  count(*) FILTER(WHERE difference<0)::int AS package_document_over_count,
+                  COALESCE(sum(difference) FILTER(WHERE difference>0),0) AS unclassified,
+                  COALESCE(sum(-difference) FILTER(WHERE difference<0),0) AS excess
+           FROM balances""",pid,from_date,to_date)
+    for field in ("package_document_source_count","package_document_balanced_count",
+                  "package_document_under_count","package_document_over_count"):
+        counts[field]=package_balance[field]
     # The canonical refund audit date is distinct from the service date.
     # Missing audit dates are explicit unresolved facts, not estimated refunds.
     refunds=await conn.fetchrow(
@@ -743,6 +809,10 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
             "package_split_documented_candidates_kgs":{
                 component:str(Decimal(package_evidence[component]).quantize(Decimal("0.0001")))
                 for component in ("lodging","dining","other")
+            },
+            "package_document_balance_kgs":{
+                component:str(Decimal(package_balance[component]).quantize(Decimal("0.0001")))
+                for component in ("unclassified","excess")
             },
             "package_allocation_verified":False,
             "period":{"from":from_date.isoformat(),"to":to_date.isoformat()},
