@@ -52,6 +52,11 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    ".github/workflows/pms-owner-grid-ci.yml": "a7116c08c25b280adcbdcb3af2f02c8ae724f3bc",
+    ".github/workflows/guest-services-ci.yml": "be1ecdb339ae2a082bbd9d7dfdfbfe13ebd167ba",
+    "services/api/app/health.py": "d30698e33015fb36d9639c61d746619470a22126",
+    "services/api/app/main.py": "067767ead608c88a92767b9ff53fa67ead671251",
+    "services/api/app/db.py": "19a21564227efd0b8d95e59ba6dc4ff63ba04379",
     "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
     "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
     "scripts/verify_marina_qr_origin_guard.py": "98a510130c9d468764ce6417e6955cd245dfd76b",
@@ -83,7 +88,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "2e7522f98e555a0054d098c276ff4bfaa3cd9941",
+    "scripts/marina_rc3_additive_gate.py": "769f383369a30e0c3da85e1d983f02bc8bd8223e",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -120,7 +125,7 @@ APPROVED_P0_BLOBS = {
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "6ddf86d79014142295f06bb9dc11df987d5fe1c5",
     "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "5b5fec1514b4efa56e966f67c2ffd070099d86e6",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "e11e767cf31919483af0f71f2c58e1bb80aae77c",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",

@@ -21,7 +21,7 @@ const pinned = {
   'operations_assignment.py': '6571408a94257d803ddc75b4a66c1b55d792a3fe',
   'staff_task_reports.py': '3a874ddc986fd91a5537540ee808d192c4fd6144',
   'staff_control.py': '5f090f4a318458e3a67f2ee59dd302cbc31b43bc',
-  'main.py': '2a01b9898fc3e6e4d2a680f31691ba7e00a768ed',
+  'main.py': '067767ead608c88a92767b9ff53fa67ead671251',
   'manager_dashboard.py': 'dff1947448f139502ed28ed21024054a7542eea3',
   'reception_reservations.py': '1d03758e43b49b61b5424d092d20470e3d45b78c',
   'pms_reservation_create.py': 'f068836d615409443f1742fc492f27886f9d6aee',

@@ -48,6 +48,11 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    ".github/workflows/pms-owner-grid-ci.yml": "a7116c08c25b280adcbdcb3af2f02c8ae724f3bc",
+    ".github/workflows/guest-services-ci.yml": "be1ecdb339ae2a082bbd9d7dfdfbfe13ebd167ba",
+    "services/api/app/health.py": "d30698e33015fb36d9639c61d746619470a22126",
+    "services/api/app/main.py": "067767ead608c88a92767b9ff53fa67ead671251",
+    "services/api/app/db.py": "19a21564227efd0b8d95e59ba6dc4ff63ba04379",
     "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
     "scripts/test_marina_staff_legacy_dining_preservation.py": "2dfb96d026684d879585fb046bb31820c8081d9e",
     "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
@@ -86,7 +91,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "6ddf86d79014142295f06bb9dc11df987d5fe1c5",
     "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "5b5fec1514b4efa56e966f67c2ffd070099d86e6",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "e11e767cf31919483af0f71f2c58e1bb80aae77c",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
