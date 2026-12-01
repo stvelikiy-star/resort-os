@@ -375,3 +375,33 @@ test('canonical recovery retains three locales, clears URL token and first login
  assert.ok(success>=0&&totp>success);
  assert.match(enroll.slice(success,totp),/location\.replace\('\/'\);return;/);
 });
+
+
+test('all local Console responses preserve the security header contract',async()=>{
+ const server=createServer(handler);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key.toLowerCase(),x.value]));
+ try{
+  for(const [path,method,status] of [
+   ['/', 'GET',200],['/app.js','GET',200],['/styles.css','GET',200],
+   ['/enroll','GET',200],['/enroll.js','GET',200],['/api/status','GET',200],
+   ['/api/session','GET',401],['/api/data/v1/hotels','GET',503],
+   ['/api/identity/get-session','GET',503],['/api/auth/logout','GET',302],
+   ['/prototype.html','GET',404],['/api/data/v1/hotels','POST',405],
+   ['/api/actions/hotels','POST',503]
+  ]){
+   const response=await fetch(base+path,{method,redirect:'manual'});
+   assert.equal(response.status,status,path);
+   for(const key of ['x-content-type-options','x-frame-options','referrer-policy','permissions-policy','cross-origin-resource-policy','content-security-policy']){
+    assert.equal(response.headers.get(key),expected[key],path+' '+key);
+   }
+   assert.ok(response.headers.get('cache-control')?.includes('no-store'),path+' no-store');
+   assert.ok(response.headers.get('cache-control')?.includes('private'),path+' private');
+   assert.equal(response.headers.get('pragma'),'no-cache',path);
+   assert.equal(response.headers.get('strict-transport-security'),null,'No HSTS for HTTP loopback');
+   await response.arrayBuffer();
+  }
+ }finally{await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));}
+});
