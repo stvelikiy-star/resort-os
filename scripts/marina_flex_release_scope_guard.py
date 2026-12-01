@@ -32,6 +32,22 @@ def _git(*args: str) -> str:
                           capture_output=True).stdout.strip()
 
 
+def check_api_mirrors(paths: list[str]) -> None:
+    prefix = "apps/flex-api-qa/app/"
+    required = {"flex_catalog_admin.py", "flex_control_plane.py", "flex_finance_simulation.py",
+                "flex_foundation.py", "flex_onboarding.py", "flex_partner_portal.py"}
+    mirrors = {p.removeprefix(prefix) for p in paths
+               if p.startswith(prefix + "flex_") and p.endswith(".py")}
+    for name in sorted(required | mirrors):
+        source = "services/api/app/" + name
+        packaged = prefix + name
+        if source not in paths or packaged not in paths:
+            raise ValueError(f"Missing FLEX API mirror for {name}")
+        if _git("rev-parse", "HEAD:" + source) != _git("rev-parse", "HEAD:" + packaged):
+            raise ValueError(f"FLEX API mirror differs: {source} / {packaged}")
+    print(f"PASS: {len(required | mirrors)} FLEX API module pairs have identical Git blobs")
+
+
 def safe_file(path: str, status: str) -> bool:
     # No deletes, renames, edits to old files or symlinks in the new module.
     return status == "A" and ".." not in path.split("/") and any(
@@ -100,6 +116,7 @@ def run() -> int:
             if mode != "100644":
                 raise ValueError(f"Unsafe executable/symlink file mode: {path}")
             changed.append(path)
+        check_api_mirrors(changed)
         if "docs/flex/sql/0010_flex_partner_earnings_preview.sql" not in changed:
             raise ValueError("Missing complete ten-layer commercial migration candidate")
         if "scripts/marina_flex_release_scope_guard.py" not in changed:
