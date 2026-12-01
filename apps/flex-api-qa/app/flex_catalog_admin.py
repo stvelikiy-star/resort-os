@@ -1490,6 +1490,87 @@ class AgentAssignmentRequest(BaseModel):
     action: str = Field(pattern=r"^(ASSIGN|RELEASE)$")
 
 
+@app.get("/v1/platform/agent-commission-review")
+async def agent_commission_review(request: Request,hotel_id: uuid.UUID=Query(...),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Read-only QA evidence; never generates an earned commission or payout."""
+    from .flex_finance_simulation import simulate_cash
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await as_writer(conn,principal)
+            if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):
+                raise HTTPException(404,detail="Hotel unavailable")
+            plans=await conn.fetch("""SELECT a.id AS agreement_id,a.version,p.package_kind,
+                p.period_start,p.period_end_exclusive,p.term_months,p.sku_snapshot,
+                p.subscription_term_total,p.implementation_total
+                FROM flex_commercial_agreement_versions a
+                JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                WHERE a.hotel_id=$1 AND a.state='DRAFT' ORDER BY a.version DESC""",hotel_id)
+            assignments=await conn.fetch("""SELECT a.agent_id,a.action,a.created_at,a.revision,g.platform_subject_id
+                FROM flex_qa_agent_assignments a JOIN flex_agents g ON g.id=a.agent_id
+                WHERE a.hotel_id=$1 ORDER BY a.created_at,a.revision""",hotel_id)
+            agent_ids=list({a["agent_id"] for a in assignments})
+            employment=await conn.fetch("""SELECT agent_id,action,created_at,revision
+                FROM flex_qa_agent_employment_events WHERE agent_id=ANY($1::uuid[])
+                ORDER BY created_at,revision""",agent_ids)
+            events=await conn.fetch("""SELECT * FROM flex_qa_cash_events WHERE hotel_id=$1
+                ORDER BY agreement_id,sequence""",hotel_id)
+            by_plan={}
+            for e in events:
+                by_plan.setdefault(e["agreement_id"],[]).append(e)
+            def actor_at(at):
+                assignment=next((a for a in reversed(assignments) if a["created_at"]<=at),None)
+                if not assignment or assignment["action"]!="ASSIGN":
+                    return None,None,"UNASSIGNED"
+                work=next((e for e in reversed(employment) if e["agent_id"]==assignment["agent_id"] and e["created_at"]<=at),None)
+                return assignment["agent_id"],assignment["platform_subject_id"],(
+                    "WORKING" if work and work["action"]=="START" else "STOPPED" if work else "UNRECORDED")
+            result=[]
+            candidates=[]
+            for plan in plans:
+                records=by_plan.get(plan["agreement_id"],[])
+                balance=simulate_cash(plan["subscription_term_total"],plan["implementation_total"],
+                    [synthetic_cash_event(e) for e in records])
+                # Full positive subscription settlement is a review scenario, not an approved trigger.
+                settled_at=None
+                if Decimal(plan["subscription_term_total"])>0:
+                    for e,step in zip(records,balance["history"]):
+                        if Decimal(step["subscription_outstanding"])==0:
+                            if settled_at is None:
+                                settled_at=e["created_at"]
+                        else:
+                            settled_at=None
+                agent_id,agent_name,work=actor_at(settled_at) if settled_at else (None,None,"UNRECORDED")
+                items=plan["sku_snapshot"]
+                if isinstance(items,str):
+                    items=json.loads(items)
+                extras=sorted({m["sku"] for m in items
+                    if m["sku"]!="BASE_PMS" and m.get("included_in_package") is False
+                    and Decimal(str(m["monthly_price"]))>0})
+                review={"agreement_id":plan["agreement_id"],"version":plan["version"],
+                    "package_kind":plan["package_kind"],"period_start":plan["period_start"],
+                    "period_end_exclusive":plan["period_end_exclusive"],"term_months":plan["term_months"],
+                    "subscription_total":str(plan["subscription_term_total"]),
+                    "subscription_outstanding":balance["subscription_outstanding"],
+                    "refunds":balance["total_simulated_refunds"],"settled_at":settled_at,
+                    "agent_id":agent_id,"agent_name":agent_name,"employment_at_settlement":work,
+                    "additional_modules":extras,
+                    "monthly_module_scenario_kg":str(Decimal(500)*len(extras)) if work=="WORKING" else None,
+                    "state":"REVIEW_ONLY" if settled_at and work=="WORKING" else "NOT_READY"}
+                result.append(review)
+                if settled_at:
+                    candidates.append(review)
+            # Show at most one hotel-connection scenario. Never re-award on renewal.
+            first=min(candidates,key=lambda r:(r["settled_at"],r["version"])) if candidates else None
+            return {"hotel_id":hotel_id,"agreements":result,
+                "connection_candidate":first["agreement_id"] if first and first["state"]=="REVIEW_ONLY" else None,
+                "connection_scenario_kg":"7000.00" if first and first["state"]=="REVIEW_ONLY" else None,
+                "mode":"SYNTHETIC_REVIEW_ONLY","commission_accrued":False,
+                "payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/agent-assignments")
 async def agent_assignments(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
