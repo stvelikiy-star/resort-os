@@ -511,6 +511,16 @@ export default function HotelFinanceBoard() {
               <div><span>Брони с включённым питанием</span><strong>{ledger.counts.package_related_reservation_count ?? "—"}</strong></div>
               <div><span>Связанные права на питание вне периода</span><strong>{ledger.counts.package_entitlement_outside_period_count ?? "—"}</strong></div>
               <div><span>Документы разбивки пакетов</span><strong>{ledger.counts.package_split_evidence_count ?? "—"}</strong></div>
+              {ledger.counts.package_fully_reviewed_count !== undefined && <>
+                <div><span>Полностью оказанное питание</span><strong>{ledger.counts.package_fully_reviewed_count}</strong></div>
+                <div><span>Частично оказанное питание</span><strong>{ledger.counts.package_partially_delivered_count ?? "—"}</strong></div>
+                <div><span>Питание без подтверждения</span><strong>{ledger.counts.package_unreviewed_entitlement_count ?? "—"}</strong></div>
+                <div><span>Подтверждённые порции</span><strong>{ledger.counts.package_reviewed_portions_count ?? "—"}</strong></div>
+                <div><span>Недопоставленные взрослые порции</span><strong>{ledger.counts.package_reviewed_missing_adult_portions ?? "—"}</strong></div>
+                <div><span>Недопоставленные детские порции</span><strong>{ledger.counts.package_reviewed_missing_child_portions ?? "—"}</strong></div>
+                <div><span>Порции без подтверждения</span><strong>{ledger.counts.package_unreviewed_portions_count ?? "—"}</strong></div>
+                {Boolean(ledger.counts.package_partially_delivered_count) && <div><span>Перерасчёт частично оказанных услуг</span><strong>Требуется сверка</strong></div>}
+              </>}
               {ledger.package_split_documented_candidates_kgs && ledger.package_allocation_verified === false && <>
                 <div><span>Разбивка пакетов: проживание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.lodging)}</strong></div>
                 <div><span>Разбивка пакетов: питание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.dining)}</strong></div>

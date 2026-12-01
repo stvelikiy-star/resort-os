@@ -658,11 +658,25 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                   count(DISTINCT "reservationId")::int AS package_related_reservation_count
            FROM related_rights""",pid,from_date,to_date)
     counts.update(dict(package))
+    # Missing review is unknown, not proof that no meal was delivered.
+    # Only current, independently reviewed evidence can establish a shortfall.
     reviewed_delivery=await conn.fetchrow(
-        """SELECT count(*)::int AS package_reviewed_delivery_count,
-                  COALESCE(sum("servedAdults"+"servedChildren"),0)::bigint AS package_reviewed_portions_count
-           FROM owner_package_meal_delivery_current
-           WHERE "propertyId"=$1 AND "serviceDate" BETWEEN $2 AND $3""",pid,from_date,to_date)
+        """SELECT count(m.id)::int AS package_reviewed_delivery_count,
+                  count(m.id) FILTER(WHERE m."servedAdults"=m."entitledAdults"
+                      AND m."servedChildren"=m."entitledChildren")::int AS package_fully_reviewed_count,
+                  count(m.id) FILTER(WHERE m."servedAdults"<m."entitledAdults"
+                      OR m."servedChildren"<m."entitledChildren")::int AS package_partially_delivered_count,
+                  count(*) FILTER(WHERE m.id IS NULL)::int AS package_unreviewed_entitlement_count,
+                  COALESCE(sum(m."servedAdults"+m."servedChildren"),0)::bigint AS package_reviewed_portions_count,
+                  COALESCE(sum(m."entitledAdults"-m."servedAdults"),0)::bigint AS package_reviewed_missing_adult_portions,
+                  COALESCE(sum(m."entitledChildren"-m."servedChildren"),0)::bigint AS package_reviewed_missing_child_portions,
+                  COALESCE(sum(d."adultPortions"+d."childPortions")
+                      FILTER(WHERE m.id IS NULL),0)::bigint AS package_unreviewed_portions_count
+           FROM dining_entitlements d
+           LEFT JOIN owner_package_meal_delivery_current m
+              ON m."propertyId"=d."propertyId" AND m."entitlementId"=d.id
+           WHERE d."propertyId"=$1 AND d.status='ACTIVE'
+             AND d."serviceDate" BETWEEN $2 AND $3""",pid,from_date,to_date)
     counts.update(dict(reviewed_delivery))
     # PACKAGE_SPLIT is documentary classification evidence only, not a
     # deduction, a second folio, or proof that a meal was actually consumed.
@@ -811,6 +825,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
     if (counts["package_entitlement_count"] or counts["package_entitlement_outside_period_count"]
             or counts["package_split_evidence_count"]):
         blockers.append("PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED")
+    if counts["package_partially_delivered_count"]:
+        blockers.append("PACKAGE_PARTIAL_DELIVERY_VALUE_RECONCILIATION_REQUIRED")
     if counts["partial_refund_event_count"]:
         blockers.append("PARTIAL_REFUND_LEDGER_RECONCILIATION_REQUIRED")
     if counts["refund_payment_expected"]!=counts["refund_payment_verified"] or counts["refund_undated_count"]:
@@ -830,6 +846,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                 for component in ("unclassified","excess")
             },
             "package_allocation_verified":False,
+            "package_partial_delivery_adjustment_kgs":None,
             "period":{"from":from_date.isoformat(),"to":to_date.isoformat()},
             "posted_ledger_subtotals":{
                 "posting_line_count":amounts["posting_line_count"],
@@ -990,6 +1007,11 @@ def package_delivery_view(row,replay=False):
             "served_adults":row["servedAdults"],"served_children":row["servedChildren"],
             "entitled_adults":row["entitledAdults"],"entitled_children":row["entitledChildren"],
             "documented_component_value_kgs":str(row["amountKgs"]),
+            "missing_adult_portions":row["entitledAdults"]-row["servedAdults"],
+            "missing_child_portions":row["entitledChildren"]-row["servedChildren"],
+            "delivery_review_status":("REVERSED" if row["action"]=="REVERSE" else
+                "FULL" if row["servedAdults"]==row["entitledAdults"] and row["servedChildren"]==row["entitledChildren"] else "PARTIAL"),
+            "partial_delivery_adjustment_kgs":None,
             "reviewed_by_id":str(row["reviewedById"]),"reason":row["reason"],
             "created_at":row["createdAt"].isoformat(),
             "already_processed":replay,"accounting_posted":False,

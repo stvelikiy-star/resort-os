@@ -1027,7 +1027,7 @@ async def verify_multinight_package_proof():
               sid,p,rid,service,face,maker)
             await conn.execute("""INSERT INTO dining_entitlements
               (id,"propertyId","stayId","reservationId","guestId","serviceDate","mealType","adultPortions","createdById")
-              VALUES($1,$2,$3,$4,$5,$6,'DINNER',1,$7)""",ent,p,stay,rid,guest,service,maker)
+              VALUES($1,$2,$3,$4,$5,$6,'DINNER',2,$7)""",ent,p,stay,rid,guest,service,maker)
             ids=[]; dining_id=None
             for kind,component,amount in (("PACKAGE_SPLIT","LODGING",face-200),("PACKAGE_SPLIT","DINING",200),
                                            ("TAX_COMPONENT","LODGING",80),("TAX_COMPONENT","DINING",20)):
@@ -1042,11 +1042,31 @@ async def verify_multinight_package_proof():
                     dining_id=cid
             ids=sorted(ids)
             check(await conn.fetchval(proof,p,sid,doc,reviewer,ids),None,"missing meal proof blocks package")
+            partial=uuid.uuid4()
+            await conn.execute("""INSERT INTO owner_package_meal_delivery_events
+              (id,"propertyId","entitlementId","correctionId","documentId",action,"reviewedById",
+               "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
+              VALUES($1,$2,$3,$4,$5,'RECORD',$6,1,0,2,0,$7,'DINNER',200,'Synthetic partial meal delivery review')""",
+              partial,p,ent,dining_id,doc,reviewer,service)
+            check(await conn.fetchval(proof,p,sid,doc,reviewer,ids),None,"partial delivery never authorizes full component value")
+            from app.owner_accounting_postings import package_delivery_view
+            partial_row=await conn.fetchrow("SELECT * FROM owner_package_meal_delivery_events WHERE id=$1",partial)
+            view=package_delivery_view(partial_row)
+            check(view["delivery_review_status"],"PARTIAL","partial delivery explicitly identified")
+            check(view["missing_adult_portions"],1,"reviewed missing portion")
+            check(view["partial_delivery_adjustment_kgs"],None,"no guessed money for missing portion")
+            await conn.execute("""INSERT INTO owner_package_meal_delivery_events
+              (id,"propertyId","entitlementId","correctionId","documentId",action,"reversesId","reviewedById",
+               "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
+              SELECT $1,"propertyId","entitlementId","correctionId","documentId",'REVERSE',id,$3,
+                "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",
+                'Synthetic exact correction of partial review'
+              FROM owner_package_meal_delivery_events WHERE id=$2""",uuid.uuid4(),partial,reviewer)
             delivery=uuid.uuid4()
             await conn.execute("""INSERT INTO owner_package_meal_delivery_events
               (id,"propertyId","entitlementId","correctionId","documentId",action,"reviewedById",
                "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
-              VALUES($1,$2,$3,$4,$5,'RECORD',$6,1,0,1,0,$7,'DINNER',200,'Synthetic actual meal delivery review')""",
+              VALUES($1,$2,$3,$4,$5,'RECORD',$6,2,0,2,0,$7,'DINNER',200,'Synthetic actual meal delivery review')""",
               delivery,p,ent,dining_id,doc,reviewer,service)
             values=await conn.fetchval(proof,p,sid,doc,reviewer,ids)
             check(list(values) if values else None,[face-280,180,100,face],"exact nightly split including remainder")
