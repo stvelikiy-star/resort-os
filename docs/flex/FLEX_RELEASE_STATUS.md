@@ -111,3 +111,26 @@ Prior approved release actions: #625 merged, 0032–0037 applied to existing FLE
 | marina-flex-subscription-ci.yml | — | NOT RUN / no run returned |
 
 42 workflow runs returned, all success. 11 of the 14 named FLEX workflows returned; the other three NOT RUN, not PASS. Skipped-job audit for every workflow and handoff condition is stage 2, not yet complete.
+
+
+## 2026-12-01 evening — stage 2: workflow scope and SQL contract order
+
+- Exact integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`: all 42 workflow runs inspected; the only skipped job observed was `marina-smart-scope-handoff` in staging-full-gate-ci.yml, run 46627388253, job 142572575887. Its sibling job 142572573062 succeeded. The condition requires pull_request AND a head_ref prefix in marina-smart/, railway/marina-, fix/marina-, feat/marina-, prep/marina-, release/marina-, test/marina-shared-. FLEX branch `fix/flex-subscription-management-20261201` and integration branch `qa/flex-pilot-20261124` do not match. This is an intentional scope handoff, not a failure or a pass. Do not modify unrelated staging workflow.
+- Missing FLEX workflow runs are not skipped jobs: QR Provider Contract, Signed QA Settlement, Subscription State Contracts have only path-filtered pull_request and workflow_dispatch triggers. Their paths were not changed by #628. Their separate runs on this exact HEAD are NOT RUN. Do not activate payment/QR routes to manufacture coverage; integrated disposable SQL replays already exercise historical sandbox fixtures.
+- `.github/workflows/marina-flex-integration-ci.yml` lines 105–179: all 37 preview migration files (including 0009 only in disposable fixture) before seed. Nine SQL scripts in order: marina_flex_rls_isolation_contract.sql → marina_flex_restore_acceptance.sql → marina_flex_schema_contract_test.sql → marina_flex_subscription_sql_contract.sql → marina_flex_invoice_ledger_sql_contract.sql → marina_flex_refund_reconciliation_sql_contract.sql → marina_flex_catalog_draft_sql_contract.sql → marina_flex_qa_settlement_fixture.sql → marina_flex_partner_earnings_sql_contract.sql. RLS and restore acceptance on source, restore acceptance repeated on restored DB, remaining seven on restored DB. Run 46627387952 job 142572573179 SUCCESS. No missing contract. Incremental runner job 142572572277 confirms `FLEX migrations: 0 pending; 0009 remains frozen`. No CI modifications necessary for 2.1/2.3.
+
+### Stage 1 documentation HEAD `1d00de7059710a995c4afb49968ca35a980c1950` (observed snapshot)
+
+| Workflow | Run ID | Observed result |
+|---|---|---|
+| Three Crowns Single Server Production Package CI | 46629978000 | IN_PROGRESS |
+| Three Crowns Dependency Security Inspection | 46629977841 | SUCCESS |
+| Database Dependency Security CI | 46629977764 | SUCCESS |
+| MARINA FLEX Control Plane Security | 46629977757 | SUCCESS |
+| Hotel Business Date CI | 46629978133 | SUCCESS |
+| MARINA FLEX Foundation Contract | 46629977801 | SUCCESS |
+| MARINA FLEX Integrated QA Restore and Scope | 46629977751 | SUCCESS |
+| MARINA FLEX Console Read-Only CI | 46629977811 | SUCCESS |
+| MARINA FLEX Catalog & Drafts P0 CI | 46629977795 | SUCCESS |
+
+Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress items are NOT VERIFIED until complete; not PASS. New report commit will have its own CI.
