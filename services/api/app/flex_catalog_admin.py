@@ -1697,8 +1697,14 @@ async def investor_plans(request: Request,principal: PlatformPrincipal=Depends(r
             by_plan={}
             for h in links:
                 by_plan.setdefault(h["plan_id"],[]).append(h)
+            from .flex_partner_portal import investor_journal_snapshot
+            journal=await conn.fetch("SELECT * FROM flex_qa_investor_financial_events ORDER BY plan_id,revision")
+            by_journal={}
+            for e in journal:
+                by_journal.setdefault(e["plan_id"],[]).append(e)
             return {"investors":[dict(i) for i in investors],"hotels":[dict(h) for h in hotels],
-                "plans":[investor_plan_response(p,by_plan.get(p["id"],[])) for p in plans],"payouts_enabled":False}
+                "plans":[{**investor_plan_response(p,by_plan.get(p["id"],[])),
+                    "test_journal":investor_journal_snapshot(p,by_journal.get(p["id"],[]))} for p in plans],"payouts_enabled":False}
 
 
 @app.post("/v1/platform/investor-plans",status_code=201)
@@ -1721,6 +1727,8 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
                     return investor_plan_response(last,old)
             if revision!=payload.expected_revision:
                 raise HTTPException(409,detail="Investor plan revision changed")
+            if await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_qa_investor_financial_events WHERE investor_id=$1 AND action='TEST_CONTRIBUTION')",payload.investor_id):
+                raise HTTPException(409,detail="Funded test plan cannot be replaced; preserve its financial history")
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_investors WHERE id=$1 AND status='ACTIVE')",payload.investor_id):
                 raise HTTPException(404,detail="Active investor unavailable")
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE id=ANY($1::uuid[]) AND status IN ('PENDING','ACTIVE') ORDER BY id",payload.hotel_ids)
@@ -1741,6 +1749,76 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
                 VALUES($1,$2,$3,$4)""",[(row["id"],payload.investor_id,h["id"],h["display_name"]) for h in hotels])
             links=await conn.fetch("SELECT * FROM flex_qa_investor_plan_hotels WHERE plan_id=$1 ORDER BY hotel_id",row["id"])
             return investor_plan_response(row,links)
+
+
+class InvestorFinancialEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    plan_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=999)
+    action: str=Field(pattern=r"^(TEST_CONTRIBUTION|MONTHLY_REVENUE|TEST_PAYOUT)$")
+    amount: str=Field(pattern=r"^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$")
+    month_start: date|None=None
+    reference: str=Field(min_length=1,max_length=500)
+
+
+@app.post("/v1/platform/investor-financial-events",status_code=201)
+async def append_investor_financial_event(payload: InvestorFinancialEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    from .flex_partner_portal import investor_journal_snapshot
+    require_admin(principal)
+    amount=Decimal(payload.amount)
+    month=payload.month_start
+    if (payload.action=="TEST_CONTRIBUTION")!=(month is None) or (month and month.day!=1):
+        raise HTTPException(422,detail="Use a calendar month for revenue and payout")
+    if payload.action!="MONTHLY_REVENUE" and amount<=0:
+        raise HTTPException(422,detail="Positive amount required")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_CURRENT_PLAN_SCOPE")
+            plan=await conn.fetchrow("SELECT * FROM flex_qa_investor_plans WHERE id=$1",payload.plan_id)
+            if not plan:
+                raise HTTPException(404,detail="Investment plan unavailable")
+            events=await conn.fetch("SELECT * FROM flex_qa_investor_financial_events WHERE plan_id=$1 ORDER BY revision",payload.plan_id)
+            last=events[-1] if events else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and last["amount"]==amount and all(last[k]==getattr(payload,k) for k in ("action","month_start","reference")):
+                return {**dict(last),"amount":str(last["amount"]),"payouts_enabled":False}
+            if revision!=payload.expected_revision or revision>=1000:
+                raise HTTPException(409,detail="Investment journal changed or limit reached")
+            state=investor_journal_snapshot(plan,events)
+            if payload.action=="TEST_CONTRIBUTION":
+                if events or amount!=plan["principal"]:
+                    raise HTTPException(422,detail="Record the full proposed contribution once")
+                if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_investors WHERE id=$1 AND status='ACTIVE')",plan["investor_id"]):
+                    raise HTTPException(409,detail="Investor inactive")
+                if await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_qa_investor_financial_events WHERE investor_id=$1 AND plan_id<>$2 AND action='TEST_CONTRIBUTION')",plan["investor_id"],plan["id"]):
+                    raise HTTPException(409,detail="Another funded test plan already exists for this investor")
+                current=await conn.fetchval("SELECT id FROM flex_qa_investor_plans WHERE investor_id=$1 ORDER BY revision DESC LIMIT 1",plan["investor_id"])
+                if current!=plan["id"]:
+                    raise HTTPException(409,detail="Only current proposal may record a test contribution")
+            else:
+                if Decimal(state["received"])<=0:
+                    raise HTTPException(409,detail="Record test contribution first")
+                today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+                if month>=today.replace(day=1) or month<events[0]["created_at"].astimezone(ZoneInfo("Asia/Bishkek")).date().replace(day=1):
+                    raise HTTPException(422,detail="Use a completed month after test contribution")
+                monthly=state["months"]
+                current=monthly[-1] if monthly else None
+                if payload.action=="MONTHLY_REVENUE":
+                    if current and month<=current["month"]:
+                        raise HTTPException(409,detail="Monthly revenue must be recorded in chronological order")
+                    if current and Decimal(current["available"])>0:
+                        raise HTTPException(409,detail="Settle prior monthly test payout first")
+                    if state["bonus_end_exclusive"] and month>=state["bonus_end_exclusive"]:
+                        raise HTTPException(409,detail="Test bonus term ended")
+                elif not current or month!=current["month"] or amount>Decimal(current["available"]):
+                    raise HTTPException(422,detail="Test payout exceeds current monthly limit")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_investor_financial_events
+                (plan_id,investor_id,revision,action,amount,month_start,reference,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",payload.plan_id,plan["investor_id"],revision+1,
+                payload.action,amount,month,payload.reference,principal.subject_id)
+            return {**dict(saved),"amount":str(saved["amount"]),"payouts_enabled":False}
 
 
 @app.get("/v1/platform/investment-projection")

@@ -172,7 +172,13 @@ async def own_earnings(
                 by_plan={}
                 for h in links:
                     by_plan.setdefault(h["plan_id"],[]).append(dict(h))
+                journal=await conn.fetch("""SELECT plan_id,investor_id,revision,action,amount,month_start,reference,created_at
+                    FROM flex_qa_investor_financial_events WHERE investor_id=$1 ORDER BY plan_id,revision""",party_uuid)
+                by_journal={}
+                for e in journal:
+                    by_journal.setdefault(e["plan_id"],[]).append(e)
                 investment_plans=[{**dict(p),"principal":str(p["principal"]),"hotels":by_plan.get(p["id"],[]),
+                    "test_journal":investor_journal_snapshot(p,by_journal.get(p["id"],[])),
                     "principal_received_kg":None,"principal_repaid_kg":None,"bonus_end":None} for p in drafts]
             gross, refunded = row["gross"], row["refunded"]
             return {
@@ -240,6 +246,53 @@ async def admin_earnings_summary(
                     "events":r["events"],
                 } for r in rows],
             }
+
+
+def investor_journal_snapshot(plan,events):
+    """Replay immutable QA records; actual cash and legally payable sums remain unknown."""
+    principal=Decimal(plan["principal"])
+    share=Decimal(plan["share_bps"])/Decimal(10000)
+    zero=Decimal("0.00")
+    received=zero
+    repaid=zero
+    bonus_paid=zero
+    coverage_month=None
+    months={}
+    def next_month(d,n=1):
+        y,m=divmod(d.year*12+d.month-1+n,12)
+        return date(y,m+1,1)
+    for e in events:
+        action=e["action"]
+        amount=Decimal(e["amount"])
+        month=e["month_start"]
+        if action=="TEST_CONTRIBUTION":
+            received=amount
+        elif action=="MONTHLY_REVENUE":
+            limit=(amount*share).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+            phase="RETURN" if coverage_month is None else (
+                "BONUS" if next_month(coverage_month)<=month<next_month(coverage_month,4) else "ENDED")
+            limit=min(limit,principal-repaid) if phase=="RETURN" else limit if phase=="BONUS" else zero
+            months[month]={"revenue":amount,"limit":limit,"paid":zero,"stage":phase}
+        elif action=="TEST_PAYOUT":
+            entry=months[month]
+            entry["paid"]+=amount
+            if entry["stage"]=="RETURN":
+                repaid+=amount
+                if repaid==principal:
+                    coverage_month=month
+            else:
+                bonus_paid+=amount
+    def display(v): return f"{v:.2f}"
+    return {"mode":"SYNTHETIC_ONLY","received":display(received),"repaid":display(repaid),
+        "remaining":display(max(zero,principal-repaid)) if received else None,
+        "bonus_paid":display(bonus_paid),"coverage_month":coverage_month,
+        "bonus_start":next_month(coverage_month) if coverage_month else None,
+        "bonus_end_exclusive":next_month(coverage_month,4) if coverage_month else None,
+        "months":[{"month":m,"stage":v["stage"],**{k:display(v[k]) for k in ("revenue","limit","paid")},
+            "available":display(v["limit"]-v["paid"])} for m,v in sorted(months.items())],
+        "revision":events[-1]["revision"] if events else 0,
+        "events":[{**dict(e),"amount":display(Decimal(e["amount"]))} for e in events],
+        "payouts_enabled":False}
 
 
 def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
