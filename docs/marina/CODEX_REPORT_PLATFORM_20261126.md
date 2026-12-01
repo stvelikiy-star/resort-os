@@ -189,3 +189,6 @@ API and additive SQL guard permit same reviewer/closer only when exactly one act
 
 ## Revenue source reconciliation hardening
 Period coverage now rejects duplicate source identity/date rows rather than overwriting them, and independently detects unreversed revenue postings whose current approval/certification cannot be found. Both become explicit operational close blockers. No profit is fabricated and no historical rows changed. Runtime acceptance pending.
+
+## Finance close UI localization and mobile contract alignment
+Observed failures in Staff Roles and Admin Guest PIN/i18n due to new finance close labels; added explicit RU/KG/KZ/EN translations rather than bypassing guard. Mobile backend declaration pin updated to reviewed hotel_finance.py additive OWNER-only closed-period field; existing mobile response fields unchanged. Runtime and CI confirmation pending.

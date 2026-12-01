@@ -35,7 +35,7 @@ const pinned = {
   'owner_revenue_corrections.py': '10f52e7f916598620c73fa2d3a61f08bed435aaa',
   'owner_revenue_evidence.py': 'ed3c4aedee09802adfc36e696174a0055113fe73',
   'owner_delivered_revenue.py': '1e8881079cd4d4a64f96aaabbb51c1d21e59a035',
-  'hotel_finance.py': 'ffb3fd08d466dec17090b7594066671c19e2952a',
+  'hotel_finance.py': '6e3acc8906c15574691f127e9ef56f7af830ff78',
   'kitchen_procurement.py': '2718f40a9ee512f40dbd5cbe648f4a525f5b6b25',
   'kitchen_stock.py': '76002784ca9ba6a9341159426e4e04ab1b182168',
   'kitchen_menu_management.py': '3d8f8947e3a26cd40f77f718887c5f674fb4038c',
