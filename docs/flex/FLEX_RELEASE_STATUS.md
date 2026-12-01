@@ -54,3 +54,60 @@ Active QA `4de7024d7c8e5b0680e726f635bcd250c40c391a`: both roles successfully au
 
 ## 2026-11-26 — Cloud hotel registration defect
 Owner screenshot: registration reports Failed to fetch, no new hotel in active QA. Current deployment runtime logs do not contain the request; onboarding writer membership/schema/table privileges confirmed. Root cause of network failure not established. Add bounded request timeouts, localized retry guidance and preserve the same idempotency key for retries; add a password-mode disposable browser regression for interrupted request and successful registration, explicitly enable onboarding only in that fixture. No live records created, no changes to auth or production.
+
+
+## 2026-12-01 evening — audit task stage 1 (append-only)
+
+Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHub PR #628 is already merged, not an open draft. New task forbids live Neon/Vercel access, so historical cloud observations are explicitly not fresh verification. No defect closed merely on code presence or a green workflow.
+
+Prior approved release actions: #625 merged, 0032–0037 applied to existing FLEX QA; #626/#627/#628 merged; both QA services historically confirmed READY/HTTP 200 at `cf69a68`. Prior registry observation: 4 hotels, 37 registry rows, 36 applied, 0009 frozen, zero confirmed payments; no active acceptance or synthetic journal rows. These are historical, not rechecked under this task. Latest archive statement of 21 entries is an older baseline. New audit work stops before any live access. Production NO-GO.
+
+| Workflow at audited HEAD | Run ID | Result |
+|---|---|---|
+| MARINA Shared RC3 Source Integrity CI | 46627388023 | SUCCESS |
+| n8n Resort Core Contract CI | 46627387889 | SUCCESS |
+| MARINA Two-Property Isolation and Restore CI | 46627387856 | SUCCESS |
+| MARINA FLEX Refund and Cash Reconciliation | 46627388013 | SUCCESS |
+| MARINA SMART AK BERMET CI | 46627387818 | SUCCESS |
+| MARINA FLEX Paid Renewal Guard | 46627387711 | SUCCESS |
+| MARINA FLEX Hotel Onboarding Security | 46627387680 | SUCCESS |
+| PostgreSQL Backup Restore CI | 46627387710 | SUCCESS |
+| PMS Owner Grid CI | 46627388019 | SUCCESS |
+| PMS Chessboard Mutation CI | 46627388061 | SUCCESS |
+| MARINA FLEX Pricing Contract | 46627388058 | SUCCESS |
+| Resort Core CI | 46627388073 | SUCCESS |
+| MARINA Shared Live Browser PostgreSQL CI | 46627388151 | SUCCESS |
+| MARINA FLEX Invoice and Ledger Contracts | 46627387789 | SUCCESS |
+| MARINA FLEX Agent Investor Earnings | 46627387950 | SUCCESS |
+| Hotel Business Date CI | 46627387954 | SUCCESS |
+| Database Dependency Security CI | 46627388336 | SUCCESS |
+| MARINA SMART Full Stack Synthetic Smoke | 46627387886 | SUCCESS |
+| MARINA SMART Hotel Setup CI | 46627388120 | SUCCESS |
+| Control Center Monorepo Contract CI | 46627388004 | SUCCESS |
+| Resort OS Release Gate | 46627388214 | SUCCESS |
+| MARINA FLEX Control Plane Security | 46627387990 | SUCCESS |
+| MARINA FLEX Foundation Contract | 46627387977 | SUCCESS |
+| MARINA FLEX Catalog & Drafts P0 CI | 46627387702 | SUCCESS |
+| Hotel Operations CI | 46627387804 | SUCCESS |
+| Telegram Sales CI | 46627387875 | SUCCESS |
+| Realtime PMS and Dining CI | 46627388113 | SUCCESS |
+| Unified Inbox CI | 46627387969 | SUCCESS |
+| MARINA SMART Isolated PostgreSQL API Smoke | 46627387819 | SUCCESS |
+| MARINA FLEX Integrated QA Restore and Scope | 46627387952 | SUCCESS |
+| Automation Contract CI | 46627388011 | SUCCESS |
+| Staff Voice CI | 46627388225 | SUCCESS |
+| MARINA FLEX Console Read-Only CI | 46627387664 | SUCCESS |
+| MARINA SMART API Image CI | 46627388099 | SUCCESS |
+| Three Crowns Dependency Security Inspection | 46627388144 | SUCCESS |
+| AI Sales Draft CI | 46627387956 | SUCCESS |
+| NFC Deferred Scope CI | 46627387937 | SUCCESS |
+| Management Final Acceptance CI | 46627387974 | SUCCESS |
+| Data Intake Integrity CI | 46627387844 | SUCCESS |
+| Owner Ops Corrections CI | 46627388171 | SUCCESS |
+| Three Crowns Single Server Production Package CI | 46627387936 | SUCCESS |
+| Three Crowns Full Staging Gate | 46627388253 | SUCCESS |
+| marina-flex-qr-contract-ci.yml | — | NOT RUN / no run returned |
+| marina-flex-signed-qa-settlement-ci.yml | — | NOT RUN / no run returned |
+| marina-flex-subscription-ci.yml | — | NOT RUN / no run returned |
+
+42 workflow runs returned, all success. 11 of the 14 named FLEX workflows returned; the other three NOT RUN, not PASS. Skipped-job audit for every workflow and handoff condition is stage 2, not yet complete.

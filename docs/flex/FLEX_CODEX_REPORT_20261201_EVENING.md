@@ -1,0 +1,13 @@
+# FLEX CODEX REPORT — 2026-12-01 evening
+
+## Stage 1 — register and evidence
+
+| Task | Result | Evidence |
+|---|---|---|
+| 1.1 defect/release register | CODE READY | Exact base cf69a6845bd466a5ad30a50ac5491b570b84a67b; all 21 IDs recorded, scoped statuses with run IDs; old contents preserved |
+| 1.2 evidence discipline | PASS | GitHub get_pr_info #628: merged=true; workflow list and inspected job logs; no claimed closure on code only |
+| 1.3 migration plan | CODE READY | 16 exact blob hashes from GitHub contents API, historical state explicitly separated; fresh registry NOT VERIFIED |
+
+Evidence: GitHub API branch ref returns cf69a6845bd466a5ad30a50ac5491b570b84a67b. Run 46627387702 job 142572569710: `PASS browser persisted synthetic journal, reload, 5000 debt, no real ledger writes`. Run 46627387952 job 142572572277: `FLEX migrations: 0 pending; 0009 remains frozen`. Job 142572573179: disposable restore and invoice contract PASS. Console 46627387664 job 142572570220: `PASS canonical password recovery, one-time token, prior session revocation and fresh bound login (stub mail)`; three sample viewport/locale checks. See updated registers for per-defect statuses and complete workflow list.
+
+Decisions: use current merged HEAD not obsolete archive baseline; no reopening/reverting #628; preserve prior owner decision HOTEL_OWNER disabled; distinguish historical cloud registry 37 from old 21. Audit changes documentation only. Commit is this stage's commit (self-reference omitted); new-head CI NOT RUN at creation. No code/migration modification or live Neon/Vercel/mail use. NOT VERIFIED: live cloud state, current independent restore, full cloud role matrix, ENFORCE, real payments, legal/tax compliance. NO-GO for declaring full cloud acceptance. Stage 2 next; do not proceed to SALES AGENT until audit ordering satisfied.
