@@ -159,3 +159,6 @@ Require each entitlement's own current delivery review, certificate snapshot and
 
 ## 2026-12-01 — posted ledger period close (zz147)
 Added explicit independent OWNER close endpoint, immutable close record and generated posted-ledger contribution, overlapping-period exclusion, revalidation of saved diagnostics and database journal write guards. This seals only the posted accounting journal, not all operational sources; external/full recognized profit remains unavailable. The API is still staging gated. Registry 72 migrations, 129 critical constraints. Runtime validation pending; no production mutation. SQL SHA256 426dd092c5f102bdbb699f6c9e008e83d8f6a0cde6d1950cc3fc4c2adb1bd2d6.
+
+## 2026-12-01 — mobile production dependency remediation
+Original audit run 46620008000 reported 1 critical and 9 moderate advisories. Updated locked cross-spawn 7.0.6 -> 7.1.2, glob 14.0.3 -> 14.0.7, nested minimatch 11.0.4 -> 11.0.9 with npm registry verified integrity and compatible dependency ranges. No Expo/React Native/Jest major change or audit waiver. SentinelX bulk npm advisory response for non-dev lock tree: empty object. Full npm ci and audit on committed SHA pending. No production change.
