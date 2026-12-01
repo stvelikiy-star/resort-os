@@ -99,6 +99,7 @@ function configFromProfile(profile?: AccessProfile): PointConfig {
 
 export default function ServicePointsBoard() {
   const [items, setItems] = useState<Point[]>([]);
+  const [paidEnabled, setPaidEnabled] = useState(false);
   const [profiles, setProfiles] = useState<Record<string, AccessProfile>>({});
   const [configs, setConfigs] = useState<Record<string, PointConfig>>({});
   const [intents, setIntents] = useState<PaymentIntent[]>([]);
@@ -117,11 +118,23 @@ export default function ServicePointsBoard() {
     setLoading(true);
     setError(null);
     try {
-      const [pointsBody, profilesBody, intentsBody] = await Promise.all([
-        jsonFetch<{ items: Point[] }>("/core/api/v1/admin/service-points"),
+      // The free QR routes exist even when payment routers are not mounted.
+      // A failed or malformed capability response must never enable payment controls.
+      setPaidEnabled(false);
+      const pointsBody = await jsonFetch<{ items: Point[] }>("/core/api/v1/admin/service-points");
+      setItems(pointsBody.items);
+      const runtime = await jsonFetch<{ capabilities?: { service_point_qr?: boolean } }>("/core/api/v1/runtime/capabilities").catch(() => null);
+      if (runtime?.capabilities?.service_point_qr !== true) {
+        setProfiles({});
+        setConfigs({});
+        setIntents([]);
+        return;
+      }
+      const [profilesBody, intentsBody] = await Promise.all([
         jsonFetch<{ items: AccessProfile[] }>("/core/api/v1/admin/service-point-payments/profiles"),
         jsonFetch<{ items: PaymentIntent[] }>("/core/api/v1/admin/service-point-payments/intents?limit=40"),
       ]);
+      setPaidEnabled(true);
       const nextProfiles = Object.fromEntries(profilesBody.items.map((item) => [item.service_point_id, item]));
       setItems(pointsBody.items);
       setProfiles(nextProfiles);
@@ -167,7 +180,7 @@ export default function ServicePointsBoard() {
         }),
       });
       setCode(""); setName(""); setZone(""); setCategory("OTHER");
-      setNotice("Точка создана. Теперь можно выпустить QR и при необходимости включить платный доступ.");
+      setNotice(paidEnabled ? "Точка создана. Теперь можно выпустить QR и при необходимости включить платный доступ." : null);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось создать точку");
@@ -199,6 +212,7 @@ export default function ServicePointsBoard() {
   }
 
   async function saveAccess(point: Point) {
+    if (!paidEnabled || loading) return;
     const config = configs[point.id] || configFromProfile(profiles[point.id]);
     setSavingPoint(point.id);
     setError(null);
@@ -235,6 +249,7 @@ export default function ServicePointsBoard() {
   }
 
   async function retryUnlock(intent: PaymentIntent) {
+    if (!paidEnabled || loading) return;
     if (!window.confirm(`Оплата ${intent.reference} уже должна быть подтверждена. Повторить только команду открытия замка?`)) return;
     setError(null);
     setNotice(null);
@@ -249,15 +264,15 @@ export default function ServicePointsBoard() {
 
   return <main className="board service-points-board">
     <section className="board-head">
-      <div><p className="eyebrow">PROPERTY OPERATIONS · QR ACCESS</p><h1>QR-точки · оплата · замки</h1><p>Один QR-контур для общественных зон. Бесплатные точки создают заявки; платные точки получают подтверждение банка и только затем отправляют команду TTLock.</p></div>
+      <div><p className="eyebrow">PROPERTY OPERATIONS · QR ACCESS</p><h1>QR-точки · оплата · замки</h1>{paidEnabled ? <p>Один QR-контур для общественных зон. Бесплатные точки создают заявки; платные точки получают подтверждение банка и только затем отправляют команду TTLock.</p> : <p>Платный доступ выключен</p>}</div>
       <button className="btn" onClick={() => void load()}>Обновить</button>
     </section>
 
     <section className="service-point-kpis">
       <div><span>Всего точек</span><strong>{items.length}</strong></div>
-      <div><span>Платный доступ</span><strong>{paidCount}</strong></div>
-      <div><span>Полностью готово</span><strong>{readyCount}</strong></div>
-      <div><span>Последние оплаты</span><strong>{intents.length}</strong></div>
+      {paidEnabled && <div><span>Платный доступ</span><strong>{paidCount}</strong></div>}
+      {paidEnabled && <div><span>Полностью готово</span><strong>{readyCount}</strong></div>}
+      {paidEnabled && <div><span>Последние оплаты</span><strong>{intents.length}</strong></div>}
     </section>
 
     {error && <div className="error-box">{error}</div>}
@@ -270,7 +285,7 @@ export default function ServicePointsBoard() {
       <select value={category} onChange={(e) => setCategory(e.target.value)}>{Object.entries(categoryLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <input placeholder="Зона / ориентир" value={zone} onChange={(e) => setZone(e.target.value)} />
       <button className="btn primary" disabled={submitting}>{submitting ? "Создаём…" : "Создать точку"}</button>
-      <small>Физически печатается QR нашей точки. Для платной точки банковский QR создаётся после сканирования — это позволяет связать конкретную оплату с конкретным замком.</small>
+      {paidEnabled && <small>Физически печатается QR нашей точки. Для платной точки банковский QR создаётся после сканирования — это позволяет связать конкретную оплату с конкретным замком.</small>}
     </form>
 
     {loading ? <p>Загрузка…</p> : <section className="service-point-grid">
@@ -289,7 +304,7 @@ export default function ServicePointsBoard() {
             {point.active_qr_id && <button className="btn" onClick={() => void qrAction(point, "revoke")}>Отключить QR</button>}
           </div>
 
-          <section className="service-point-access-config">
+          {paidEnabled && <section className="service-point-access-config">
             <div className="service-point-access-title"><strong>Доступ</strong>{profile && <span className={profile.runtime.ready ? "ready" : "pending"}>{runtimeLabels[profile.runtime.code] || profile.runtime.code}</span>}</div>
             <label>Режим<select value={config.mode} onChange={(e) => patchConfig(point.id, { mode: e.target.value as PointConfig["mode"] })}><option value="FREE_REQUEST">Бесплатная точка / заявки</option><option value="PAID_LOCK">Оплата → открыть замок</option></select></label>
             {isPaid && <div className="service-point-paid-fields">
@@ -300,13 +315,13 @@ export default function ServicePointsBoard() {
             <label className="service-point-check"><input type="checkbox" checked={config.active} onChange={(e) => patchConfig(point.id, { active: e.target.checked })} /> Контур активен</label>
             <button className="btn primary" disabled={savingPoint === point.id} onClick={() => void saveAccess(point)}>{savingPoint === point.id ? "Сохраняем…" : "Сохранить доступ"}</button>
             {isPaid && <small>Автооткрытие не включится, пока одновременно не готовы платёжный bridge, банковское подтверждение и TTLock credentials/gateway.</small>}
-          </section>
+          </section>}
         </article>;
       })}
       {!items.length && <p>Service Point QR пока не создано.</p>}
     </section>}
 
-    <section className="service-point-payment-log">
+    {paidEnabled && <section className="service-point-payment-log">
       <div className="service-point-log-head"><div><p className="eyebrow">PAID ACCESS LEDGER</p><h2>Последние операции точек</h2></div><small>Не смешиваются с оплатой проживания</small></div>
       {!intents.length ? <p>Платёжных операций пока нет.</p> : <div className="service-point-payment-table">
         {intents.map((intent) => <div className="service-point-payment-row" key={intent.id}>
@@ -317,7 +332,7 @@ export default function ServicePointsBoard() {
           {intent.status === "UNLOCK_FAILED" ? <button className="btn" onClick={() => void retryUnlock(intent)}>Повторить открытие</button> : <span />}
         </div>)}
       </div>}
-    </section>
+    </section>}
 
     {qr && <div className="service-point-modal" role="dialog" aria-modal="true">
       <div className="service-point-modal-card">
@@ -325,7 +340,7 @@ export default function ServicePointsBoard() {
         <h2>QR точки готов · {qr.service_point_code}</h2>
         <div className="service-point-svg" dangerouslySetInnerHTML={{ __html: qr.qr_svg }} />
         <label>Ссылка<input readOnly value={qr.public_url} onFocus={(e) => e.currentTarget.select()} /></label>
-        <p>Это QR нашей сервисной точки, а не статический банковский QR. При платном доступе банк создаёт платёж уже после сканирования.</p>
+        {paidEnabled && <p>Это QR нашей сервисной точки, а не статический банковский QR. При платном доступе банк создаёт платёж уже после сканирования.</p>}
         <button className="btn primary" onClick={() => setQr(null)}>Закрыть</button>
       </div>
     </div>}

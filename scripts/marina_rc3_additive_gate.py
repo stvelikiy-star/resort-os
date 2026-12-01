@@ -48,6 +48,10 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    "apps/admin/components/ServicePointsBoard.tsx": "b7a7206128a101b568768967cc4fe2a5819ea658",
+    "apps/web/next.config.mjs": "5eedb02cafad773aaabfe5fadcb9f7f2688b81eb",
+    "apps/staff/next.config.mjs": "1a8ed5202dbd87a39419255d73166b71be7c951f",
+    "apps/admin/next.config.mjs": "e934e4810ffd0e0e8d168243aa547d3f72a4c4a2",
     ".github/workflows/pms-owner-grid-ci.yml": "a7116c08c25b280adcbdcb3af2f02c8ae724f3bc",
     ".github/workflows/guest-services-ci.yml": "be1ecdb339ae2a082bbd9d7dfdfbfe13ebd167ba",
     "services/api/app/health.py": "d30698e33015fb36d9639c61d746619470a22126",
