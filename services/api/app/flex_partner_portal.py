@@ -119,6 +119,9 @@ async def own_earnings(
                     WHERE e.{column}=$1 AND e.recognized_at>=$2 AND e.recognized_at<=$3
                     ORDER BY e.recognized_at DESC,e.id DESC LIMIT 100""",
                 party_uuid,start,end)
+            agent_hotel_earnings=[]
+            assignment_history=[]
+            employment_history=[]
             if principal.role=="SALES_AGENT":
                 details=await conn.fetch("""SELECT h.id AS hotel_id,h.display_name,h.status,
                     min(a.attributed_at) AS attributed_at,count(DISTINCT a.sku) AS attributed_modules
@@ -134,6 +137,25 @@ async def own_earnings(
                     (SELECT hotel_id,min(created_at) AS first_assignment FROM flex_qa_agent_assignments
                      WHERE agent_id=$1 AND action='ASSIGN' GROUP BY hotel_id) a
                     WHERE first_assignment>=$2 AND first_assignment<=$3""",party_uuid,month_start,end)
+                grouped=await conn.fetch("""SELECT r.hotel_id,h.display_name,
+                    count(*) AS events,
+                    coalesce(sum(e.amount) FILTER (WHERE e.entry_type='ACCRUAL'),0) AS gross,
+                    coalesce(sum(e.amount) FILTER (WHERE e.entry_type='REVERSAL'),0) AS reversed
+                    FROM flex_partner_earnings_entries e
+                    JOIN flex_partner_rule_versions r ON r.id=e.rule_version_id
+                    LEFT JOIN flex_hotels h ON h.id=r.hotel_id
+                    WHERE e.agent_id=$1 AND e.recognized_at>=$2 AND e.recognized_at<=$3
+                    GROUP BY r.hotel_id,h.display_name ORDER BY h.display_name NULLS LAST,r.hotel_id""",party_uuid,start,end)
+                agent_hotel_earnings=[{"hotel_id":g["hotel_id"],"display_name":g["display_name"],
+                    "events":g["events"],"gross":f"{g['gross']:.2f}","reversed":f"{g['reversed']:.2f}",
+                    "net":f"{g['gross']-g['reversed']:.2f}"} for g in grouped]
+                assignment_history=await conn.fetch("""SELECT a.hotel_id,h.display_name,a.action,a.revision,a.created_at
+                    FROM flex_qa_agent_assignments a JOIN flex_hotels h ON h.id=a.hotel_id
+                    WHERE a.agent_id=$1 AND a.created_at>=$2 AND a.created_at<=$3
+                    ORDER BY a.created_at DESC,a.hotel_id,a.revision DESC LIMIT 101""",party_uuid,start,end)
+                employment_history=await conn.fetch("""SELECT revision,action,created_at
+                    FROM flex_qa_agent_employment_events WHERE agent_id=$1
+                    ORDER BY revision DESC LIMIT 101""",party_uuid)
                 contracts=[]
                 investment_plans=[]
             else:
@@ -166,6 +188,11 @@ async def own_earnings(
                 "history":[{**dict(h),"amount":f"{h['amount']:.2f}"} for h in history],
                 "assigned_hotels":[dict(h) for h in details],
                 "qa_assignments":[dict(h) for h in qa_assignments],
+                "agent_hotel_earnings":agent_hotel_earnings,
+                "agent_assignment_history":[dict(h) for h in assignment_history[:100]],
+                "agent_assignment_history_truncated":len(assignment_history)>100,
+                "agent_employment_history":[dict(h) for h in employment_history[:100]],
+                "agent_employment_history_truncated":len(employment_history)>100,
                 "agent_terms":({"currency":"KGS","connection_fee":"7000.00","monthly_addon_fee":"500.00",
                     "monthly_salary":"10000.00","monthly_target":7,"employment_required":True,
                     "employment_state":("WORKING" if employment["action"]=="START" else "STOPPED") if employment else "UNRECORDED",

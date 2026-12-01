@@ -1040,6 +1040,19 @@ function calculateAgentForecast(form){
  if(![salary,connections,addons,salary+connections+addons].every(v=>Number.isSafeInteger(v)&&v>=0)){out.textContent=l.invalid;return;}
  out.innerHTML='<div class="grid two">'+kv(m.salary,money(salary/100,'KGS'))+kv(m.connection,money(connections/100,'KGS'))+kv(m.addon,money(addons/100,'KGS'))+kv(l.progress,hotels+' / '+target+' ('+Math.round(hotels/target*100)+'%)')+kv(l.total,money((salary+connections+addons)/100,'KGS'))+'</div>';
 }
+function agentStatementLabels(){
+ return ({ru:{title:'Начисления по гостиницам',assignmentHistory:'История закреплений за период',employmentHistory:'История трудового статуса',recorded:'Начисления реестра QA',assigned:'Закреплено',released:'Снято закрепление',note:'Начисления ниже отражают сохранённый реестр QA, а не расчёт оклада и не подтверждённые выплаты. Прогноз и закрепления не являются заработанными комиссиями.',more:'Показаны последние 100 записей.',assignmentProgress:'Новые закрепления относительно месячного ориентира',remaining:'До ориентира',targetNote:'Это показатель закреплений, не выполнение плана оплаченных продаж.',download:'Экспорт начислений за период'},kg:{title:'Мейманканалар боюнча эсептөөлөр',assignmentHistory:'Мезгилдеги бекитүү тарыхы',employmentHistory:'Иш абалынын тарыхы',recorded:'QA реестриндеги эсептөөлөр',assigned:'Бекитилди',released:'Бекитүү алынды',note:'Төмөнкү эсептөөлөр QA реестрин көрсөтөт. Бул айлык акы же ырасталган төлөм эмес. Болжол жана бекитүү комиссия болуп эсептелбейт.',more:'Акыркы 100 жазуу көрсөтүлдү.',assignmentProgress:'Айлык багытка салыштырмалуу жаңы бекитүүлөр',remaining:'Багытка чейин',targetNote:'Бул бекитүүлөрдүн көрсөткүчү, төлөнгөн сатуунун планы эмес.',download:'Мезгилдеги эсептөөлөрдү экспорттоо'},en:{title:'Earnings by hotel',assignmentHistory:'Assignment history for period',employmentHistory:'Employment history',recorded:'Recorded QA earnings',assigned:'Assigned',released:'Released',note:'Amounts reflect the saved QA ledger, not salary or verified payouts. Forecasts and assignments are not earned commissions.',more:'Latest 100 records shown.',assignmentProgress:'New assignments against monthly benchmark',remaining:'To benchmark',targetNote:'Assignment indicator, not paid-sales target attainment.',download:'Export period earnings'}})[state.lang];
+}
+function agentStatementPanel(r){
+ if(r.role!=='SALES_AGENT')return '';
+ const l=agentStatementLabels(),em=employmentLabels(),a=r.agent_terms||{},h=r.agent_hotel_earnings||[],changes=r.agent_assignment_history||[],employment=r.agent_employment_history||[];
+ const count=Number(a.qa_new_assignments_this_month||0),target=Number(a.monthly_target||0);
+ const progress=target>0?'<section class="panel"><h2>'+safe(l.assignmentProgress)+'</h2><div class="grid two">'+kv(l.assignmentProgress,count+' / '+target+' ('+Math.round(count/target*100)+'%)')+kv(l.remaining,Math.max(0,target-count))+'</div><progress max="'+safe(target)+'" value="'+safe(Math.min(count,target))+'"></progress>'+info(l.targetNote,'info')+'</section>':'';
+ const summary='<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(h.length?table([t('hotel'),t('gross'),t('refunds'),t('net'),t('events')],h.map(x=>'<tr><td>'+safe(x.display_name||x.hotel_id)+'</td><td>'+money(x.gross,'KGS')+'</td><td>'+money(x.reversed,'KGS')+'</td><td>'+money(x.net,'KGS')+'</td><td>'+safe(x.events)+'</td></tr>')):empty(t('noData')))+(h.length?'<button type="button" class="outline" data-agent-statement-export="'+safe(JSON.stringify(h))+'">'+safe(l.download)+'</button>':'')+'</section>';
+ const assignments='<section class="panel"><h2>'+safe(l.assignmentHistory)+'</h2>'+(changes.length?table([t('hotel'),t('actions'),t('periodStart')],changes.map(x=>'<tr><td>'+safe(x.display_name||x.hotel_id)+'</td><td>'+safe(x.action==='ASSIGN'?l.assigned:l.released)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_assignment_history_truncated?info(l.more,'info'):'')+'</section>';
+ const work='<section class="panel"><h2>'+safe(l.employmentHistory)+'</h2>'+(employment.length?table([t('skuVersion'),t('status'),t('periodStart')],employment.map(x=>'<tr><td>'+safe(x.revision)+'</td><td>'+safe(x.action==='START'?em.WORKING:em.STOPPED)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_employment_history_truncated?info(l.more,'info'):'')+'</section>';
+ return progress+summary+assignments+work;
+}
 function agentTermsPanel(r){
  const a=r.agent_terms,l=assignmentLabels(),h=r.qa_assignments||[];
  if(!a)return '';
@@ -1229,7 +1242,7 @@ async function earnings(){
  return heading(state.me.role==='INVESTOR'?t('investor'):t('agent'),t('helpQa'))+toolbar()+periodButtons()+'<div class="grid spacing-top">'+
  metric(t('gross'),money(r.accrued_gross_kg),'cyan-text')+metric(t('refunds'),money(r.reversed_kg))+
  metric(t('net'),money(r.net_accrued_kg),'gold-text')+metric(t('paid'),money(r.actual_paid_kg))+'</div>'+
- '<section class="panel"><h2>'+safe(t('earnings'))+'</h2><div class="grid two">'+kv(t('events'),r.events)+kv(t('role'),r.role)+'</div></section>'+agentTermsPanel(r)+ownInvestorPlans(r)+participantDetails(r)+info(t('notImplemented'))+info(safe(r.data_provenance||'QA_ONLY'),'info');
+ '<section class="panel"><h2>'+safe(t('earnings'))+'</h2><div class="grid two">'+kv(t('events'),r.events)+kv(t('role'),r.role)+'</div></section>'+agentTermsPanel(r)+agentStatementPanel(r)+ownInvestorPlans(r)+participantDetails(r)+info(t('notImplemented'))+info(safe(r.data_provenance||'QA_ONLY'),'info');
 }
 async function subscription(){
  const hotels=state.me?.hotels||[];
@@ -1261,6 +1274,10 @@ main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-agent-statement-export')){
+  const rows=JSON.parse(b.dataset.agentStatementExport);
+  saveCsv('FLEX-QA-agent-earnings-'+state.period,['QA ONLY','Hotel ID',t('hotel'),t('gross'),t('refunds'),t('net'),t('events')],rows.map(x=>['QA_ONLY',x.hotel_id,x.display_name,x.gross,x.reversed,x.net,x.events]));return;
+ }
  if(b.hasAttribute('data-invoice-registry-export')){exportInvoiceRegistry(b.closest('.invoice-registry'));return;}
  if(b.hasAttribute('data-journal-export')){
   const block=b.closest('.journal-result'),data=JSON.parse(block.dataset.journalExport),jl=historicalJournalLabels(),l=journalLabels(),m=simulationLabels();
