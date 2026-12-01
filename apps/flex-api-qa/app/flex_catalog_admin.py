@@ -1735,14 +1735,16 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
             count=await conn.fetchval("SELECT count(*) FROM flex_hotels")
             hotels=await conn.fetch("SELECT id,display_name,status FROM flex_hotels ORDER BY display_name,id LIMIT $1 OFFSET $2",limit,offset)
             ids=[h["id"] for h in hotels]
-            plans=await conn.fetch("""SELECT DISTINCT ON(a.hotel_id) a.hotel_id,a.id AS agreement_id,a.version,
+            plans=await conn.fetch("""SELECT a.hotel_id,a.id AS agreement_id,a.version,
                 p.package_kind,p.period_start,p.period_end_exclusive,p.subscription_term_total,p.implementation_total
                 FROM flex_commercial_agreement_versions a
                 JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
                 JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
                 WHERE a.hotel_id=ANY($1::uuid[]) AND a.state='DRAFT'
                 ORDER BY a.hotel_id,a.version DESC""",ids)
-            by_hotel={p["hotel_id"]:p for p in plans}
+            by_hotel={}
+            for plan in plans:
+                by_hotel.setdefault(plan["hotel_id"],[]).append(plan)
             plan_ids=[p["agreement_id"] for p in plans]
             events=await conn.fetch("""SELECT agreement_id,kind,event_id,amount,payment_id
                 FROM flex_qa_cash_events WHERE agreement_id=ANY($1::uuid[]) ORDER BY agreement_id,sequence""",plan_ids)
@@ -1762,9 +1764,12 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                 (SELECT count(*) FROM flex_qa_partner_proposals) AS partner_draft_versions""")
             result=[]
             draft_totals=amounts(draft_fields)
+            journal_totals=amounts(draft_fields)
+            journal_count=0
             for hotel in hotels:
                 hid=hotel["id"]
-                plan=by_hotel.get(hid)
+                hotel_plans=by_hotel.get(hid,[])
+                plan=hotel_plans[0] if hotel_plans else None
                 trial=trial_by_hotel.get(hid)
                 trial_state="NOT_STARTED" if not trial or today<trial["trial_start"] else "ACTIVE" if today<trial["trial_end_exclusive"] else "EXPIRED"
                 item={**dict(hotel),"preview_count":preview_counts.get(hid,0),"trial_state":trial_state,"test_plan":None}
@@ -1776,6 +1781,21 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                     for k,v in values.items(): draft_totals[k]+=v
                     item["test_plan"]={"agreement_id":plan["agreement_id"],"version":plan["version"],"package_kind":plan["package_kind"],
                         "period_start":plan["period_start"],"period_end_exclusive":plan["period_end_exclusive"],**display(values)}
+                hotel_journal_totals=amounts(draft_fields)
+                journal_count_for_hotel=0
+                for historic in hotel_plans:
+                    journal=by_plan.get(historic["agreement_id"],[])
+                    if not journal:
+                        continue
+                    sub,setup=historic["subscription_term_total"],historic["implementation_total"]
+                    balance=simulate_cash(sub,setup,journal)
+                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in ("net_simulated_cash","outstanding","credit")}}
+                    for k,v in values.items():
+                        hotel_journal_totals[k]+=v
+                        journal_totals[k]+=v
+                    journal_count_for_hotel+=1
+                journal_count+=journal_count_for_hotel
+                item["test_journal_totals"]={"agreement_count":journal_count_for_hotel,**display(hotel_journal_totals)}
                 result.append(item)
             # Return to original runtime, then use the existing per-hotel ledger scope.
             await conn.execute("RESET ROLE")
@@ -1801,6 +1821,8 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                 "rows":result,"trial_active_on_page":sum(r["trial_state"]=="ACTIVE" for r in result),
                 "preview_count_on_page":sum(r["preview_count"] for r in result),
                 "test_plan_totals":display(draft_totals),"test_plan_basis":"LATEST_ACCEPTED_DRAFT_PER_HOTEL_ON_PAGE",
+                "test_journal_totals":display(journal_totals),"test_journal_agreement_count":journal_count,
+                "test_journal_basis":"ALL_ACCEPTED_AGREEMENTS_WITH_SYNTHETIC_EVENTS_ON_PAGE",
                 "ledger_totals":display(ledger_totals),"ledger_invoice_count":ledger_count,"ledger_reconciled":reconciled,
                 "ledger_basis":"ISSUED_INVOICE_LEDGER_ON_PAGE_NOT_BANK_VERIFIED",
                 "participant_counts":dict(roster),"actual_revenue_kg":None,"actual_payouts_kg":None,
