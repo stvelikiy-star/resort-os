@@ -608,13 +608,50 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
     counts.update(dict(coverage))
     # Entitlements are rights to meals, not proof of delivered paid value.
     # Do not let a period with unallocated package rights appear complete.
+    # Departure breakfast and other rights can fall outside the accounting
+    # interval even when a delivered night of that same booking is inside it.
+    # Keep the original in-period counts; separately flag the related rights.
     package=await conn.fetchrow(
-        """SELECT count(*)::int AS package_entitlement_count,
-                  COALESCE(sum(e."adultPortions"+e."childPortions"),0)::bigint AS package_portions_count
-           FROM dining_entitlements e
-           WHERE e."propertyId"=$1 AND e.status='ACTIVE'
-             AND e."serviceDate" BETWEEN $2 AND $3""",pid,from_date,to_date)
+        """WITH related_rights AS (
+             SELECT e."reservationId",e."serviceDate",
+                    e."adultPortions",e."childPortions"
+             FROM dining_entitlements e
+             JOIN reservations r ON r.id=e."reservationId"
+                AND r."propertyId"=e."propertyId"
+             WHERE e."propertyId"=$1 AND e.status='ACTIVE'
+               AND (e."serviceDate" BETWEEN $2 AND $3 OR
+                    (r.status='CHECKED_OUT' AND r."checkIn"<=$3 AND r."checkOut">$2))
+           )
+           SELECT count(*) FILTER(WHERE "serviceDate" BETWEEN $2 AND $3)::int
+                    AS package_entitlement_count,
+                  COALESCE(sum("adultPortions"+"childPortions")
+                    FILTER(WHERE "serviceDate" BETWEEN $2 AND $3),0)::bigint
+                    AS package_portions_count,
+                  count(*) FILTER(WHERE "serviceDate" NOT BETWEEN $2 AND $3)::int
+                    AS package_entitlement_outside_period_count,
+                  count(DISTINCT "reservationId")::int AS package_related_reservation_count
+           FROM related_rights""",pid,from_date,to_date)
     counts.update(dict(package))
+    # PACKAGE_SPLIT is documentary classification evidence only, not a
+    # deduction, a second folio, or proof that a meal was actually consumed.
+    package_evidence=await conn.fetchrow(
+        """SELECT count(*)::int AS evidence_count,
+                  COALESCE(sum(c."amountKgs") FILTER(WHERE c.component='LODGING'),0) AS lodging,
+                  COALESCE(sum(c."amountKgs") FILTER(WHERE c.component='DINING'),0) AS dining,
+                  COALESCE(sum(c."amountKgs") FILTER(WHERE c.component='OTHER'),0) AS other
+           FROM owner_revenue_correction_events c
+           JOIN owner_revenue_source_events e
+             ON e."propertyId"=c."propertyId" AND e.id=c."approvalId"
+           WHERE c."propertyId"=$1 AND c.action='RECORD' AND c.kind='PACKAGE_SPLIT'
+             AND e.action='APPROVE_SOURCE' AND e."sourceType"='ROOM_NIGHT'
+             AND e."serviceDate" BETWEEN $2 AND $3
+             AND NOT EXISTS(SELECT 1 FROM owner_revenue_correction_events r
+               WHERE r."propertyId"=c."propertyId" AND r."reversesId"=c.id
+                 AND r.action='REVERSE')
+             AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events r
+               WHERE r."propertyId"=e."propertyId" AND r."reversesId"=e.id
+                 AND r.action='REVERSE_SOURCE')""",pid,from_date,to_date)
+    counts["package_split_evidence_count"]=package_evidence["evidence_count"]
     # The canonical refund audit date is distinct from the service date.
     # Missing audit dates are explicit unresolved facts, not estimated refunds.
     refunds=await conn.fetchrow(
@@ -690,7 +727,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("ACTIVE_CORRECTIONS_REQUIRE_ACCOUNTING_POLICY")
     if counts["other_service_expected"]!=counts["other_service_verified"] or dining["non_dining_undated_folio_count"]:
         blockers.append("OTHER_SERVICE_REVENUE_NOT_RECONCILED")
-    if counts["package_entitlement_count"]:
+    if (counts["package_entitlement_count"] or counts["package_entitlement_outside_period_count"]
+            or counts["package_split_evidence_count"]):
         blockers.append("PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED")
     if counts["partial_refund_event_count"]:
         blockers.append("PARTIAL_REFUND_LEDGER_RECONCILIATION_REQUIRED")
@@ -702,6 +740,11 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                      "FULL_PERIOD_POLICY_AND_CLOSE_NOT_VERIFIED"])
     return {"scope":"PROPERTY_SCOPED_READ_ONLY_PERIOD_DIAGNOSTIC",
             "counts":counts,"blockers":blockers,
+            "package_split_documented_candidates_kgs":{
+                component:str(Decimal(package_evidence[component]).quantize(Decimal("0.0001")))
+                for component in ("lodging","dining","other")
+            },
+            "package_allocation_verified":False,
             "period":{"from":from_date.isoformat(),"to":to_date.isoformat()},
             "posted_ledger_subtotals":{
                 "posting_line_count":amounts["posting_line_count"],

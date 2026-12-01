@@ -271,6 +271,8 @@ type LedgerCoverage = {
   period: { from: string; to: string };
   counts: Record<string, number>;
   blockers: string[];
+  package_split_documented_candidates_kgs?: { lodging: string; dining: string; other: string };
+  package_allocation_verified?: false;
   posted_ledger_subtotals: {
     posting_line_count: number; revenue_kgs: string; expense_cogs_kgs: string; contribution_kgs: string;
   };
@@ -505,6 +507,15 @@ export default function HotelFinanceBoard() {
               {([["Проживание","lodging"],["Ресторан","dining"],["Дополнительные услуги","other_service"],["Расходы","expense"],["Себестоимость","cogs"],["Возвраты","refund_payment"]] as const).map(([label,key]) =>
                 <div key={key}><span>{label}</span><strong>{ledger.counts[key+"_verified"] ?? "—"} / {ledger.counts[key+"_expected"] ?? "—"}</strong></div>)}
               <div><span>Права на включённое питание</span><strong>{ledger.counts.package_entitlement_count ?? "—"}</strong></div>
+              <div><span>Брони с включённым питанием</span><strong>{ledger.counts.package_related_reservation_count ?? "—"}</strong></div>
+              <div><span>Связанные права на питание вне периода</span><strong>{ledger.counts.package_entitlement_outside_period_count ?? "—"}</strong></div>
+              <div><span>Документы разбивки пакетов</span><strong>{ledger.counts.package_split_evidence_count ?? "—"}</strong></div>
+              {ledger.package_split_documented_candidates_kgs && ledger.package_allocation_verified === false && <>
+                <div><span>Разбивка пакетов: проживание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.lodging)}</strong></div>
+                <div><span>Разбивка пакетов: питание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.dining)}</strong></div>
+                <div><span>Разбивка пакетов: другие услуги</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.other)}</strong></div>
+                <div><span>Распределение пакетной выручки</span><strong>Требуется сверка</strong></div>
+              </>}
               <div><span>Возвраты без подтверждённой даты</span><strong>{ledger.counts.refund_undated_count ?? "—"}</strong></div>
             </div>
           </article>
