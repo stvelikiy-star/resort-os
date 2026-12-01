@@ -15,8 +15,8 @@ def main() -> int:
     assert not migration_names_match_exactly([*EXPECTED_MIGRATIONS, "unexpected_migration"])
     assert not migration_names_match_exactly(list(reversed(EXPECTED_MIGRATIONS)))
 
-    assert len(EXPECTED_MIGRATIONS) == 66
-    assert EXPECTED_MIGRATIONS[-46:] == (
+    assert len(EXPECTED_MIGRATIONS) == 67
+    assert EXPECTED_MIGRATIONS[-47:] == (
         "z19_dining_table_status_guard_20260905",
         "z20_dining_active_table_unique_20260906",
         "z21_dining_production_snapshots_20260906",
@@ -63,8 +63,9 @@ def main() -> int:
         "zz139_marina_partial_refund_evidence_foundation_20261125",
         "zz140_marina_owner_finance_property_calendar_20261126",
         "zz141_marina_owner_package_delivery_evidence_20261201",
+        "zz142_marina_owner_same_day_package_posting_20261201",
     )
-    assert len(CRITICAL_CONSTRAINTS) == 123
+    assert len(CRITICAL_CONSTRAINTS) == 124
     assert {
         "service_points_category_check",
         "service_point_qrs_revocation_check",
@@ -97,6 +98,7 @@ def main() -> int:
         "service_point_lock_actions_result_check",
         "property_guest_service_settings_cutoff_check",
         "operational_tasks_charge_status_check",
+        "owner_cert_package_snapshot_check",
         "owner_package_delivery_action_check",
         "owner_package_delivery_portion_check",
         "owner_package_delivery_amount_check",

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .auth import require_roles, trusted_property_id
 from .owner_revenue_source_journal import lock_keys
-from .owner_ledger_policy import validate_posting, posted_totals, package_candidate_lines
+from .owner_ledger_policy import validate_posting, posted_totals
 
 router=APIRouter(prefix="/api/v1/admin/finance/owner/accounting-journal",
                  tags=["owner-accounting-postings"])
@@ -48,19 +48,14 @@ def posting_guard():
         raise HTTPException(503,detail={"code":"OWNER_ACCOUNTING_POSTING_DISABLED"})
 
 
-async def require_room_package_review(conn,pid,source_type,source_id):
-    """Do not classify a package as entirely lodging merely because no split was recorded.
+PACKAGE_POLICY="MARINA_PACKAGE_SAME_DAY_V1"
 
-    Rights are not money or proof of consumption. Until the package evidence
-    model supports exact independently reviewed delivery/value allocation,
-    reject new whole-face room certifications/postings for these reservations.
-    The existing replay and reversal paths remain available.
-    """
-    if source_type=="ROOM_NIGHT" and await conn.fetchval(
-        """SELECT EXISTS(SELECT 1 FROM dining_entitlements
-              WHERE "propertyId"=$1 AND "reservationId"=$2 AND status='ACTIVE')""",
-        pid,source_id):
-        raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED"})
+
+def package_lines(values):
+    return [{"account_code":code,"side":side,"amount_kgs":str(Decimal(amount).quantize(Decimal("0.0001")))}
+            for code,side,amount in (
+                ("1100","DEBIT",values[3]),("4100","CREDIT",values[0]),
+                ("4200","CREDIT",values[1]),("2100","CREDIT",values[2]))]
 
 
 class RevenueSourceCertification(BaseModel):
@@ -130,7 +125,9 @@ async def certify_revenue_source(body:RevenueSourceCertification,request:Request
                 or property_day is None or doc["documentDate"]>property_day):
                 raise HTTPException(409,detail={"code":"REVENUE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED"})
             await conn.execute("SELECT owner_lock_revenue_posting($1,$2)",pid,body.source_event_id)
-            await require_room_package_review(conn,pid,ev["sourceType"],ev["sourceId"])
+            is_package=await conn.fetchval("SELECT owner_package_source_requires_split($1,$2)",pid,body.source_event_id)
+            if is_package and (body.policy_version!=PACKAGE_POLICY or body.correction_event_ids is None):
+                raise HTTPException(409,detail={"code":"PACKAGE_CERTIFICATION_POLICY_OR_CORRECTION_SET_REQUIRED"})
             if ((body.reduction_amount_kgs>0 and
                  (body.reduction_basis!="ADDITIONAL_TO_APPROVED_FACE" or body.correction_event_ids is None))
                 or (body.reduction_amount_kgs==0 and body.reduction_basis is not None)):
@@ -222,7 +219,6 @@ async def qualified_posting_source(conn,pid,proposal):
         proposal["sourceId"],pid)
     if not row:
         raise HTTPException(409,detail={"code":"ACCOUNTING_SOURCE_UNVERIFIED_OR_REVERSED"})
-    await require_room_package_review(conn,pid,row["sourceType"],row["sourceId"])
     if row["serviceDate"]!=proposal["accountingDate"]:
         raise HTTPException(409,detail={"code":"ACCOUNTING_REVENUE_SERVICE_DATE_MISMATCH"})
     if row["sourceType"]=="OTHER_SERVICE" and await conn.fetchval(
@@ -231,7 +227,8 @@ async def qualified_posting_source(conn,pid,proposal):
     cert=await conn.fetchrow(
         """SELECT "grossAmountKgs","taxAmountKgs","netRevenueKgs",
                   "evidenceDocumentId","reviewedById","taxCorrectionEventId",
-                  "reductionAmountKgs",owner_revenue_certificate_current(c) AS current
+                  "reductionAmountKgs","correctionEventIds","packageDeliveryEventIds",
+                  owner_revenue_certificate_current(c) AS current
            FROM owner_revenue_accounting_certifications c
            WHERE "propertyId"=$1 AND "sourceEventId"=$2
              AND "policyVersion"=$3""",
@@ -240,6 +237,12 @@ async def qualified_posting_source(conn,pid,proposal):
         raise HTTPException(409,detail={"code":"ACCOUNTING_CERTIFIED_SOURCE_DOCUMENT_REQUIRED"})
     if not cert["current"]:
         raise HTTPException(409,detail={"code":"ACCOUNTING_CORRECTIONS_NOT_RECONCILED"})
+    if cert["packageDeliveryEventIds"] is not None:
+        values=await conn.fetchval("SELECT owner_package_split_values($1,$2,$3,$4,$5)",
+            pid,proposal["sourceId"],cert["evidenceDocumentId"],cert["reviewedById"],cert["correctionEventIds"])
+        if values is None or proposal["policyVersion"]!=PACKAGE_POLICY:
+            raise HTTPException(409,detail={"code":"PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED"})
+        return {**dict(row),**dict(cert),"package_lines":package_lines(values)}
     return {**dict(row),**dict(cert)}
 
 
@@ -290,20 +293,26 @@ async def post_approved_proposal(proposal_id:uuid.UUID,body:PostingAction,
             lines=[{"account_code":r["accountCode"],"side":r["side"],
                     "amount_kgs":r["amountKgs"]} for r in original]
             try:
-                validate_posting(lines,source_type=proposal["sourceType"],
-                                 evidence_complete=True,
-                                 source_amount=source["faceValueKgs"]-source.get("reductionAmountKgs",Decimal(0)),
-                                 revenue_service_type=source["sourceType"])
-                if proposal["sourceType"]=="REVENUE_SOURCE":
-                    rev_code={"ROOM_NIGHT":"4100","DINING_ORDER":"4200","OTHER_SERVICE":"4300"}[source["sourceType"]]
-                    sums=lambda code,side:sum(
-                        (Decimal(r["amount_kgs"]) for r in lines
-                          if r["account_code"]==code and r["side"]==side),
-                        Decimal(0))
-                    if (sums("1100","DEBIT")!=source["grossAmountKgs"]-source["reductionAmountKgs"]
-                        or sums(rev_code,"CREDIT")!=source["netRevenueKgs"]
-                        or sums("2100","CREDIT")!=source["taxAmountKgs"]):
-                        raise ValueError("REVENUE_DOCUMENT_SPLIT_MISMATCH")
+                if "package_lines" in source:
+                    actual=sorted((r["account_code"],r["side"],Decimal(r["amount_kgs"])) for r in lines)
+                    expected=sorted((r["account_code"],r["side"],Decimal(r["amount_kgs"])) for r in source["package_lines"])
+                    if actual!=expected:
+                        raise ValueError("PACKAGE_POSTING_SPLIT_MISMATCH")
+                else:
+                    validate_posting(lines,source_type=proposal["sourceType"],
+                                     evidence_complete=True,
+                                     source_amount=source["faceValueKgs"]-source.get("reductionAmountKgs",Decimal(0)),
+                                     revenue_service_type=source["sourceType"])
+                    if proposal["sourceType"]=="REVENUE_SOURCE":
+                        rev_code={"ROOM_NIGHT":"4100","DINING_ORDER":"4200","OTHER_SERVICE":"4300"}[source["sourceType"]]
+                        sums=lambda code,side:sum(
+                            (Decimal(r["amount_kgs"]) for r in lines
+                              if r["account_code"]==code and r["side"]==side),
+                            Decimal(0))
+                        if (sums("1100","DEBIT")!=source["grossAmountKgs"]-source["reductionAmountKgs"]
+                            or sums(rev_code,"CREDIT")!=source["netRevenueKgs"]
+                            or sums("2100","CREDIT")!=source["taxAmountKgs"]):
+                            raise ValueError("REVENUE_DOCUMENT_SPLIT_MISMATCH")
             except ValueError as exc:
                 raise HTTPException(409,detail={"code":"ACCOUNTING_POSTING_POLICY_REJECTED",
                                                 "reason":str(exc)}) from exc
@@ -1083,20 +1092,14 @@ async def list_package_meal_deliveries(request:Request,from_date:date=Query(),to
 
 @router.get("/package-posting-preview/{source_event_id}")
 async def package_posting_preview(source_event_id:uuid.UUID,request:Request,user=Depends(owner_only)):
-    """Prepare exact same-day component lines from current documentary facts.
-
-    This is a read-only, explicitly non-postable proposal preview. The current
-    ledger and database certification policy do not authorize package splits.
-    In particular, deferred delivery and overlapping paid services are not
-    inferred or silently assigned to lodging.
-    """
+    """Read-only preview from the same SQL proof used by certificate/posting guards."""
     posting_guard()
     async with request.app.state.db.acquire() as conn:
         async with conn.transaction(isolation="repeatable_read",readonly=True):
             pid=await trusted_property_id(conn,user)
             actor=uuid.UUID(str(user["id"]))
             source=await conn.fetchrow(
-                """SELECT e.id,e."sourceId",e."serviceDate",e."faceValueKgs",e."createdById"
+                """SELECT e."serviceDate",e."faceValueKgs"
                    FROM owner_revenue_source_events e
                    WHERE e."propertyId"=$1 AND e.id=$2 AND e.action='APPROVE_SOURCE'
                      AND e."sourceType"='ROOM_NIGHT'
@@ -1104,97 +1107,26 @@ async def package_posting_preview(source_event_id:uuid.UUID,request:Request,user
                        WHERE r."propertyId"=e."propertyId" AND r."reversesId"=e.id)""",pid,source_event_id)
             if not source:
                 raise HTTPException(404,detail={"code":"PACKAGE_SOURCE_NOT_FOUND"})
-            rows=await conn.fetch(
-                """SELECT c.id,c.kind,c.component,c."amountKgs",c."createdById",
-                          d."uploadedById" AS uploader,
-                          COALESCE(c."documentReference"=d."documentReference"
-                            AND c."documentDate"=d."documentDate"
-                            AND c."documentSha256"=d.sha256
-                            AND encode(digest(d.content,'sha256'),'hex')=d.sha256
-                            AND d."documentDate">=$3
-                            AND d."documentDate"<=owner_finance_property_day($1),false) AS document_matches,
-                          m.id AS meal_review_id,m."serviceDate" AS meal_day,
-                          m."servedAdults",m."servedChildren",m."entitledAdults",m."entitledChildren",
-                          m."amountKgs" AS reviewed_amount
-                   FROM owner_revenue_correction_events c
-                   LEFT JOIN owner_revenue_evidence_documents d
-                     ON d."propertyId"=c."propertyId" AND d.id=c."evidenceDocumentId"
-                   LEFT JOIN owner_package_meal_delivery_current m
-                     ON m."propertyId"=c."propertyId" AND m."correctionId"=c.id
-                   WHERE c."propertyId"=$1 AND c."approvalId"=$2 AND c.action='RECORD'
-                     AND NOT EXISTS(SELECT 1 FROM owner_revenue_correction_events r
-                       WHERE r."propertyId"=c."propertyId" AND r."reversesId"=c.id)
-                   ORDER BY c.id""",pid,source_event_id,source["serviceDate"])
-            blockers=[]
-            gross={};taxes={};reductions=Decimal(0)
-            for row in rows:
-                kind=row["kind"];component=row["component"]
-                if (not row["document_matches"] or row["uploader"]==actor
-                    or row["createdById"]==actor):
-                    blockers.append("PACKAGE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED")
-                if kind=="PACKAGE_SPLIT":
-                    gross[component]=gross.get(component,Decimal(0))+row["amountKgs"]
-                    if component=="DINING":
-                        if (row["meal_review_id"] is None
-                            or row["reviewed_amount"]!=row["amountKgs"]
-                            or row["servedAdults"]!=row["entitledAdults"]
-                            or row["servedChildren"]!=row["entitledChildren"]):
-                            blockers.append("PACKAGE_MEAL_DELIVERY_INCOMPLETE")
-                        elif row["meal_day"]!=source["serviceDate"]:
-                            blockers.append("PACKAGE_CROSS_DATE_ALLOCATION_UNSUPPORTED")
-                    if component=="OTHER":
-                        blockers.append("PACKAGE_OTHER_SERVICE_DELIVERY_UNVERIFIED")
-                elif kind=="TAX_COMPONENT":
-                    taxes[component]=taxes.get(component,Decimal(0))+row["amountKgs"]
-                elif kind in ("DISCOUNT","CANCELLATION"):
-                    # Do not assume how a reduction is allocated between components.
-                    reductions+=row["amountKgs"]
-                    blockers.append("PACKAGE_REDUCTION_ALLOCATION_UNVERIFIED")
-                elif kind=="REFUND":
-                    blockers.append("PACKAGE_REFUND_RECONCILIATION_REQUIRED")
-                else:
-                    blockers.append("PACKAGE_CORRECTION_UNSUPPORTED")
-            if source["createdById"]==actor:
-                blockers.append("PACKAGE_INDEPENDENT_DOCUMENT_REVIEW_REQUIRED")
-            if not gross.get("LODGING") or not gross.get("DINING"):
-                blockers.append("PACKAGE_COMPONENTS_INCOMPLETE")
-            # Detect unreviewed same-day included rights and paid folio overlap.
-            # A separately billed meal may be legitimate; this preview refuses
-            # to guess whether it is additional or already in the package.
-            missing=await conn.fetchval(
-                """SELECT EXISTS(SELECT 1 FROM dining_entitlements d
-                    WHERE d."propertyId"=$1 AND d."reservationId"=$2
-                      AND d."serviceDate"=$3 AND d.status='ACTIVE'
-                      AND NOT EXISTS(SELECT 1 FROM owner_package_meal_delivery_current m
-                        JOIN owner_revenue_correction_events c
-                          ON c."propertyId"=m."propertyId" AND c.id=m."correctionId"
-                        WHERE m."propertyId"=d."propertyId" AND m."entitlementId"=d.id
-                          AND c."approvalId"=$4
-                          AND m."servedAdults"=m."entitledAdults"
-                          AND m."servedChildren"=m."entitledChildren"))""",
-                pid,source["sourceId"],source["serviceDate"],source_event_id)
-            if missing:
-                blockers.append("PACKAGE_MEAL_DELIVERY_INCOMPLETE")
-            if await conn.fetchval(
-                """SELECT EXISTS(SELECT 1 FROM guest_folio_charges
-                   WHERE "propertyId"=$1 AND "reservationId"=$2 AND "serviceDate"=$3
-                     AND status IN ('OPEN','PAID') AND "amountKgs">0)""",
-                pid,source["sourceId"],source["serviceDate"]):
-                blockers.append("PACKAGE_SEPARATE_FOLIO_RECONCILIATION_REQUIRED")
-            if await conn.fetchval("SELECT owner_revenue_has_active_posting($1,$2)",pid,source_event_id):
+            ids=await conn.fetchval("SELECT owner_active_revenue_correction_ids($1,$2)",pid,source_event_id)
+            docs=await conn.fetch(
+                """SELECT DISTINCT "evidenceDocumentId" AS id FROM owner_revenue_correction_events
+                   WHERE "propertyId"=$1 AND "approvalId"=$2 AND id=ANY($3::uuid[])
+                     AND kind='TAX_COMPONENT' AND "evidenceDocumentId" IS NOT NULL""",pid,source_event_id,ids)
+            doc=docs[0]["id"] if len(docs)==1 else None
+            values=await conn.fetchval("SELECT owner_package_split_values($1,$2,$3,$4,$5)",
+                 pid,source_event_id,doc,actor,ids) if doc else None
+            active=await conn.fetchval("SELECT owner_revenue_has_active_posting($1,$2)",pid,source_event_id)
+            blockers=[] if values is not None else ["PACKAGE_DELIVERY_DOCUMENT_OR_ALLOCATION_UNVERIFIED"]
+            if active:
                 blockers.append("PACKAGE_EXISTING_POSTING_REQUIRES_REVERSAL")
-            candidate=[]
-            if not blockers:
-                try:
-                    candidate=package_candidate_lines(source["faceValueKgs"],reductions,gross,taxes)
-                except ValueError as exc:
-                    blockers.append(str(exc))
-            return {"source_event_id":str(source_event_id),
-                    "service_date":source["serviceDate"].isoformat(),
-                    "scope":"PROPERTY_SCOPED_PACKAGE_DOCUMENTARY_PREVIEW",
+            return {"source_event_id":str(source_event_id),"service_date":source["serviceDate"].isoformat(),
                     "source_face_value_kgs":str(source["faceValueKgs"]),
-                    "candidate_lines":candidate,
-                    "documentary_blockers":sorted(set(blockers)),
-                    "posting_blockers":["PACKAGE_POSTING_POLICY_NOT_IMPLEMENTED"],
+                    "scope":"PROPERTY_SCOPED_PACKAGE_DOCUMENTARY_PREVIEW",
+                    "policy_version":PACKAGE_POLICY,"candidate_lines":package_lines(values) if not blockers else [],
+                    "correction_event_ids":[str(i) for i in ids],
+                    "evidence_document_id":str(doc) if doc else None,
+                    "tax_amount_kgs":str(values[2]) if values is not None else None,
+                    "documentary_blockers":blockers,
+                    "posting_blockers":["INDEPENDENT_CERTIFICATION_AND_APPROVED_PROPOSAL_REQUIRED"],
                     "posting_allowed":False,"accounting_posted":False,
                     "recognized_profit_kgs":None,"currency":"KGS"}
