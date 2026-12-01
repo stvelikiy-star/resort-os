@@ -727,12 +727,37 @@ function agreementApprovalForm(a,approvals){
  if(a.state!=='DRAFT'||!a.source_offer_id)return '';
  return '<form class="agreement-approval-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><input type="hidden" name="terms_digest" value="'+safe(a.terms_digest)+'"><label class="check-row"><input type="checkbox" name="acknowledged" required>'+safe(l.check)+'</label><button type="submit" class="outline">'+safe(l.approve)+'</button><div role="status"></div></form>';
 }
+function documentLabels(){
+ return {
+  ru:{ref:'Номер или реквизиты подписанного договора',day:'Дата подписания',save:'Сохранить подтверждение клиента',activate:'Активировать подписку в QA',active:'Подписка активирована в QA'},
+  kg:{ref:'Кол коюлган келишимдин номери же реквизиттери',day:'Кол коюлган күн',save:'Кардардын ырастоосун сактоо',activate:'QA чөйрөсүндө жазылууну иштетүү',active:'Жазылуу QA чөйрөсүндө иштетилди'},
+  en:{ref:'Signed contract reference',day:'Date signed',save:'Record customer acceptance',activate:'Activate QA subscription',active:'QA subscription activated'}
+ }[state.lang];
+}
+function agreementEvidence(a, records){
+ const accepted=records.acceptances.find(x=>x.agreement_id===a.id), l=documentLabels();
+ if(accepted)return '<p>'+safe(customerAcceptanceLabels().accepted)+'</p>'+(accepted.document_ref?'<p>'+safe(accepted.document_ref)+' · '+safe(accepted.signed_on)+'</p>':'');
+ if(!records.approvals.some(x=>x.agreement_id===a.id))return '';
+ return '<form class="documented-acceptance-form">'+agreementVersionInputs(a.id,a.terms_digest)+
+  '<label>'+safe(l.ref)+'<input required maxlength="180" name="document_ref"></label>'+
+  '<label>'+safe(l.day)+'<input required type="date" name="signed_on"></label>'+
+  '<button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>';
+}
+function agreementVersionInputs(id,digest){
+ return '<input type="hidden" name="agreement_id" value="'+safe(id)+'"><input type="hidden" name="terms_digest" value="'+safe(digest)+'">';
+}
+function activationControl(plan){
+ if(plan.state==='ACTIVE_SYNTHETIC')return '<p>'+safe(documentLabels().active)+' · '+safe(date(plan.activated_at))+'</p>';
+ if(plan.customer_acceptance_state!=='ACCEPTED')return '';
+ return '<form class="synthetic-activation-form">'+agreementVersionInputs(plan.agreement_id,plan.terms_digest)+
+  '<button type="submit" class="outline">'+safe(documentLabels().activate)+'</button><div role="status"></div></form>';
+}
 function subscriptionLifecycleLabels(){
  return ({ru:{ACCEPTED:'Условия подтверждены',AWAITING_CUSTOMER:'Ожидает подтверждения',NOT_STARTED:'Пробный период не начат',ACTIVE:'Пробный период',EXPIRED:'Пробный период завершён',days:'дн.',off:'Подписка не активирована'},kg:{ACCEPTED:'Шарттар ырасталды',AWAITING_CUSTOMER:'Ырастоо күтүлүүдө',NOT_STARTED:'Сыноо мөөнөтү баштала элек',ACTIVE:'Сыноо мөөнөтү',EXPIRED:'Сыноо мөөнөтү аяктады',days:'күн',off:'Жазылуу иштетиле элек'},en:{ACCEPTED:'Terms accepted',AWAITING_CUSTOMER:'Awaiting acceptance',NOT_STARTED:'Trial not started',ACTIVE:'Trial active',EXPIRED:'Trial ended',days:'days',off:'Subscription not activated'}})[state.lang];
 }
 function subscriptionLifecycleCell(x){
  const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED;
- return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+'<br>'+safe(l.off);
+ return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+(x.state==='ACTIVE_SYNTHETIC'?'':'<br>'+safe(l.off))+activationControl(x);
 }
 function subscriptionFinanceLabels(){
  return ({ru:{title:'Тестовый остаток',next:'Следующий период (проект)',pending:'Нужно подтверждение условий',newOffer:'Требуется новое предложение; продление не выполнено',creditWarning:'Есть незачтённая переплата и задолженность'},kg:{title:'Тесттик калдык',next:'Кийинки мөөнөт (долбоор)',pending:'Шарттарды ырастоо керек',newOffer:'Жаңы сунуш керек; мөөнөт узартылган жок',creditWarning:'Эсепке алынбаган ашыкча төлөм жана карыз бар'},en:{title:'Test balance',next:'Next term (proposal)',pending:'Terms acceptance required',newOffer:'New offer required; renewal not executed',creditWarning:'Unapplied credit and outstanding balance coexist'}})[state.lang];
@@ -804,7 +829,7 @@ async function agreementPanel(){
  const previews=selectedOffer?r.previews.filter(p=>agreements.some(a=>a.id===p.agreement_version_id)):r.previews;
  return '<section class="panel"><h2>'+safe(l.agreements)+'</h2>'+info(l.note,'info')+
  (usable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+usable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
- (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+((r.acceptances||[]).some(x=>x.agreement_id===a.id)?'<p>'+safe(customerAcceptanceLabels().accepted)+'</p>':'')+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
+ (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
  '<h3>'+safe(l.previews)+'</h3>'+(previews.length?table([t('period'),t('total'),t('status'),t('actions')],previews.map(x=>'<tr><td>'+safe(x.period_start)+' — '+safe(x.period_end)+'</td><td>'+money(x.amount_before_unresolved_taxes,'KGS')+'</td><td>'+safe(x.status)+'</td><td><button class="outline" type="button" data-invoice-preview="'+safe(x.id)+'">'+safe(invoiceDocumentLabels().download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
 async function submitCustomerOperation(form,kind){
@@ -1224,6 +1249,8 @@ main.addEventListener('submit',e=>{
  if(e.target.id==='agreement-draft-form'){e.preventDefault();submitCustomerOperation(e.target,'agreement-drafts');return;}
  if(e.target.id==='synthetic-journal-open'){e.preventDefault();openSyntheticJournal(e.target);return;}
  if(e.target.id==='finance-simulation-form'){e.preventDefault();submitFinanceSimulation(e.target);return;}
+ if(e.target.classList.contains('documented-acceptance-form')){e.preventDefault();submitCustomerOperation(e.target,'documented-acceptances');return;}
+ if(e.target.classList.contains('synthetic-activation-form')){e.preventDefault();submitCustomerOperation(e.target,'synthetic-activations');return;}
  if(e.target.classList.contains('customer-acceptance-form')){e.preventDefault();submitCustomerOperation(e.target,'customer-agreement-acceptances');return;}
  if(e.target.classList.contains('agreement-approval-form')){e.preventDefault();submitCustomerOperation(e.target,'agreement-internal-approvals');return;}
  if(e.target.classList.contains('invoice-preview-form')){e.preventDefault();submitCustomerOperation(e.target,'invoice-previews');return;}

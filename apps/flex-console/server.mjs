@@ -296,7 +296,7 @@ const catalogSkuAction=/^\/api\/actions\/catalog\/skus$/;
 const catalogPriceAction=/^\/api\/actions\/catalog\/skus\/([A-Z][A-Z0-9_]{1,79})\/prices$/;
 const configurationDraftAction=/^\/api\/actions\/subscription-drafts$/;
 const tariffPackageAction=/^\/api\/actions\/tariff-packages$/;
-const customerActions=new Map([['/api/actions/customer-profile','customer-profile'],['/api/actions/agreement-drafts','agreement-drafts'],['/api/actions/invoice-previews','invoice-previews'],['/api/actions/agreement-internal-approvals','agreement-internal-approvals'],['/api/actions/customer-agreement-acceptances','customer-agreement-acceptances'],['/api/actions/finance-simulation','finance-simulation'],['/api/actions/synthetic-cash-journal','synthetic-cash-journal'],['/api/actions/agent-assignments','agent-assignments'],['/api/actions/agent-employment','agent-employment'],['/api/actions/investor-plans','investor-plans'],['/api/actions/partner-proposals','partner-proposals']]);
+const customerActions=new Map([['/api/actions/documented-acceptances','documented-acceptances'],['/api/actions/synthetic-activations','synthetic-activations'],['/api/actions/customer-profile','customer-profile'],['/api/actions/agreement-drafts','agreement-drafts'],['/api/actions/invoice-previews','invoice-previews'],['/api/actions/agreement-internal-approvals','agreement-internal-approvals'],['/api/actions/customer-agreement-acceptances','customer-agreement-acceptances'],['/api/actions/finance-simulation','finance-simulation'],['/api/actions/synthetic-cash-journal','synthetic-cash-journal'],['/api/actions/agent-assignments','agent-assignments'],['/api/actions/agent-employment','agent-employment'],['/api/actions/investor-plans','investor-plans'],['/api/actions/partner-proposals','partner-proposals']]);
 const installationTrialPath='/api/actions/installation-trial';
 const commercialPolicyPath='/api/actions/commercial-policy';
 const tariffTemplatePath='/api/actions/tariff-templates';
@@ -322,6 +322,13 @@ function validateCatalogAdminAction(kind,body) {
   if(kind==='customer-profile'){
     const fields={contact_name:180,contact_email:254,contact_phone:40,responsible_name:180};
     return exact(['hotel_id','expected_version',...Object.keys(fields)])&&typeof body.hotel_id==='string'&&flexUuidRe.test(body.hotel_id)&&Number.isInteger(body.expected_version)&&body.expected_version>=0&&body.expected_version<=2147483646&&Object.entries(fields).every(([k,n])=>typeof body[k]==='string'&&body[k].length<=n)?body:null;
+  }
+  if(kind==='documented-acceptances'||kind==='synthetic-activations'){
+    const keys=['hotel_id','agreement_id','terms_digest'];
+    if(![body.hotel_id,body.agreement_id].every(x=>typeof x==='string'&&flexUuidRe.test(x))||typeof body.terms_digest!=='string'||!/^[a-f0-9]{64}$/.test(body.terms_digest))return null;
+    if(kind==='synthetic-activations')return exact(keys)?body:null;
+    if(!exact([...keys,'signed_on','document_ref'])||typeof body.document_ref!=='string'||!body.document_ref.trim()||body.document_ref.trim().length>180||typeof body.signed_on!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(body.signed_on))return null;
+    return {...body,document_ref:body.document_ref.trim()};
   }
   if(kind==='agreement-internal-approvals'||kind==='customer-agreement-acceptances'){
     return exact(['hotel_id','agreement_id','terms_digest','acknowledged'])&&[body.hotel_id,body.agreement_id].every(x=>typeof x==='string'&&flexUuidRe.test(x))&&typeof body.terms_digest==='string'&&/^[a-f0-9]{64}$/.test(body.terms_digest)&&body.acknowledged===true?body:null;
@@ -435,6 +442,11 @@ async function catalogAdminPost(req,res,url) {
   try{result=JSON.parse(response)}catch{return json(res,502,{error:'UPSTREAM_INVALID_JSON'})}
   if(!upstream.ok)return json(res,upstream.status,{error:'FLEX_QA_ADMIN_REJECTED',detail:
     typeof result.detail==='string'?result.detail:'Backend rejected the request'});
+  if(kind==='documented-acceptances'||kind==='synthetic-activations'){
+    const sameVersion=result.agreement_id===payload.agreement_id&&result.hotel_id===payload.hotel_id&&result.terms_digest===payload.terms_digest;
+    const expected=kind==='documented-acceptances'?result.document_ref===payload.document_ref&&result.signed_on===payload.signed_on:result.state==='ACTIVE_SYNTHETIC'&&Boolean(result.activated_at);
+    if(!sameVersion||!expected||result.payments_enabled!==false)return json(res,502,{error:'UNEXPECTED_AGREEMENT_STATE'});
+  }
   if(kind==='partner-proposals' && !(result.partner_subject_id===payload.partner_subject_id&&result.hotel_id===payload.hotel_id&&result.revision===payload.expected_revision+1&&result.title===payload.title&&result.terms_text===payload.terms_text&&result.state==='DRAFT'&&result.payouts_enabled===false))return json(res,502,{error:'UNEXPECTED_PARTNER_PROPOSAL'});
   if(kind==='investor-plans' && !(result.investor_id===payload.investor_id&&result.revision===payload.expected_revision+1&&Number(result.principal)===payload.principal_kg&&result.state==='DRAFT'&&result.payouts_enabled===false&&result.principal_received_kg===null&&result.principal_repaid_kg===null&&result.bonus_end===null&&Array.isArray(result.hotels)&&result.hotels.length===payload.hotel_ids.length&&payload.hotel_ids.every(id=>result.hotels.some(h=>h.hotel_id===id))))return json(res,502,{error:'UNEXPECTED_INVESTOR_PLAN'});
   if(kind==='agent-employment' && !(result.agent_id===payload.agent_id&&result.revision===payload.expected_revision+1&&result.action===payload.action&&result.payouts_enabled===false))return json(res,502,{error:'UNEXPECTED_EMPLOYMENT_STATE'});

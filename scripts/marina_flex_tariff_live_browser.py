@@ -291,57 +291,78 @@ def run():
         evidence=json.loads(subprocess.check_output(["psql","-XAt","-v","ON_ERROR_STOP=1","-c",query],text=True))
         assert evidence=={"approvals":1,"signed":0,"payments":0,"subscriptions":2},evidence
         print("PASS browser internal agreement approval and subscription plan; client signature, payment and activation remain disabled")
-        # Real invitation-backed owner session; no forged identity or admin impersonation.
-        owner_email=os.environ["QA_OWNER_EMAIL"]
-        owner_password=os.environ["QA_OWNER_PASSWORD"]
-        owner_secret=None if PASSWORD_MODE else enroll(browser,owner_email,owner_password)
-        # Better Auth shares a database-backed 60-second rate window on the
-        # local runner IP. Enrollment and the second fresh login must not
-        # consume each other's allowance. Keep the production limiter intact.
-        if not PASSWORD_MODE:
-            time.sleep(65)
-        owner_context=browser.new_context()
-        owner=owner_context.new_page()
-        owner.goto(ORIGIN)
-        signin=owner.locator("#flex-identity-signin")
-        signin.locator('[name="email"]').fill(owner_email)
-        signin.locator('[name="password"]').fill(owner_password)
-        with owner.expect_response(ORIGIN+"/api/identity/sign-in/email") as signed_in:
-            signin.locator('button[type="submit"]').click()
-        reply=signed_in.value
-        assert reply.status==200,("owner sign-in HTTP",reply.status)
         if PASSWORD_MODE:
-            expect(owner.locator('[data-hotel-tab="subscription"]')).to_be_visible(timeout=15000)
-            expect(owner.locator("#flex-identity-totp")).to_have_count(0)
+            page.locator('[data-hotel-tab="history"]').click()
+            form=page.locator('.documented-acceptance-form')
+            form.locator('[name="document_ref"]').fill('QA-DOC-001')
+            form.locator('[name="signed_on"]').fill('2026-01-01')
+            with page.expect_response(ORIGIN+'/api/actions/documented-acceptances') as submitted:
+                form.locator('button[type="submit"]').click()
+            reply=submitted.value
+            assert reply.status==201, ("documented acceptance",reply.status,reply.text()[:250])
+            assert reply.json()['terms_digest']==contract['terms_digest']
+            expect(page.get_by_text('QA-DOC-001',exact=False)).to_be_visible()
+            open_card(page,HOTEL_A)
+            with page.expect_response(ORIGIN+'/api/actions/synthetic-activations') as submitted:
+                page.locator('.synthetic-activation-form button').click()
+            assert submitted.value.status==201, submitted.value.text()[:250]
+            page.reload()
+            open_card(page,HOTEL_A)
+            expect(page.locator('tr[data-plan-state="ACTIVE_SYNTHETIC"]')).to_contain_text('QA subscription activated')
+            print('PASS admin records signed document for exact version and activates QA subscription after reload')
         else:
-            assert reply.json().get("twoFactorRedirect") is True, "Owner fresh password login did not request TOTP"
-            challenge=owner.locator("#flex-identity-totp")
-            expect(challenge).to_be_visible(timeout=15000)
-            challenge.locator('[name="code"]').fill(totp(owner_secret))
-            with owner.expect_response(ORIGIN+"/api/identity/two-factor/verify-totp") as verified:
-                challenge.locator('button[type="submit"]').click()
-            assert verified.value.status==200
-        me=owner.request.get(ORIGIN+"/api/data/v1/me",ignore_https_errors=True)
-        assert me.status==200 and me.json()["role"]=="HOTEL_OWNER"
-        assert me.json()["hotels"]==[HOTEL_A]
-        owner.locator("#lang").select_option("en")
-        owner.locator('[data-hotel-tab="subscription"]').click()
-        panel=owner.locator("section.panel").filter(has=owner.get_by_role("heading",name="Confirm commercial terms",exact=True))
-        expect(panel).to_be_visible()
-        expect(panel).to_contain_text("36,000 KGS")
-        expect(panel).to_contain_text("25,000 KGS")
-        form=panel.locator(".customer-acceptance-form")
-        form.locator('[name="acknowledged"]').check()
-        with owner.expect_response(ORIGIN+"/api/actions/customer-agreement-acceptances") as submitted:
-            form.locator('button[type="submit"]').click()
-        response=submitted.value
-        assert response.status==201,("owner acceptance",response.status,response.text()[:250])
-        accepted=response.json()
-        assert accepted["agreement_id"]==contract["id"] and accepted["terms_digest"]==contract["terms_digest"]
-        assert not accepted["client_signed"] and not accepted["subscription_activated"] and not accepted["payments_enabled"]
-        expect(panel.get_by_text("Customer accepted terms",exact=False)).to_be_visible()
-        denied=owner.request.get(ORIGIN+"/api/data/v1/platform/customer-agreement-acceptances?hotel_id="+HOTEL_B,ignore_https_errors=True)
-        assert denied.status==404
+            # Real invitation-backed owner session; no forged identity or admin impersonation.
+            owner_email=os.environ["QA_OWNER_EMAIL"]
+            owner_password=os.environ["QA_OWNER_PASSWORD"]
+            owner_secret=None if PASSWORD_MODE else enroll(browser,owner_email,owner_password)
+            # Better Auth shares a database-backed 60-second rate window on the
+            # local runner IP. Enrollment and the second fresh login must not
+            # consume each other's allowance. Keep the production limiter intact.
+            if not PASSWORD_MODE:
+                time.sleep(65)
+            owner_context=browser.new_context()
+            owner=owner_context.new_page()
+            owner.goto(ORIGIN)
+            signin=owner.locator("#flex-identity-signin")
+            signin.locator('[name="email"]').fill(owner_email)
+            signin.locator('[name="password"]').fill(owner_password)
+            with owner.expect_response(ORIGIN+"/api/identity/sign-in/email") as signed_in:
+                signin.locator('button[type="submit"]').click()
+            reply=signed_in.value
+            assert reply.status==200,("owner sign-in HTTP",reply.status)
+            if PASSWORD_MODE:
+                expect(owner.locator('[data-hotel-tab="subscription"]')).to_be_visible(timeout=15000)
+                expect(owner.locator("#flex-identity-totp")).to_have_count(0)
+            else:
+                assert reply.json().get("twoFactorRedirect") is True, "Owner fresh password login did not request TOTP"
+                challenge=owner.locator("#flex-identity-totp")
+                expect(challenge).to_be_visible(timeout=15000)
+                challenge.locator('[name="code"]').fill(totp(owner_secret))
+                with owner.expect_response(ORIGIN+"/api/identity/two-factor/verify-totp") as verified:
+                    challenge.locator('button[type="submit"]').click()
+                assert verified.value.status==200
+            me=owner.request.get(ORIGIN+"/api/data/v1/me",ignore_https_errors=True)
+            assert me.status==200 and me.json()["role"]=="HOTEL_OWNER"
+            assert me.json()["hotels"]==[HOTEL_A]
+            owner.locator("#lang").select_option("en")
+            owner.locator('[data-hotel-tab="subscription"]').click()
+            panel=owner.locator("section.panel").filter(has=owner.get_by_role("heading",name="Confirm commercial terms",exact=True))
+            expect(panel).to_be_visible()
+            expect(panel).to_contain_text("36,000 KGS")
+            expect(panel).to_contain_text("25,000 KGS")
+            form=panel.locator(".customer-acceptance-form")
+            form.locator('[name="acknowledged"]').check()
+            with owner.expect_response(ORIGIN+"/api/actions/customer-agreement-acceptances") as submitted:
+                form.locator('button[type="submit"]').click()
+            response=submitted.value
+            assert response.status==201,("owner acceptance",response.status,response.text()[:250])
+            accepted=response.json()
+            assert accepted["agreement_id"]==contract["id"] and accepted["terms_digest"]==contract["terms_digest"]
+            assert not accepted["client_signed"] and not accepted["subscription_activated"] and not accepted["payments_enabled"]
+            expect(panel.get_by_text("Customer accepted terms",exact=False)).to_be_visible()
+            denied=owner.request.get(ORIGIN+"/api/data/v1/platform/customer-agreement-acceptances?hotel_id="+HOTEL_B,ignore_https_errors=True)
+            assert denied.status==404
+            owner_context.close()
         page.locator('[data-hotel-tab="history"]').click()
         expect(page.get_by_text("Customer accepted terms",exact=True)).to_be_visible()
         query="""SELECT json_build_object('acceptances',count(*),'signed',(SELECT count(*) FROM flex_private.flex_commercial_agreement_versions WHERE state='SIGNED'),
@@ -349,8 +370,7 @@ def run():
             FROM flex_private.flex_customer_agreement_acceptances"""
         evidence=json.loads(subprocess.check_output(["psql","-XAt","-v","ON_ERROR_STOP=1","-c",query],text=True))
         assert evidence=={"acceptances":1,"signed":0,"payments":0,"subscriptions":2},evidence
-        owner_context.close()
-        print("PASS browser real hotel owner (" + ("QA password-only" if PASSWORD_MODE else "TOTP") + ") accepted exact terms; other hotel denied; administrator sees evidence; PostgreSQL matches")
+        print("PASS acceptance stored once; original subscriptions and payment ledger unchanged")
         page.locator('[data-hotel-tab="finance"]').click()
         form=page.locator("#finance-simulation-form")
         expect(form).to_be_visible()

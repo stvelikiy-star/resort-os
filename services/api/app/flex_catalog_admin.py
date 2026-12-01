@@ -1041,6 +1041,65 @@ async def approve_agreement_internally(payload: AgreementInternalApproval,reques
             return {**dict(saved),"state":"INTERNALLY_APPROVED","client_signed":False,"subscription_activated":False,"payments_enabled":False}
 
 
+class AgreementVersionKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    hotel_id: uuid.UUID
+    agreement_id: uuid.UUID
+    terms_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class DocumentedAcceptance(AgreementVersionKey):
+    signed_on: date
+    document_ref: str = Field(min_length=1, max_length=180)
+
+
+@app.post("/v1/platform/documented-acceptances", status_code=201)
+async def record_documented_acceptance(payload: DocumentedAcceptance, request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    if payload.signed_on > datetime.now(ZoneInfo("Asia/Bishkek")).date():
+        raise HTTPException(422, detail="Document date is in the future")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn, principal)
+            await commercial_hotel_lock(conn, payload.hotel_id)
+            version = (payload.agreement_id, payload.hotel_id, payload.terms_digest)
+            approved = await conn.fetchval("""SELECT 1 FROM flex_agreement_internal_approvals
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if not approved:
+                raise HTTPException(409, detail="Approved agreement version required")
+            await conn.execute("""INSERT INTO flex_customer_agreement_acceptances
+                (agreement_id,hotel_id,terms_digest,accepted_by,signed_on,document_ref)
+                VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(agreement_id) DO NOTHING""",
+                *version, principal.subject_id, payload.signed_on, payload.document_ref)
+            row = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,signed_on,document_ref
+                FROM flex_customer_agreement_acceptances WHERE agreement_id=$1""", payload.agreement_id)
+            if not row or row["signed_on"] != payload.signed_on or row["document_ref"] != payload.document_ref:
+                raise HTTPException(409, detail="Agreement already has different acceptance evidence")
+            return {**dict(row), "payments_enabled": False}
+
+
+@app.post("/v1/platform/synthetic-activations", status_code=201)
+async def activate_synthetic_subscription(payload: AgreementVersionKey, request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn, principal)
+            await commercial_hotel_lock(conn, payload.hotel_id)
+            version = (payload.agreement_id, payload.hotel_id, payload.terms_digest)
+            accepted = await conn.fetchval("""SELECT 1 FROM flex_customer_agreement_acceptances
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if not accepted:
+                raise HTTPException(409, detail="Accepted agreement version required")
+            await conn.execute("""INSERT INTO flex_qa_subscription_activations
+                (agreement_id,hotel_id,terms_digest,activated_by) VALUES($1,$2,$3,$4)
+                ON CONFLICT(agreement_id) DO NOTHING""", *version, principal.subject_id)
+            row = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,activated_at
+                FROM flex_qa_subscription_activations WHERE agreement_id=$1""", payload.agreement_id)
+            return {**dict(row), "state": "ACTIVE_SYNTHETIC", "payments_enabled": False}
+
+
 @app.get("/v1/platform/subscription-plans")
 async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1051,12 +1110,13 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
             rows=await conn.fetch("""SELECT a.id AS agreement_id,a.hotel_id,a.version,a.terms_digest,
                 p.id AS offer_id,p.package_kind,p.commercial_policy_version,p.term_months,p.period_start,
                 p.period_end_exclusive,p.sku_snapshot,p.subscription_term_total,p.implementation_total,
-                r.approved_at,c.accepted_at,
+                r.approved_at,c.accepted_at,q.activated_at,
                 i.trial_start,i.trial_end_exclusive
                 FROM flex_agreement_internal_approvals r
                 JOIN flex_commercial_agreement_versions a ON a.id=r.agreement_id AND a.hotel_id=r.hotel_id AND a.terms_digest=r.terms_digest
                 JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
                 LEFT JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
+                LEFT JOIN flex_qa_subscription_activations q ON q.agreement_id=a.id
                 LEFT JOIN flex_installation_completions i ON i.hotel_id=a.hotel_id
                 WHERE a.hotel_id=$1 AND a.state='DRAFT' ORDER BY a.version DESC""",hotel_id)
             from .flex_finance_simulation import simulate_cash
@@ -1076,7 +1136,7 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                 start,end=data["trial_start"],data["trial_end_exclusive"]
                 trial_state=("NOT_STARTED" if start is None or today<start else
                              "ACTIVE" if today<end else "EXPIRED")
-                data.update(state="PLAN_ONLY",enforcement="OFF",client_signed=False,
+                data.update(state="ACTIVE_SYNTHETIC" if data["activated_at"] else "PLAN_ONLY",enforcement="OFF",client_signed=False,
                     customer_acceptance_state="ACCEPTED" if data["accepted_at"] else "AWAITING_CUSTOMER",
                     trial_state=trial_state,
                     trial_days_remaining=max(0,(end-today).days) if trial_state=="ACTIVE" else 0,
