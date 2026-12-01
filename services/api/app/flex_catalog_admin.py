@@ -999,7 +999,7 @@ async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(..
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):
                 raise HTTPException(404,detail="Commercial hotel unavailable")
             # Issued invoices only; NON_ISSUABLE previews are never receivables.
-            rows=await conn.fetch("SELECT b.* FROM flex_refund_adjusted_invoice_balances b JOIN flex_issued_invoice_records e ON e.invoice_id=b.invoice_id AND e.hotel_id=b.hotel_id JOIN flex_invoices i ON i.id=b.invoice_id WHERE b.hotel_id=$1 AND i.status IN ('ISSUED','PARTIALLY_PAID','PAID') ORDER BY b.invoice_id",hotel_id)
+            rows=await conn.fetch("SELECT b.*,i.invoice_number,i.status,i.due_at,e.issued_at,e.agreement_version_id,e.period_start,e.period_end,e.net_amount,e.tax_amount,e.total_amount FROM flex_refund_adjusted_invoice_balances b JOIN flex_issued_invoice_records e ON e.invoice_id=b.invoice_id AND e.hotel_id=b.hotel_id JOIN flex_invoices i ON i.id=b.invoice_id AND i.hotel_id=b.hotel_id WHERE b.hotel_id=$1 AND i.status IN ('ISSUED','PARTIALLY_PAID','PAID') ORDER BY e.issued_at DESC,b.invoice_id",hotel_id)
             fields=("amount_due","net_confirmed_cash","net_applied_to_lines","outstanding","unapplied_cash_credit")
             totals={key:sum((r[key] for r in rows),Decimal("0.00")) for key in fields}
             def reconciled(r):
@@ -1009,7 +1009,7 @@ async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(..
             return {"hotel_id":str(hotel_id),"currency":"KGS","invoice_count":len(rows),
                     "totals":{k:str(v) for k,v in totals.items()},
                     "reconciled":all(reconciled(r) for r in rows),
-                    "invoices":[{**dict(r),**{k:str(r[k]) for k in fields}} for r in rows],
+                    "invoices":[{**dict(r),**{k:str(r[k]) for k in (*fields,"net_amount","tax_amount","total_amount")}} for r in rows],
                     "payments_enabled":False,"payouts_enabled":False}
 
 
@@ -1041,6 +1041,178 @@ async def approve_agreement_internally(payload: AgreementInternalApproval,reques
             return {**dict(saved),"state":"INTERNALLY_APPROVED","client_signed":False,"subscription_activated":False,"payments_enabled":False}
 
 
+class AgreementVersionKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    hotel_id: uuid.UUID
+    agreement_id: uuid.UUID
+    terms_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class DocumentedAcceptance(AgreementVersionKey):
+    signed_on: date
+    document_ref: str = Field(min_length=1, max_length=180)
+
+
+@app.post("/v1/platform/documented-acceptances", status_code=201)
+async def record_documented_acceptance(payload: DocumentedAcceptance, request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    if payload.signed_on > datetime.now(ZoneInfo("Asia/Bishkek")).date():
+        raise HTTPException(422, detail="Document date is in the future")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn, principal)
+            await commercial_hotel_lock(conn, payload.hotel_id)
+            version = (payload.agreement_id, payload.hotel_id, payload.terms_digest)
+            approved = await conn.fetchval("""SELECT 1 FROM flex_agreement_internal_approvals
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if not approved:
+                raise HTTPException(409, detail="Approved agreement version required")
+            await conn.execute("""INSERT INTO flex_customer_agreement_acceptances
+                (agreement_id,hotel_id,terms_digest,accepted_by,signed_on,document_ref)
+                VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(agreement_id) DO NOTHING""",
+                *version, principal.subject_id, payload.signed_on, payload.document_ref)
+            row = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,signed_on,document_ref
+                FROM flex_customer_agreement_acceptances WHERE agreement_id=$1""", payload.agreement_id)
+            if not row or row["signed_on"] != payload.signed_on or row["document_ref"] != payload.document_ref:
+                raise HTTPException(409, detail="Agreement already has different acceptance evidence")
+            return {**dict(row), "payments_enabled": False}
+
+
+@app.post("/v1/platform/synthetic-activations", status_code=201)
+async def activate_synthetic_subscription(payload: AgreementVersionKey, request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn, principal)
+            await commercial_hotel_lock(conn, payload.hotel_id)
+            version = (payload.agreement_id, payload.hotel_id, payload.terms_digest)
+            accepted = await conn.fetchval("""SELECT 1 FROM flex_customer_agreement_acceptances
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if not accepted:
+                raise HTTPException(409, detail="Accepted agreement version required")
+            existing = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,activated_at
+                FROM flex_qa_subscription_activations
+                WHERE agreement_id=$1 AND hotel_id=$2 AND terms_digest=$3""", *version)
+            if existing:
+                return {**dict(existing), "state": "ACTIVE_SYNTHETIC", "payments_enabled": False}
+            # A renewal can start at the exclusive end of the preceding term.
+            # Until a supersession/cancellation is recorded, do not activate overlapping terms.
+            overlapping = await conn.fetchval("""SELECT EXISTS (
+                SELECT 1 FROM flex_qa_subscription_activations q
+                JOIN flex_commercial_agreement_versions prior ON prior.id=q.agreement_id AND prior.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions pp ON pp.id=prior.source_offer_id AND pp.hotel_id=prior.hotel_id
+                JOIN flex_commercial_agreement_versions candidate ON candidate.id=$1 AND candidate.hotel_id=$2
+                JOIN flex_tariff_package_versions cp ON cp.id=candidate.source_offer_id AND cp.hotel_id=candidate.hotel_id
+                WHERE q.hotel_id=$2 AND q.agreement_id<>$1
+                  AND pp.period_start<cp.period_end_exclusive
+                  AND cp.period_start<pp.period_end_exclusive
+                )""", payload.agreement_id, payload.hotel_id)
+            if overlapping:
+                raise HTTPException(409, detail="Subscription term overlaps an existing activation; use the next available period")
+            await conn.execute("""INSERT INTO flex_qa_subscription_activations
+                (agreement_id,hotel_id,terms_digest,activated_by) VALUES($1,$2,$3,$4)
+                ON CONFLICT(agreement_id) DO NOTHING""", *version, principal.subject_id)
+            row = await conn.fetchrow("""SELECT agreement_id,hotel_id,terms_digest,activated_at
+                FROM flex_qa_subscription_activations WHERE agreement_id=$1""", payload.agreement_id)
+            return {**dict(row), "state": "ACTIVE_SYNTHETIC", "payments_enabled": False}
+
+
+class QASubscriptionLifecycleAction(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    hotel_id: uuid.UUID
+    agreement_id: uuid.UUID
+    expected_revision: int = Field(strict=True,ge=0,le=2147483646)
+    action: str = Field(pattern=r"^(GRACE|SUSPEND|RESUME|CANCEL)$")
+    reason: str = Field(min_length=1,max_length=500)
+    grace_end_exclusive: date | None = None
+
+
+@app.post("/v1/platform/qa-subscription-lifecycle",status_code=201)
+async def qa_subscription_lifecycle(payload: QASubscriptionLifecycleAction,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            active=await conn.fetchval("""SELECT 1 FROM flex_qa_subscription_activations
+                WHERE agreement_id=$1 AND hotel_id=$2""",payload.agreement_id,payload.hotel_id)
+            if not active:
+                raise HTTPException(404,detail="Activated QA subscription not found")
+            rows=await conn.fetch("""SELECT agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_at,created_by
+                FROM flex_qa_subscription_lifecycle WHERE agreement_id=$1 AND hotel_id=$2
+                ORDER BY revision DESC LIMIT 1""",payload.agreement_id,payload.hotel_id)
+            last=rows[0] if rows else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and all(last[k]==getattr(payload,k) for k in ("action","reason","grace_end_exclusive")):
+                return {**dict(last),"enforcement":"OFF","payments_enabled":False}
+            if revision!=payload.expected_revision:
+                raise HTTPException(409,detail="Subscription state changed; reload")
+            prior=last["action"] if last else "RESUME"
+            allowed={"RESUME":{"GRACE","SUSPEND","CANCEL"},"GRACE":{"GRACE","SUSPEND","RESUME","CANCEL"},
+                     "SUSPEND":{"RESUME","CANCEL"},"CANCEL":set()}
+            if payload.action not in allowed[prior]:
+                raise HTTPException(409,detail="Subscription transition not allowed")
+            today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+            if payload.action=="GRACE":
+                if payload.grace_end_exclusive is None or payload.grace_end_exclusive<=today:
+                    raise HTTPException(422,detail="Specify a future exclusive grace end date")
+            elif payload.grace_end_exclusive is not None:
+                raise HTTPException(422,detail="Grace end date is only valid for a grace action")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_subscription_lifecycle
+                (agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7)
+                RETURNING agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_at,created_by""",
+                payload.agreement_id,payload.hotel_id,revision+1,payload.action,payload.grace_end_exclusive,payload.reason,principal.subject_id)
+            return {**dict(saved),"enforcement":"OFF","payments_enabled":False}
+
+
+@app.get("/v1/platform/subscription-notices")
+async def subscription_notices(request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(readonly=True):
+            await as_writer(conn,principal)
+            rows=await conn.fetch("""WITH activated AS (
+                SELECT q.hotel_id,q.agreement_id,h.display_name,p.period_start,p.period_end_exclusive,
+                    p.package_kind,l.action,l.grace_end_exclusive
+                FROM flex_qa_subscription_activations q
+                JOIN flex_hotels h ON h.id=q.hotel_id
+                JOIN flex_commercial_agreement_versions a ON a.id=q.agreement_id AND a.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                LEFT JOIN LATERAL (
+                    SELECT action,grace_end_exclusive FROM flex_qa_subscription_lifecycle
+                    WHERE agreement_id=q.agreement_id AND hotel_id=q.hotel_id ORDER BY revision DESC LIMIT 1
+                ) l ON true
+                WHERE h.status IN ('ACTIVE','PENDING') AND a.state='DRAFT'
+            ), notices AS (
+                SELECT a.hotel_id,a.agreement_id,a.display_name,a.package_kind,a.period_end_exclusive AS due_on,
+                    CASE WHEN a.period_end_exclusive <= $1::date THEN 'TERM_EXPIRED' ELSE 'TERM_END' END AS kind
+                FROM activated a WHERE a.action IS DISTINCT FROM 'CANCEL'
+                    AND a.period_end_exclusive <= $1::date+30
+                    AND NOT EXISTS (
+                        SELECT 1 FROM activated n WHERE n.hotel_id=a.hotel_id AND n.agreement_id<>a.agreement_id
+                        AND n.action IS DISTINCT FROM 'CANCEL'
+                        AND n.period_start<=GREATEST(a.period_end_exclusive,$1::date)
+                        AND n.period_end_exclusive>GREATEST(a.period_end_exclusive,$1::date)
+                    )
+                UNION ALL
+                SELECT hotel_id,agreement_id,display_name,package_kind,grace_end_exclusive,
+                    CASE WHEN grace_end_exclusive <= $1::date THEN 'GRACE_EXPIRED' ELSE 'GRACE_END' END
+                FROM activated WHERE action='GRACE' AND grace_end_exclusive <= $1::date+30
+            )
+            SELECT *,count(*) OVER() AS total_count FROM notices
+            ORDER BY due_on,hotel_id,agreement_id,kind LIMIT 100""",today)
+            return {"as_of":today,"window_days":30,"total":rows[0]["total_count"] if rows else 0,
+                "notices":[{**{k:v for k,v in dict(r).items() if k!="total_count"},
+                    "days_remaining":(r["due_on"]-today).days} for r in rows],
+                "delivery":"IN_APP_ONLY","enforcement":"OFF","payments_enabled":False}
+
+
 @app.get("/v1/platform/subscription-plans")
 async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1051,12 +1223,13 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
             rows=await conn.fetch("""SELECT a.id AS agreement_id,a.hotel_id,a.version,a.terms_digest,
                 p.id AS offer_id,p.package_kind,p.commercial_policy_version,p.term_months,p.period_start,
                 p.period_end_exclusive,p.sku_snapshot,p.subscription_term_total,p.implementation_total,
-                r.approved_at,c.accepted_at,
+                r.approved_at,c.accepted_at,q.activated_at,
                 i.trial_start,i.trial_end_exclusive
                 FROM flex_agreement_internal_approvals r
                 JOIN flex_commercial_agreement_versions a ON a.id=r.agreement_id AND a.hotel_id=r.hotel_id AND a.terms_digest=r.terms_digest
                 JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
                 LEFT JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
+                LEFT JOIN flex_qa_subscription_activations q ON q.agreement_id=a.id
                 LEFT JOIN flex_installation_completions i ON i.hotel_id=a.hotel_id
                 WHERE a.hotel_id=$1 AND a.state='DRAFT' ORDER BY a.version DESC""",hotel_id)
             from .flex_finance_simulation import simulate_cash
@@ -1065,6 +1238,11 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
             by_agreement={}
             for event in events:
                 by_agreement.setdefault(event["agreement_id"],[]).append(synthetic_cash_event(event))
+            lifecycle=await conn.fetch("""SELECT agreement_id,revision,action,grace_end_exclusive,reason,created_at,created_by
+                FROM flex_qa_subscription_lifecycle WHERE hotel_id=$1 ORDER BY agreement_id,revision""",hotel_id)
+            history={}
+            for event in lifecycle:
+                history.setdefault(event["agreement_id"],[]).append(dict(event))
             result=[]
             today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
             for row in rows:
@@ -1076,11 +1254,30 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                 start,end=data["trial_start"],data["trial_end_exclusive"]
                 trial_state=("NOT_STARTED" if start is None or today<start else
                              "ACTIVE" if today<end else "EXPIRED")
-                data.update(state="PLAN_ONLY",enforcement="OFF",client_signed=False,
+                # Activation is recorded separately from the effective contractual term.
+                # The end date is exclusive; no PMS access or billing enforcement is enabled.
+                term_state = (
+                    "NOT_ACTIVATED" if not data["activated_at"] else
+                    "SCHEDULED" if today < data["period_start"] else
+                    "EXPIRED" if today >= data["period_end_exclusive"] else
+                    "CURRENT"
+                )
+                data.update(state="ACTIVE_SYNTHETIC" if data["activated_at"] else "PLAN_ONLY",enforcement="OFF",client_signed=False,
+                    term_state=term_state,
+                    term_days_remaining=max(0, (data["period_end_exclusive"]-today).days) if term_state=="CURRENT" else 0,
                     customer_acceptance_state="ACCEPTED" if data["accepted_at"] else "AWAITING_CUSTOMER",
                     trial_state=trial_state,
                     trial_days_remaining=max(0,(end-today).days) if trial_state=="ACTIVE" else 0,
                     subscription_activated=False,payments_enabled=False)
+                lifecycle_history=history.get(data["agreement_id"],[])
+                latest=lifecycle_history[-1] if lifecycle_history else None
+                lifecycle_state="NOT_ACTIVATED" if not data["activated_at"] else "NORMAL"
+                if latest:
+                    lifecycle_state={"RESUME":"NORMAL","SUSPEND":"SUSPENDED","CANCEL":"CANCELLED",
+                        "GRACE":"GRACE" if latest["grace_end_exclusive"]>today else "GRACE_EXPIRED"}[latest["action"]]
+                data.update(lifecycle_state=lifecycle_state,lifecycle_revision=latest["revision"] if latest else 0,
+                    lifecycle_history=lifecycle_history,
+                    grace_end_exclusive=latest["grace_end_exclusive"] if latest else None)
                 data.update(test_finance=None,renewal_preview=None)
                 if data["accepted_at"]:
                     events_for_plan=by_agreement.get(data["agreement_id"],[])
@@ -1095,13 +1292,24 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                     data["test_finance"].update(mode="SYNTHETIC_ONLY",
                         state="TEST_SETTLED" if outstanding==0 else "TEST_OUTSTANDING",
                         unapplied_credit_with_debt=outstanding>0 and credit>0)
-                    next_start=data["period_end_exclusive"]
+                    # Do not backdate a renewed term after a lapse.
+                    previous_end=data["period_end_exclusive"]
+                    next_start=max(previous_end,today)
                     year,month0=divmod(next_start.year*12+next_start.month-1+data["term_months"],12)
                     if year<=9999:
                         next_end=date(year,month0+1,min(next_start.day,monthrange(year,month0+1)[1]))
+                        conflicts=[other for other in rows if other["activated_at"]
+                            and other["agreement_id"]!=data["agreement_id"]
+                            and other["period_start"]<next_end
+                            and next_start<other["period_end_exclusive"]]
+                        renewal_state=("TERM_ALREADY_RESERVED" if conflicts else
+                            "TOO_EARLY" if next_start>today+timedelta(days=366) else "PROPOSAL_ONLY")
                         data["renewal_preview"]={"period_start":next_start,"period_end_exclusive":next_end,
-                            "term_months":data["term_months"],"state":"PROPOSAL_ONLY",
-                            "requires_new_offer":True,"bank_authorized":False}
+                            "previous_end_exclusive":previous_end,
+                            "gap_days":(next_start-previous_end).days,
+                            "term_months":data["term_months"],"state":renewal_state,
+                            "requires_new_offer":renewal_state=="PROPOSAL_ONLY","bank_authorized":False,
+                            "conflicting_agreement_ids":[str(other["agreement_id"]) for other in conflicts]}
                 result.append(data)
             return result
 
@@ -1282,6 +1490,87 @@ class AgentAssignmentRequest(BaseModel):
     action: str = Field(pattern=r"^(ASSIGN|RELEASE)$")
 
 
+@app.get("/v1/platform/agent-commission-review")
+async def agent_commission_review(request: Request,hotel_id: uuid.UUID=Query(...),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Read-only QA evidence; never generates an earned commission or payout."""
+    from .flex_finance_simulation import simulate_cash
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await as_writer(conn,principal)
+            if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):
+                raise HTTPException(404,detail="Hotel unavailable")
+            plans=await conn.fetch("""SELECT a.id AS agreement_id,a.version,p.package_kind,
+                p.period_start,p.period_end_exclusive,p.term_months,p.sku_snapshot,
+                p.subscription_term_total,p.implementation_total
+                FROM flex_commercial_agreement_versions a
+                JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                WHERE a.hotel_id=$1 AND a.state='DRAFT' ORDER BY a.version DESC""",hotel_id)
+            assignments=await conn.fetch("""SELECT a.agent_id,a.action,a.created_at,a.revision,g.platform_subject_id
+                FROM flex_qa_agent_assignments a JOIN flex_agents g ON g.id=a.agent_id
+                WHERE a.hotel_id=$1 ORDER BY a.created_at,a.revision""",hotel_id)
+            agent_ids=list({a["agent_id"] for a in assignments})
+            employment=await conn.fetch("""SELECT agent_id,action,created_at,revision
+                FROM flex_qa_agent_employment_events WHERE agent_id=ANY($1::uuid[])
+                ORDER BY created_at,revision""",agent_ids)
+            events=await conn.fetch("""SELECT * FROM flex_qa_cash_events WHERE hotel_id=$1
+                ORDER BY agreement_id,sequence""",hotel_id)
+            by_plan={}
+            for e in events:
+                by_plan.setdefault(e["agreement_id"],[]).append(e)
+            def actor_at(at):
+                assignment=next((a for a in reversed(assignments) if a["created_at"]<=at),None)
+                if not assignment or assignment["action"]!="ASSIGN":
+                    return None,None,"UNASSIGNED"
+                work=next((e for e in reversed(employment) if e["agent_id"]==assignment["agent_id"] and e["created_at"]<=at),None)
+                return assignment["agent_id"],assignment["platform_subject_id"],(
+                    "WORKING" if work and work["action"]=="START" else "STOPPED" if work else "UNRECORDED")
+            result=[]
+            candidates=[]
+            for plan in plans:
+                records=by_plan.get(plan["agreement_id"],[])
+                balance=simulate_cash(plan["subscription_term_total"],plan["implementation_total"],
+                    [synthetic_cash_event(e) for e in records])
+                # Full positive subscription settlement is a review scenario, not an approved trigger.
+                settled_at=None
+                if Decimal(plan["subscription_term_total"])>0:
+                    for e,step in zip(records,balance["history"]):
+                        if Decimal(step["subscription_outstanding"])==0:
+                            if settled_at is None:
+                                settled_at=e["created_at"]
+                        else:
+                            settled_at=None
+                agent_id,agent_name,work=actor_at(settled_at) if settled_at else (None,None,"UNRECORDED")
+                items=plan["sku_snapshot"]
+                if isinstance(items,str):
+                    items=json.loads(items)
+                extras=sorted({m["sku"] for m in items
+                    if m["sku"]!="BASE_PMS" and m.get("included_in_package") is False
+                    and Decimal(str(m["monthly_price"]))>0})
+                review={"agreement_id":plan["agreement_id"],"version":plan["version"],
+                    "package_kind":plan["package_kind"],"period_start":plan["period_start"],
+                    "period_end_exclusive":plan["period_end_exclusive"],"term_months":plan["term_months"],
+                    "subscription_total":str(plan["subscription_term_total"]),
+                    "subscription_outstanding":balance["subscription_outstanding"],
+                    "refunds":balance["total_simulated_refunds"],"settled_at":settled_at,
+                    "agent_id":agent_id,"agent_name":agent_name,"employment_at_settlement":work,
+                    "additional_modules":extras,
+                    "monthly_module_scenario_kg":str(Decimal(500)*len(extras)) if work=="WORKING" else None,
+                    "state":"REVIEW_ONLY" if settled_at and work=="WORKING" else "NOT_READY"}
+                result.append(review)
+                if settled_at:
+                    candidates.append(review)
+            # Show at most one hotel-connection scenario. Never re-award on renewal.
+            first=min(candidates,key=lambda r:(r["settled_at"],r["version"])) if candidates else None
+            return {"hotel_id":hotel_id,"agreements":result,
+                "connection_candidate":first["agreement_id"] if first and first["state"]=="REVIEW_ONLY" else None,
+                "connection_scenario_kg":"7000.00" if first and first["state"]=="REVIEW_ONLY" else None,
+                "mode":"SYNTHETIC_REVIEW_ONLY","commission_accrued":False,
+                "payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/agent-assignments")
 async def agent_assignments(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1408,8 +1697,14 @@ async def investor_plans(request: Request,principal: PlatformPrincipal=Depends(r
             by_plan={}
             for h in links:
                 by_plan.setdefault(h["plan_id"],[]).append(h)
+            from .flex_partner_portal import investor_journal_snapshot
+            journal=await conn.fetch("SELECT * FROM flex_qa_investor_financial_events ORDER BY plan_id,revision")
+            by_journal={}
+            for e in journal:
+                by_journal.setdefault(e["plan_id"],[]).append(e)
             return {"investors":[dict(i) for i in investors],"hotels":[dict(h) for h in hotels],
-                "plans":[investor_plan_response(p,by_plan.get(p["id"],[])) for p in plans],"payouts_enabled":False}
+                "plans":[{**investor_plan_response(p,by_plan.get(p["id"],[])),
+                    "test_journal":investor_journal_snapshot(p,by_journal.get(p["id"],[]))} for p in plans],"payouts_enabled":False}
 
 
 @app.post("/v1/platform/investor-plans",status_code=201)
@@ -1421,6 +1716,8 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
     async with request.app.state.flex_pool.acquire() as conn:
         async with conn.transaction():
             await as_writer(conn,principal)
+            # Serialize current draft assignments across investors, including concurrent revisions.
+            await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_CURRENT_PLAN_SCOPE")
             await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_PLAN_"+str(payload.investor_id))
             last=await conn.fetchrow("SELECT * FROM flex_qa_investor_plans WHERE investor_id=$1 ORDER BY revision DESC LIMIT 1",payload.investor_id)
             revision=last["revision"] if last else 0
@@ -1430,17 +1727,98 @@ async def create_investor_plan(payload: InvestorPlanRequest,request: Request,
                     return investor_plan_response(last,old)
             if revision!=payload.expected_revision:
                 raise HTTPException(409,detail="Investor plan revision changed")
+            if await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_qa_investor_financial_events WHERE investor_id=$1 AND action='TEST_CONTRIBUTION')",payload.investor_id):
+                raise HTTPException(409,detail="Funded test plan cannot be replaced; preserve its financial history")
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_investors WHERE id=$1 AND status='ACTIVE')",payload.investor_id):
                 raise HTTPException(404,detail="Active investor unavailable")
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE id=ANY($1::uuid[]) AND status IN ('PENDING','ACTIVE') ORDER BY id",payload.hotel_ids)
             if len(hotels)!=len(payload.hotel_ids):
                 raise HTTPException(404,detail="Commercial hotel unavailable")
+            conflicts=await conn.fetch("""WITH latest AS (
+                SELECT DISTINCT ON(investor_id) id,investor_id FROM flex_qa_investor_plans
+                ORDER BY investor_id,revision DESC)
+                SELECT h.hotel_id,h.hotel_name_snapshot FROM latest p
+                JOIN flex_qa_investor_plan_hotels h ON h.plan_id=p.id
+                WHERE p.investor_id<>$1 AND h.hotel_id=ANY($2::uuid[])
+                ORDER BY h.hotel_id""",payload.investor_id,payload.hotel_ids)
+            if conflicts:
+                raise HTTPException(409,detail="Hotel already included in another investor's current proposal: "+", ".join(h["hotel_name_snapshot"] for h in conflicts))
             row=await conn.fetchrow("""INSERT INTO flex_qa_investor_plans(investor_id,revision,principal,share_bps,created_by)
                 VALUES($1,$2,$3,$4,$5) RETURNING *""",payload.investor_id,revision+1,Decimal(payload.principal_kg),INVESTOR_DRAFT_TIERS[payload.principal_kg],principal.subject_id)
             await conn.executemany("""INSERT INTO flex_qa_investor_plan_hotels(plan_id,investor_id,hotel_id,hotel_name_snapshot)
                 VALUES($1,$2,$3,$4)""",[(row["id"],payload.investor_id,h["id"],h["display_name"]) for h in hotels])
             links=await conn.fetch("SELECT * FROM flex_qa_investor_plan_hotels WHERE plan_id=$1 ORDER BY hotel_id",row["id"])
             return investor_plan_response(row,links)
+
+
+class InvestorFinancialEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    plan_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=999)
+    action: str=Field(pattern=r"^(TEST_CONTRIBUTION|MONTHLY_REVENUE|TEST_PAYOUT)$")
+    amount: str=Field(pattern=r"^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$")
+    month_start: date|None=None
+    reference: str=Field(min_length=1,max_length=500)
+
+
+@app.post("/v1/platform/investor-financial-events",status_code=201)
+async def append_investor_financial_event(payload: InvestorFinancialEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    from .flex_partner_portal import investor_journal_snapshot
+    require_admin(principal)
+    amount=Decimal(payload.amount)
+    month=payload.month_start
+    if (payload.action=="TEST_CONTRIBUTION")!=(month is None) or (month and month.day!=1):
+        raise HTTPException(422,detail="Use a calendar month for revenue and payout")
+    if payload.action!="MONTHLY_REVENUE" and amount<=0:
+        raise HTTPException(422,detail="Positive amount required")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await conn.fetchval("SELECT pg_advisory_xact_lock(hashtextextended($1,0))","FLEX_INVESTOR_CURRENT_PLAN_SCOPE")
+            plan=await conn.fetchrow("SELECT * FROM flex_qa_investor_plans WHERE id=$1",payload.plan_id)
+            if not plan:
+                raise HTTPException(404,detail="Investment plan unavailable")
+            events=await conn.fetch("SELECT * FROM flex_qa_investor_financial_events WHERE plan_id=$1 ORDER BY revision",payload.plan_id)
+            last=events[-1] if events else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and last["amount"]==amount and all(last[k]==getattr(payload,k) for k in ("action","month_start","reference")):
+                return {**dict(last),"amount":str(last["amount"]),"payouts_enabled":False}
+            if revision!=payload.expected_revision or revision>=1000:
+                raise HTTPException(409,detail="Investment journal changed or limit reached")
+            state=investor_journal_snapshot(plan,events)
+            if payload.action=="TEST_CONTRIBUTION":
+                if events or amount!=plan["principal"]:
+                    raise HTTPException(422,detail="Record the full proposed contribution once")
+                if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_investors WHERE id=$1 AND status='ACTIVE')",plan["investor_id"]):
+                    raise HTTPException(409,detail="Investor inactive")
+                if await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_qa_investor_financial_events WHERE investor_id=$1 AND plan_id<>$2 AND action='TEST_CONTRIBUTION')",plan["investor_id"],plan["id"]):
+                    raise HTTPException(409,detail="Another funded test plan already exists for this investor")
+                current=await conn.fetchval("SELECT id FROM flex_qa_investor_plans WHERE investor_id=$1 ORDER BY revision DESC LIMIT 1",plan["investor_id"])
+                if current!=plan["id"]:
+                    raise HTTPException(409,detail="Only current proposal may record a test contribution")
+            else:
+                if Decimal(state["received"])<=0:
+                    raise HTTPException(409,detail="Record test contribution first")
+                today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+                if month>=today.replace(day=1) or month<events[0]["created_at"].astimezone(ZoneInfo("Asia/Bishkek")).date().replace(day=1):
+                    raise HTTPException(422,detail="Use a completed month after test contribution")
+                monthly=state["months"]
+                current=monthly[-1] if monthly else None
+                if payload.action=="MONTHLY_REVENUE":
+                    if current and month<=current["month"]:
+                        raise HTTPException(409,detail="Monthly revenue must be recorded in chronological order")
+                    if current and Decimal(current["available"])>0:
+                        raise HTTPException(409,detail="Settle prior monthly test payout first")
+                    if state["bonus_end_exclusive"] and month>=state["bonus_end_exclusive"]:
+                        raise HTTPException(409,detail="Test bonus term ended")
+                elif not current or month!=current["month"] or amount>Decimal(current["available"]):
+                    raise HTTPException(422,detail="Test payout exceeds current monthly limit")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_investor_financial_events
+                (plan_id,investor_id,revision,action,amount,month_start,reference,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",payload.plan_id,plan["investor_id"],revision+1,
+                payload.action,amount,month,payload.reference,principal.subject_id)
+            return {**dict(saved),"amount":str(saved["amount"]),"payouts_enabled":False}
 
 
 @app.get("/v1/platform/investment-projection")
@@ -1480,8 +1858,10 @@ async def partner_proposals(request: Request,principal: PlatformPrincipal=Depend
             partners=await conn.fetch("SELECT subject_id,active FROM flex_platform_memberships WHERE role='PARTNER' ORDER BY subject_id")
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE status IN ('PENDING','ACTIVE') ORDER BY display_name,id")
             proposals=await conn.fetch("SELECT * FROM flex_qa_partner_proposals ORDER BY partner_subject_id,hotel_id,revision DESC")
+            events=await conn.fetch("SELECT * FROM flex_qa_partner_contract_events ORDER BY proposal_id,revision")
+            finance=await conn.fetch("SELECT * FROM flex_qa_partner_financial_events ORDER BY proposal_id,revision")
             return {"partners":[dict(p) for p in partners],"hotels":[dict(h) for h in hotels],
-                "proposals":[dict(p) for p in proposals],"payouts_enabled":False}
+                "proposals":[dict(p) for p in proposals],"contract_events":[dict(e) for e in events],"financial_events":[{**dict(e),"amount":str(e["amount"])} for e in finance],"payouts_enabled":False}
 
 
 @app.post("/v1/platform/partner-proposals",status_code=201)
@@ -1508,6 +1888,189 @@ async def create_partner_proposal(payload: PartnerProposalRequest,request: Reque
             return {**dict(row),"payouts_enabled":False}
 
 
+class PartnerContractEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    proposal_id: uuid.UUID
+    hotel_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=2147483646)
+    action: str=Field(pattern=r"^(RECORD_DOCUMENT|END)$")
+    document_ref: str=Field(min_length=1,max_length=180)
+    effective_on: date
+
+
+@app.post("/v1/platform/partner-contract-events",status_code=201)
+async def append_partner_contract_event(payload: PartnerContractEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            proposal=await conn.fetchrow("""SELECT p.* FROM flex_qa_partner_proposals p
+                JOIN flex_platform_memberships m ON m.subject_id=p.partner_subject_id
+                WHERE p.id=$1 AND p.hotel_id=$2 AND m.role='PARTNER' AND m.active""",payload.proposal_id,payload.hotel_id)
+            if not proposal:
+                raise HTTPException(404,detail="Partner proposal unavailable")
+            last=await conn.fetchrow("""SELECT * FROM flex_qa_partner_contract_events
+                WHERE proposal_id=$1 ORDER BY revision DESC LIMIT 1""",payload.proposal_id)
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and all(last[k]==getattr(payload,k) for k in ("action","document_ref","effective_on")):
+                return {**dict(last),"hotel_id":payload.hotel_id,"payouts_enabled":False,"legal_signature_verified":False}
+            if revision!=payload.expected_revision:
+                raise HTTPException(409,detail="Contract history changed")
+            today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+            if payload.effective_on>today:
+                raise HTTPException(422,detail="Future document dates are not recorded as effective")
+            if payload.action=="RECORD_DOCUMENT":
+                if last:
+                    raise HTTPException(409,detail="Create a new proposal version for a new document")
+                other=await conn.fetchval("""SELECT EXISTS(SELECT 1 FROM flex_qa_partner_proposals p
+                    JOIN LATERAL (SELECT action FROM flex_qa_partner_contract_events
+                    WHERE proposal_id=p.id ORDER BY revision DESC LIMIT 1) e ON true
+                    WHERE p.hotel_id=$1 AND p.partner_subject_id=$2 AND e.action='RECORD_DOCUMENT')""",
+                    payload.hotel_id,proposal["partner_subject_id"])
+                if other:
+                    raise HTTPException(409,detail="End existing documented version first")
+            elif not last or last["action"]!="RECORD_DOCUMENT" or payload.effective_on<last["effective_on"]:
+                raise HTTPException(409,detail="No matching current document or invalid end date")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_partner_contract_events
+                (proposal_id,revision,action,document_ref,effective_on,created_by)
+                VALUES($1,$2,$3,$4,$5,$6) RETURNING *""",
+                payload.proposal_id,revision+1,payload.action,payload.document_ref,payload.effective_on,principal.subject_id)
+            return {**dict(saved),"hotel_id":payload.hotel_id,"payouts_enabled":False,"legal_signature_verified":False}
+
+
+class PartnerFinancialEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    proposal_id: uuid.UUID
+    hotel_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=999)
+    action: str=Field(pattern=r"^(ACCRUAL|REVERSAL|TEST_PAYOUT)$")
+    amount: str=Field(pattern=r"^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$")
+    basis: str=Field(min_length=1,max_length=500)
+    source_revision: int|None=Field(default=None,strict=True,ge=1,le=1000)
+
+
+@app.post("/v1/platform/partner-financial-events",status_code=201)
+async def append_partner_financial_event(payload: PartnerFinancialEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    amount=Decimal(payload.amount)
+    if amount<=0 or (payload.action=="REVERSAL")!=(payload.source_revision is not None):
+        raise HTTPException(422,detail="Invalid financial event")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            proposal=await conn.fetchrow("SELECT * FROM flex_qa_partner_proposals WHERE id=$1 AND hotel_id=$2",payload.proposal_id,payload.hotel_id)
+            if not proposal:
+                raise HTTPException(404,detail="Partner proposal unavailable")
+            records=await conn.fetch("SELECT * FROM flex_qa_partner_financial_events WHERE proposal_id=$1 ORDER BY revision",payload.proposal_id)
+            last=records[-1] if records else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and last["amount"]==amount and all(last[k]==getattr(payload,k) for k in ("action","basis","source_revision")):
+                return {**dict(last),"amount":str(last["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
+            if revision!=payload.expected_revision or revision>=1000:
+                raise HTTPException(409,detail="Partner journal changed or limit reached")
+            document=await conn.fetchrow("SELECT action FROM flex_qa_partner_contract_events WHERE proposal_id=$1 ORDER BY revision DESC LIMIT 1",payload.proposal_id)
+            if not document:
+                raise HTTPException(409,detail="Record contract document first")
+            if payload.action=="ACCRUAL":
+                if document["action"]!="RECORD_DOCUMENT":
+                    raise HTTPException(409,detail="No current documented contract")
+                if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_platform_memberships WHERE subject_id=$1 AND role='PARTNER' AND active)",proposal["partner_subject_id"]):
+                    raise HTTPException(409,detail="Partner inactive")
+            if payload.action=="REVERSAL":
+                original=next((r for r in records if r["revision"]==payload.source_revision and r["action"]=="ACCRUAL"),None)
+                used=sum((r["amount"] for r in records if r["action"]=="REVERSAL" and r["source_revision"]==payload.source_revision),Decimal(0))
+                if not original or amount>original["amount"]-used:
+                    raise HTTPException(422,detail="Reversal exceeds original accrual")
+            if payload.action=="TEST_PAYOUT":
+                available=sum((r["amount"] if r["action"]=="ACCRUAL" else -r["amount"] for r in records),Decimal(0))
+                if amount>available:
+                    raise HTTPException(422,detail="Test payout exceeds test balance")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_partner_financial_events
+                (proposal_id,revision,action,amount,basis,source_revision,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *""",
+                payload.proposal_id,revision+1,payload.action,amount,payload.basis,payload.source_revision,principal.subject_id)
+            return {**dict(saved),"amount":str(saved["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
+
+
+@app.get("/v1/platform/commercial-analytics")
+async def commercial_analytics(request: Request,period: str=Query("month",pattern="^(day|week|month)$"),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """All-hotel QA aggregates; never assert actual cash, MRR or profitability."""
+    from .flex_partner_portal import _window
+    require_admin(principal)
+    start,end=_window(period)
+    today=end.astimezone(ZoneInfo("Asia/Bishkek")).date()
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await as_writer(conn,principal)
+            hotels=await conn.fetchrow("""SELECT count(*) AS total,
+                count(*) FILTER (WHERE status='ACTIVE') AS active,
+                count(*) FILTER (WHERE status='PENDING') AS pending,
+                count(*) FILTER (WHERE status='ARCHIVED') AS archived,
+                count(*) FILTER (WHERE created_at>=$1 AND created_at<=$2) AS new_in_period
+                FROM flex_hotels""",start,end)
+            terms=await conn.fetchrow("""WITH terms AS (
+                SELECT q.hotel_id,p.subscription_term_total,p.term_months,p.period_start,p.period_end_exclusive,
+                CASE WHEN l.action='CANCEL' THEN 'CANCELLED'
+                WHEN l.action='SUSPEND' THEN 'SUSPENDED'
+                WHEN l.action='GRACE' AND l.grace_end_exclusive>$1::date THEN 'GRACE'
+                WHEN l.action='GRACE' THEN 'GRACE_EXPIRED'
+                WHEN p.period_start>$1::date THEN 'SCHEDULED'
+                WHEN p.period_end_exclusive<=$1::date THEN 'EXPIRED'
+                ELSE 'CURRENT' END AS state
+                FROM flex_qa_subscription_activations q
+                JOIN flex_commercial_agreement_versions a ON a.id=q.agreement_id AND a.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                JOIN flex_hotels h ON h.id=q.hotel_id AND h.status IN ('ACTIVE','PENDING')
+                LEFT JOIN LATERAL (SELECT action,grace_end_exclusive FROM flex_qa_subscription_lifecycle
+                WHERE agreement_id=q.agreement_id ORDER BY revision DESC LIMIT 1) l ON true
+                WHERE a.state='DRAFT'
+            ) SELECT count(*) FILTER (WHERE state='CURRENT') AS current_terms,
+                count(*) FILTER (WHERE state='SCHEDULED') AS scheduled_terms,
+                count(*) FILTER (WHERE state='EXPIRED') AS expired_terms,
+                count(*) FILTER (WHERE state='GRACE') AS grace_terms,
+                count(*) FILTER (WHERE state='GRACE_EXPIRED') AS expired_grace_terms,
+                count(*) FILTER (WHERE state='SUSPENDED') AS suspended_terms,
+                count(*) FILTER (WHERE state='CANCELLED') AS cancelled_terms,
+                count(DISTINCT hotel_id) FILTER (WHERE state='CURRENT') AS current_hotels,
+                coalesce(sum(subscription_term_total/nullif(term_months,0)) FILTER (WHERE state='CURRENT'),0) AS monthly_equivalent
+                FROM terms""",today)
+            trials=await conn.fetchval("""SELECT count(*) FROM flex_installation_completions i
+                JOIN flex_hotels h ON h.id=i.hotel_id WHERE h.status IN ('ACTIVE','PENDING')
+                AND i.trial_start<=$1 AND i.trial_end_exclusive>$1""",today)
+            cash=await conn.fetchrow("""SELECT
+                coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) AS receipts,
+                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds,
+                count(*) AS event_count FROM flex_qa_cash_events
+                WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            trend=await conn.fetch("""SELECT (created_at AT TIME ZONE 'Asia/Bishkek')::date AS day,
+                coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) AS receipts,
+                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds
+                FROM flex_qa_cash_events WHERE created_at>=$1 AND created_at<=$2
+                GROUP BY 1 ORDER BY 1""",start,end)
+            partner=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='ACCRUAL'),0) AS accruals,
+                coalesce(sum(amount) FILTER (WHERE action='REVERSAL'),0) AS reversals,
+                coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
+                FROM flex_qa_partner_financial_events WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            investment=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='TEST_CONTRIBUTION'),0) AS contributions,
+                coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
+                FROM flex_qa_investor_financial_events WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            def amounts(row):
+                return {k:f"{v:.2f}" if isinstance(v,Decimal) else v for k,v in dict(row).items()}
+            monthly=terms["monthly_equivalent"]
+            return {"mode":"SYNTHETIC_QA_ONLY","period":period,"as_of":today,"hotel_counts":dict(hotels),
+                "terms":amounts(terms),"active_trials":trials,
+                "monthly_equivalent":f"{monthly:.2f}","annualized_equivalent":f"{monthly*12:.2f}",
+                "cash":{**amounts(cash),"net":f"{cash['receipts']-cash['refunds']:.2f}"},
+                "daily_cash":[amounts(r) for r in trend],"partner_journal":amounts(partner),
+                "investor_journal":amounts(investment),"actual_revenue":None,"actual_profit":None,
+                "actual_payouts":None,"payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/commercial-center")
 async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1527,14 +2090,16 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
             count=await conn.fetchval("SELECT count(*) FROM flex_hotels")
             hotels=await conn.fetch("SELECT id,display_name,status FROM flex_hotels ORDER BY display_name,id LIMIT $1 OFFSET $2",limit,offset)
             ids=[h["id"] for h in hotels]
-            plans=await conn.fetch("""SELECT DISTINCT ON(a.hotel_id) a.hotel_id,a.id AS agreement_id,a.version,
+            plans=await conn.fetch("""SELECT a.hotel_id,a.id AS agreement_id,a.version,
                 p.package_kind,p.period_start,p.period_end_exclusive,p.subscription_term_total,p.implementation_total
                 FROM flex_commercial_agreement_versions a
                 JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
                 JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
                 WHERE a.hotel_id=ANY($1::uuid[]) AND a.state='DRAFT'
                 ORDER BY a.hotel_id,a.version DESC""",ids)
-            by_hotel={p["hotel_id"]:p for p in plans}
+            by_hotel={}
+            for plan in plans:
+                by_hotel.setdefault(plan["hotel_id"],[]).append(plan)
             plan_ids=[p["agreement_id"] for p in plans]
             events=await conn.fetch("""SELECT agreement_id,kind,event_id,amount,payment_id
                 FROM flex_qa_cash_events WHERE agreement_id=ANY($1::uuid[]) ORDER BY agreement_id,sequence""",plan_ids)
@@ -1554,9 +2119,12 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                 (SELECT count(*) FROM flex_qa_partner_proposals) AS partner_draft_versions""")
             result=[]
             draft_totals=amounts(draft_fields)
+            journal_totals=amounts(draft_fields)
+            journal_count=0
             for hotel in hotels:
                 hid=hotel["id"]
-                plan=by_hotel.get(hid)
+                hotel_plans=by_hotel.get(hid,[])
+                plan=hotel_plans[0] if hotel_plans else None
                 trial=trial_by_hotel.get(hid)
                 trial_state="NOT_STARTED" if not trial or today<trial["trial_start"] else "ACTIVE" if today<trial["trial_end_exclusive"] else "EXPIRED"
                 item={**dict(hotel),"preview_count":preview_counts.get(hid,0),"trial_state":trial_state,"test_plan":None}
@@ -1568,6 +2136,21 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                     for k,v in values.items(): draft_totals[k]+=v
                     item["test_plan"]={"agreement_id":plan["agreement_id"],"version":plan["version"],"package_kind":plan["package_kind"],
                         "period_start":plan["period_start"],"period_end_exclusive":plan["period_end_exclusive"],**display(values)}
+                hotel_journal_totals=amounts(draft_fields)
+                journal_count_for_hotel=0
+                for historic in hotel_plans:
+                    journal=by_plan.get(historic["agreement_id"],[])
+                    if not journal:
+                        continue
+                    sub,setup=historic["subscription_term_total"],historic["implementation_total"]
+                    balance=simulate_cash(sub,setup,journal)
+                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in ("net_simulated_cash","outstanding","credit")}}
+                    for k,v in values.items():
+                        hotel_journal_totals[k]+=v
+                        journal_totals[k]+=v
+                    journal_count_for_hotel+=1
+                journal_count+=journal_count_for_hotel
+                item["test_journal_totals"]={"agreement_count":journal_count_for_hotel,**display(hotel_journal_totals)}
                 result.append(item)
             # Return to original runtime, then use the existing per-hotel ledger scope.
             await conn.execute("RESET ROLE")
@@ -1593,6 +2176,8 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                 "rows":result,"trial_active_on_page":sum(r["trial_state"]=="ACTIVE" for r in result),
                 "preview_count_on_page":sum(r["preview_count"] for r in result),
                 "test_plan_totals":display(draft_totals),"test_plan_basis":"LATEST_ACCEPTED_DRAFT_PER_HOTEL_ON_PAGE",
+                "test_journal_totals":display(journal_totals),"test_journal_agreement_count":journal_count,
+                "test_journal_basis":"ALL_ACCEPTED_AGREEMENTS_WITH_SYNTHETIC_EVENTS_ON_PAGE",
                 "ledger_totals":display(ledger_totals),"ledger_invoice_count":ledger_count,"ledger_reconciled":reconciled,
                 "ledger_basis":"ISSUED_INVOICE_LEDGER_ON_PAGE_NOT_BANK_VERIFIED",
                 "participant_counts":dict(roster),"actual_revenue_kg":None,"actual_payouts_kg":None,

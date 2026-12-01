@@ -119,6 +119,9 @@ async def own_earnings(
                     WHERE e.{column}=$1 AND e.recognized_at>=$2 AND e.recognized_at<=$3
                     ORDER BY e.recognized_at DESC,e.id DESC LIMIT 100""",
                 party_uuid,start,end)
+            agent_hotel_earnings=[]
+            assignment_history=[]
+            employment_history=[]
             if principal.role=="SALES_AGENT":
                 details=await conn.fetch("""SELECT h.id AS hotel_id,h.display_name,h.status,
                     min(a.attributed_at) AS attributed_at,count(DISTINCT a.sku) AS attributed_modules
@@ -134,6 +137,25 @@ async def own_earnings(
                     (SELECT hotel_id,min(created_at) AS first_assignment FROM flex_qa_agent_assignments
                      WHERE agent_id=$1 AND action='ASSIGN' GROUP BY hotel_id) a
                     WHERE first_assignment>=$2 AND first_assignment<=$3""",party_uuid,month_start,end)
+                grouped=await conn.fetch("""SELECT r.hotel_id,h.display_name,
+                    count(*) AS events,
+                    coalesce(sum(e.amount) FILTER (WHERE e.entry_type='ACCRUAL'),0) AS gross,
+                    coalesce(sum(e.amount) FILTER (WHERE e.entry_type='REVERSAL'),0) AS reversed
+                    FROM flex_partner_earnings_entries e
+                    JOIN flex_partner_rule_versions r ON r.id=e.rule_version_id
+                    LEFT JOIN flex_hotels h ON h.id=r.hotel_id
+                    WHERE e.agent_id=$1 AND e.recognized_at>=$2 AND e.recognized_at<=$3
+                    GROUP BY r.hotel_id,h.display_name ORDER BY h.display_name NULLS LAST,r.hotel_id""",party_uuid,start,end)
+                agent_hotel_earnings=[{"hotel_id":g["hotel_id"],"display_name":g["display_name"],
+                    "events":g["events"],"gross":f"{g['gross']:.2f}","reversed":f"{g['reversed']:.2f}",
+                    "net":f"{g['gross']-g['reversed']:.2f}"} for g in grouped]
+                assignment_history=await conn.fetch("""SELECT a.hotel_id,h.display_name,a.action,a.revision,a.created_at
+                    FROM flex_qa_agent_assignments a JOIN flex_hotels h ON h.id=a.hotel_id
+                    WHERE a.agent_id=$1 AND a.created_at>=$2 AND a.created_at<=$3
+                    ORDER BY a.created_at DESC,a.hotel_id,a.revision DESC LIMIT 101""",party_uuid,start,end)
+                employment_history=await conn.fetch("""SELECT revision,action,created_at
+                    FROM flex_qa_agent_employment_events WHERE agent_id=$1
+                    ORDER BY revision DESC LIMIT 101""",party_uuid)
                 contracts=[]
                 investment_plans=[]
             else:
@@ -150,7 +172,13 @@ async def own_earnings(
                 by_plan={}
                 for h in links:
                     by_plan.setdefault(h["plan_id"],[]).append(dict(h))
+                journal=await conn.fetch("""SELECT plan_id,investor_id,revision,action,amount,month_start,reference,created_at
+                    FROM flex_qa_investor_financial_events WHERE investor_id=$1 ORDER BY plan_id,revision""",party_uuid)
+                by_journal={}
+                for e in journal:
+                    by_journal.setdefault(e["plan_id"],[]).append(e)
                 investment_plans=[{**dict(p),"principal":str(p["principal"]),"hotels":by_plan.get(p["id"],[]),
+                    "test_journal":investor_journal_snapshot(p,by_journal.get(p["id"],[])),
                     "principal_received_kg":None,"principal_repaid_kg":None,"bonus_end":None} for p in drafts]
             gross, refunded = row["gross"], row["refunded"]
             return {
@@ -166,6 +194,11 @@ async def own_earnings(
                 "history":[{**dict(h),"amount":f"{h['amount']:.2f}"} for h in history],
                 "assigned_hotels":[dict(h) for h in details],
                 "qa_assignments":[dict(h) for h in qa_assignments],
+                "agent_hotel_earnings":agent_hotel_earnings,
+                "agent_assignment_history":[dict(h) for h in assignment_history[:100]],
+                "agent_assignment_history_truncated":len(assignment_history)>100,
+                "agent_employment_history":[dict(h) for h in employment_history[:100]],
+                "agent_employment_history_truncated":len(employment_history)>100,
                 "agent_terms":({"currency":"KGS","connection_fee":"7000.00","monthly_addon_fee":"500.00",
                     "monthly_salary":"10000.00","monthly_target":7,"employment_required":True,
                     "employment_state":("WORKING" if employment["action"]=="START" else "STOPPED") if employment else "UNRECORDED",
@@ -215,6 +248,53 @@ async def admin_earnings_summary(
             }
 
 
+def investor_journal_snapshot(plan,events):
+    """Replay immutable QA records; actual cash and legally payable sums remain unknown."""
+    principal=Decimal(plan["principal"])
+    share=Decimal(plan["share_bps"])/Decimal(10000)
+    zero=Decimal("0.00")
+    received=zero
+    repaid=zero
+    bonus_paid=zero
+    coverage_month=None
+    months={}
+    def next_month(d,n=1):
+        y,m=divmod(d.year*12+d.month-1+n,12)
+        return date(y,m+1,1)
+    for e in events:
+        action=e["action"]
+        amount=Decimal(e["amount"])
+        month=e["month_start"]
+        if action=="TEST_CONTRIBUTION":
+            received=amount
+        elif action=="MONTHLY_REVENUE":
+            limit=(amount*share).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+            phase="RETURN" if coverage_month is None else (
+                "BONUS" if next_month(coverage_month)<=month<next_month(coverage_month,4) else "ENDED")
+            limit=min(limit,principal-repaid) if phase=="RETURN" else limit if phase=="BONUS" else zero
+            months[month]={"revenue":amount,"limit":limit,"paid":zero,"stage":phase}
+        elif action=="TEST_PAYOUT":
+            entry=months[month]
+            entry["paid"]+=amount
+            if entry["stage"]=="RETURN":
+                repaid+=amount
+                if repaid==principal:
+                    coverage_month=month
+            else:
+                bonus_paid+=amount
+    def display(v): return f"{v:.2f}"
+    return {"mode":"SYNTHETIC_ONLY","received":display(received),"repaid":display(repaid),
+        "remaining":display(max(zero,principal-repaid)) if received else None,
+        "bonus_paid":display(bonus_paid),"coverage_month":coverage_month,
+        "bonus_start":next_month(coverage_month) if coverage_month else None,
+        "bonus_end_exclusive":next_month(coverage_month,4) if coverage_month else None,
+        "months":[{"month":m,"stage":v["stage"],**{k:display(v[k]) for k in ("revenue","limit","paid")},
+            "available":display(v["limit"]-v["paid"])} for m,v in sorted(months.items())],
+        "revision":events[-1]["revision"] if events else 0,
+        "events":[{**dict(e),"amount":display(Decimal(e["amount"]))} for e in events],
+        "payouts_enabled":False}
+
+
 def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
                           monthly_revenue: Decimal, start_month: date, elapsed_months: int):
     """Hypothetical constant-revenue scenario; never evidence of actual cash."""
@@ -243,6 +323,20 @@ def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
         final_principal_payment=principal-share*(months_to_return-1)
         bonus_paid=share*min(bonus_months,max(0,elapsed_months-months_to_return))
     stage=("RETURN" if remaining>0 else "BONUS" if elapsed_months<months_to_return+bonus_months else "ENDED")
+    schedule=[]
+    outstanding=principal
+    cumulative=zero
+    # Full hypothetical schedule, capped at the existing 120-month horizon.
+    for offset in range(min(120,months_to_return+bonus_months if months_to_return is not None else 120)):
+        repayment=min(outstanding,share)
+        bonus=share if outstanding==zero and months_to_return is not None and months_to_return<=offset<months_to_return+bonus_months else zero
+        phase="RETURN" if outstanding>zero else "BONUS"
+        outstanding-=repayment
+        cumulative+=repayment+bonus
+        schedule.append({"month":month_at(offset),"stage":phase,"monthly_revenue":money(monthly_revenue),
+            "share_before_cap":money(share),"principal_payment":money(repayment),"bonus_payment":money(bonus),
+            "principal_remaining":money(outstanding),"cumulative_received":money(cumulative),
+            "within_elapsed_scenario":offset<elapsed_months})
     return {"mode":"FORECAST_ONLY","currency":"KGS","stage":stage,
         "monthly_share":money(share),"projected_principal_repaid":money(repaid),
         "projected_principal_remaining":money(remaining),"projected_bonus_paid":money(bonus_paid),
@@ -250,7 +344,7 @@ def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
         "final_principal_payment":money(final_principal_payment) if final_principal_payment is not None else None,
         "months_to_return":months_to_return if months_to_return is not None and months_to_return<=120 else None,
         "projected_repayment_date":repayment_date,"bonus_start":bonus_start,"bonus_end_exclusive":bonus_end,
-        "payouts_enabled":False,"actual_principal_repaid":None}
+        "schedule":schedule,"payouts_enabled":False,"actual_principal_repaid":None}
 
 
 @app.get("/v1/partner/me/investment-projection")
@@ -282,5 +376,13 @@ async def own_partner_proposals(request: Request,principal: PlatformPrincipal=De
             await conn.execute("SET LOCAL ROLE flex_identity_reader")
             rows=await conn.fetch("""SELECT id,partner_subject_id,hotel_id,revision,hotel_name_snapshot,title,terms_text,state,created_at
                 FROM flex_qa_partner_proposals WHERE partner_subject_id=$1 ORDER BY hotel_id,revision DESC""",principal.subject_id)
-            return {"role":"PARTNER","proposals":[dict(p) for p in rows],"payouts_enabled":False,
+            events=await conn.fetch("""SELECT proposal_id,revision,action,document_ref,effective_on,created_at
+                FROM flex_qa_partner_contract_events WHERE proposal_id=ANY($1::uuid[])
+                ORDER BY proposal_id,revision""",[p["id"] for p in rows])
+            finance=await conn.fetch("""SELECT proposal_id,revision,action,amount,basis,source_revision,created_at
+                FROM flex_qa_partner_financial_events WHERE proposal_id=ANY($1::uuid[])
+                ORDER BY proposal_id,revision""",[p["id"] for p in rows])
+            return {"role":"PARTNER","proposals":[dict(p) for p in rows],"contract_events":[dict(e) for e in events],
+                "financial_events":[{**dict(e),"amount":str(e["amount"])} for e in finance],
+                "payouts_enabled":False,"legal_signature_verified":False,
                 "actual_paid_kg":None,"outstanding_payable_kg":None}

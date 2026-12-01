@@ -14,7 +14,7 @@ def simulate_cash(subscription, implementation, events):
     receipt credit, without changing simulated cash. This is not a real settlement writer.
     """
     charges={"subscription":money(subscription),"implementation":money(implementation)}
-    if any(v<ZERO for v in charges.values()) or sum(charges.values())<=ZERO:
+    if any(v<ZERO for v in charges.values()):
         raise ValueError("Invalid synthetic charges")
     if len(events)>100:
         raise ValueError("Too many synthetic events")
@@ -38,7 +38,7 @@ def simulate_cash(subscription, implementation, events):
             for a in plan.allocations:
                 due[a.line_id]-=a.amount
                 allocations[a.line_id]=a.amount
-            receipts[key]={"remaining":amount,"credit":plan.unallocated_credit,"allocations":allocations}
+            receipts[key]={"original":amount,"remaining":amount,"credit":plan.unallocated_credit,"allocations":allocations}
         elif kind=="CREDIT_APPLY":
             receipt=receipts.get(event.get("payment_id"))
             if receipt is None or amount>receipt["credit"] or amount>sum(due.values(),ZERO):
@@ -75,11 +75,22 @@ def simulate_cash(subscription, implementation, events):
         if cash!=applied+credit or any(due[k]<ZERO or due[k]>charges[k] for k in due):
             raise ValueError("Synthetic reconciliation failed")
         history.append({"event_id":key,"kind":kind,"amount":str(amount),
-            "cash":str(cash),"applied":str(applied),"outstanding":str(outstanding),"credit":str(credit)})
+            "cash":str(cash),"applied":str(applied),"outstanding":str(outstanding),"credit":str(credit),
+            "subscription_outstanding":str(due["subscription"]),
+            "implementation_outstanding":str(due["implementation"])})
     return {"mode":"SYNTHETIC_ONLY","currency":"KGS","amount_before_unresolved_taxes":str(sum(charges.values(),ZERO)),
         "net_simulated_cash":str(sum((r["remaining"] for r in receipts.values()),ZERO)),
         "outstanding":str(sum(due.values(),ZERO)),
         "credit":str(sum((r["credit"] for r in receipts.values()),ZERO)),
         "subscription_outstanding":str(due["subscription"]),
+        "implementation_outstanding":str(due["implementation"]),
+        "charge_lines":[{"kind":k,"charged":str(v),"applied":str(v-due[k]),"outstanding":str(due[k])}
+            for k,v in charges.items()],
+        "receipt_balances":[{"payment_id":k,"original":str(r["original"]),
+            "refunded":str(r["original"]-r["remaining"]),"refundable":str(r["remaining"]),
+            "credit":str(r["credit"]),"allocations":{line:str(v) for line,v in r["allocations"].items()}}
+            for k,r in receipts.items()],
+        "gross_simulated_receipts":str(sum((r["original"] for r in receipts.values()),ZERO)),
+        "total_simulated_refunds":str(sum((r["original"]-r["remaining"] for r in receipts.values()),ZERO)),
         "history":history,"discrepancy":"0.00","payments_enabled":False,
         "subscription_activated":False,"launch_offer_finalized":False}
