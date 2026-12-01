@@ -758,10 +758,27 @@ function subscriptionLifecycleLabels(){
 function subscriptionTermLabels(){
  return ({ru:{SCHEDULED:'Подписка запланирована',CURRENT:'Действующий период подписки',EXPIRED:'Срок подписки завершён',days:'дн. до окончания'},kg:{SCHEDULED:'Жазылуу пландалды',CURRENT:'Жазылуунун учурдагы мөөнөтү',EXPIRED:'Жазылуу мөөнөтү аяктады',days:'күн калды'},en:{SCHEDULED:'Subscription scheduled',CURRENT:'Current subscription term',EXPIRED:'Subscription term ended',days:'days remaining'}})[state.lang];
 }
+function lifecycleLabels(){
+ return ({ru:{NORMAL:'Обычный режим',GRACE:'Льготный период',GRACE_EXPIRED:'Льготный период завершён',SUSPENDED:'Приостановлена',CANCELLED:'Отменена',SUSPEND:'Приостановить',RESUME:'Восстановить',CANCEL:'Отменить',reason:'Причина операции',end:'Окончание льготы (дата не включена)',save:'Сохранить состояние',history:'История состояний',note:'Изменение состояния только в FLEX QA. Доступ к PMS и платежи не меняются.'},kg:{NORMAL:'Кадимки режим',GRACE:'Жеңилдик мөөнөтү',GRACE_EXPIRED:'Жеңилдик мөөнөтү аяктады',SUSPENDED:'Токтотулду',CANCELLED:'Жокко чыгарылды',SUSPEND:'Токтотуу',RESUME:'Калыбына келтирүү',CANCEL:'Жокко чыгаруу',reason:'Аракеттин себеби',end:'Жеңилдиктин аягы (күн кирбейт)',save:'Абалды сактоо',history:'Абалдардын тарыхы',note:'Өзгөртүү FLEX QA үчүн гана. PMS жана төлөмдөр өзгөрбөйт.'},en:{NORMAL:'Normal mode',GRACE:'Grace period',GRACE_EXPIRED:'Grace period ended',SUSPENDED:'Suspended',CANCELLED:'Cancelled',SUSPEND:'Suspend',RESUME:'Resume',CANCEL:'Cancel',reason:'Reason for action',end:'Grace end (exclusive)',save:'Save state',history:'State history',note:'FLEX QA state only. PMS access and payments are unchanged.'}})[state.lang];
+}
+function lifecycleControl(x){
+ if(!x.activated_at||!x.lifecycle_state)return '';
+ const l=lifecycleLabels(),h=x.lifecycle_history||[];
+ const actions=x.lifecycle_state==='CANCELLED'?[]:x.lifecycle_state==='SUSPENDED'?['RESUME','CANCEL']:x.lifecycle_state==='NORMAL'?['GRACE','SUSPEND','CANCEL']:['GRACE','SUSPEND','RESUME','CANCEL'];
+ const history=h.length?'<details><summary>'+safe(l.history)+'</summary>'+h.map(e=>'<p>'+safe(date(e.created_at))+' · '+safe(l[e.action])+' · '+safe(e.reason)+(e.grace_end_exclusive?' · '+safe(e.grace_end_exclusive):'')+'</p>').join('')+'</details>':'';
+ return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label>'+safe(l.end)+'<input type="date" name="grace_end_exclusive"></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
+}
+async function saveLifecycle(form){
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]'),d=new FormData(form),action=String(d.get('action'));
+ if(form.dataset.hotel!==state.hotelId)return;
+ button.disabled=true;
+ try{await saveQaCatalogAction('qa-subscription-lifecycle',{hotel_id:form.dataset.hotel,agreement_id:form.dataset.agreement,expected_revision:Number(form.dataset.revision),action,reason:String(d.get('reason')).trim(),grace_end_exclusive:action==='GRACE'?String(d.get('grace_end_exclusive')):null});await render();}
+ catch(e){status.textContent=e.message;button.disabled=false;}
+}
 function subscriptionLifecycleCell(x){
  const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED, term=subscriptionTermLabels();
  const termText=term[x.term_state]?'<br>'+safe(term[x.term_state])+(x.term_state==='CURRENT'?' · '+safe(x.term_days_remaining)+' '+safe(term.days):''):'';
- return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+(x.state==='ACTIVE_SYNTHETIC'?'':'<br>'+safe(l.off))+activationControl(x)+termText;
+ return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+(x.state==='ACTIVE_SYNTHETIC'?'':'<br>'+safe(l.off))+activationControl(x)+termText+lifecycleControl(x);
 }
 function subscriptionFinanceLabels(){
  return ({ru:{title:'Тестовый остаток',next:'Следующий период (проект)',pending:'Нужно подтверждение условий',newOffer:'Требуется новое предложение; продление не выполнено',creditWarning:'Есть незачтённая переплата и задолженность'},kg:{title:'Тесттик калдык',next:'Кийинки мөөнөт (долбоор)',pending:'Шарттарды ырастоо керек',newOffer:'Жаңы сунуш керек; мөөнөт узартылган жок',creditWarning:'Эсепке алынбаган ашыкча төлөм жана карыз бар'},en:{title:'Test balance',next:'Next term (proposal)',pending:'Terms acceptance required',newOffer:'New offer required; renewal not executed',creditWarning:'Unapplied credit and outstanding balance coexist'}})[state.lang];
@@ -1247,6 +1264,7 @@ async function submitCommercialPrice(form){
  catch(err){status.textContent=err.message;button.disabled=false;}
 }
 main.addEventListener('submit',e=>{
+ if(e.target.classList.contains('qa-lifecycle-form')){e.preventDefault();saveLifecycle(e.target);return;}
  if(e.target.id==='partner-proposal-form'){e.preventDefault();savePartnerProposal(e.target);return;}
  if(e.target.classList.contains('investment-projection-form')){e.preventDefault();runInvestmentProjection(e.target);return;}
  if(e.target.id==='investor-plan-form'){e.preventDefault();saveInvestorPlan(e.target);return;}

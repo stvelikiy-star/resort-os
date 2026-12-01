@@ -1119,6 +1119,56 @@ async def activate_synthetic_subscription(payload: AgreementVersionKey, request:
             return {**dict(row), "state": "ACTIVE_SYNTHETIC", "payments_enabled": False}
 
 
+class QASubscriptionLifecycleAction(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    hotel_id: uuid.UUID
+    agreement_id: uuid.UUID
+    expected_revision: int = Field(strict=True,ge=0,le=2147483646)
+    action: str = Field(pattern=r"^(GRACE|SUSPEND|RESUME|CANCEL)$")
+    reason: str = Field(min_length=1,max_length=500)
+    grace_end_exclusive: date | None = None
+
+
+@app.post("/v1/platform/qa-subscription-lifecycle",status_code=201)
+async def qa_subscription_lifecycle(payload: QASubscriptionLifecycleAction,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            active=await conn.fetchval("""SELECT 1 FROM flex_qa_subscription_activations
+                WHERE agreement_id=$1 AND hotel_id=$2""",payload.agreement_id,payload.hotel_id)
+            if not active:
+                raise HTTPException(404,detail="Activated QA subscription not found")
+            rows=await conn.fetch("""SELECT agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_at,created_by
+                FROM flex_qa_subscription_lifecycle WHERE agreement_id=$1 AND hotel_id=$2
+                ORDER BY revision DESC LIMIT 1""",payload.agreement_id,payload.hotel_id)
+            last=rows[0] if rows else None
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and all(last[k]==getattr(payload,k) for k in ("action","reason","grace_end_exclusive")):
+                return {**dict(last),"enforcement":"OFF","payments_enabled":False}
+            if revision!=payload.expected_revision:
+                raise HTTPException(409,detail="Subscription state changed; reload")
+            prior=last["action"] if last else "RESUME"
+            allowed={"RESUME":{"GRACE","SUSPEND","CANCEL"},"GRACE":{"GRACE","SUSPEND","RESUME","CANCEL"},
+                     "SUSPEND":{"RESUME","CANCEL"},"CANCEL":set()}
+            if payload.action not in allowed[prior]:
+                raise HTTPException(409,detail="Subscription transition not allowed")
+            today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+            if payload.action=="GRACE":
+                if payload.grace_end_exclusive is None or payload.grace_end_exclusive<=today:
+                    raise HTTPException(422,detail="Specify a future exclusive grace end date")
+            elif payload.grace_end_exclusive is not None:
+                raise HTTPException(422,detail="Grace end date is only valid for a grace action")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_subscription_lifecycle
+                (agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7)
+                RETURNING agreement_id,hotel_id,revision,action,grace_end_exclusive,reason,created_at,created_by""",
+                payload.agreement_id,payload.hotel_id,revision+1,payload.action,payload.grace_end_exclusive,payload.reason,principal.subject_id)
+            return {**dict(saved),"enforcement":"OFF","payments_enabled":False}
+
+
 @app.get("/v1/platform/subscription-plans")
 async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1144,6 +1194,11 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
             by_agreement={}
             for event in events:
                 by_agreement.setdefault(event["agreement_id"],[]).append(synthetic_cash_event(event))
+            lifecycle=await conn.fetch("""SELECT agreement_id,revision,action,grace_end_exclusive,reason,created_at,created_by
+                FROM flex_qa_subscription_lifecycle WHERE hotel_id=$1 ORDER BY agreement_id,revision""",hotel_id)
+            history={}
+            for event in lifecycle:
+                history.setdefault(event["agreement_id"],[]).append(dict(event))
             result=[]
             today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
             for row in rows:
@@ -1170,6 +1225,15 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                     trial_state=trial_state,
                     trial_days_remaining=max(0,(end-today).days) if trial_state=="ACTIVE" else 0,
                     subscription_activated=False,payments_enabled=False)
+                lifecycle_history=history.get(data["agreement_id"],[])
+                latest=lifecycle_history[-1] if lifecycle_history else None
+                lifecycle_state="NOT_ACTIVATED" if not data["activated_at"] else "NORMAL"
+                if latest:
+                    lifecycle_state={"RESUME":"NORMAL","SUSPEND":"SUSPENDED","CANCEL":"CANCELLED",
+                        "GRACE":"GRACE" if latest["grace_end_exclusive"]>today else "GRACE_EXPIRED"}[latest["action"]]
+                data.update(lifecycle_state=lifecycle_state,lifecycle_revision=latest["revision"] if latest else 0,
+                    lifecycle_history=lifecycle_history,
+                    grace_end_exclusive=latest["grace_end_exclusive"] if latest else None)
                 data.update(test_finance=None,renewal_preview=None)
                 if data["accepted_at"]:
                     events_for_plan=by_agreement.get(data["agreement_id"],[])
