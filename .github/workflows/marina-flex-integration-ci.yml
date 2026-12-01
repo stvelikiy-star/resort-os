@@ -238,6 +238,8 @@ jobs:
           test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 37)"
           test "$(psql -X -Atqc 'SELECT disposition FROM flex_schema_migrations WHERE migration_id=9')" = SKIPPED_PAYMENT_FREEZE
           test "$(psql -X -Atqc 'SELECT count(*) FROM flex_confirmed_payments')" = 0
+      - name: Verify frozen-settlement database security from PostgreSQL catalogs
+        run: psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -d flex_ci -f scripts/marina_flex_pg_catalog_contract.sql
       - name: Check documented acceptance migration pin and rehearse rollback
         run: |
           test "$(git hash-object docs/flex/sql/0032_flex_documented_acceptance.sql)" = 889abc423f2c50bd5c0951fa46cc2fe4b8772173
