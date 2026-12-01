@@ -168,3 +168,6 @@ Extended existing versioned hotel-rules JSON and owner board to 13 topics, addin
 
 ## 2026-12-01 — questionnaire operational PMS catalogue
 Added authenticated read-only property-scoped catalogue endpoint, existing room types and open nonexpired direct rate periods, bounded results, explicit no availability guarantee. Owner questionnaire reads live data on load/refresh and Inbox AI draft context reads same catalogue. No inventory/tariff writes, no public site publication or automatic sending. Added existing isolated E2E catalogue contract assertions; runtime verification pending.
+
+## 2026-12-01 — original launch scope restored
+Owner directed completion of the existing release before new functions. Deferred expanded onboarding questionnaire and PMS catalogue integration from candidate; implementation remains recoverable at 0e5f86f44e30269fad27e7755a856f6f96e2df85 and 307d35b00363e0d73a1ed64e3c3ca3697161a3a2. Restored four executable/test files exactly to d8658e975b2286cd498c6435d99758a2e8d2358a. Existing hotel rules, existing AI knowledge, and prior mobile dependency remediation remain. No historical migration or production data changed. Addresses release truth drift and browser selector regression at 307d35b. Current runtime acceptance still required.

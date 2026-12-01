@@ -41,22 +41,7 @@ type Rules = {
   review_google_url: string;
   review_2gis_url: string;
   review_yandex_url: string;
-  room_descriptions: string;
-  rate_information: string;
-  facilities_information: string;
-  activities_information: string;
-  extra_services_information: string;
-  event_information: string;
-  offers_information: string;
-  media_information: string;
-  public_contact_information: string;
-  map_information: string;
-  hotel_story: string;
-  public_marketing_information: string;
-  booking_information: string;
-  ai_guest_service_information: string;
 };
-type Catalog = { availability_verified: boolean; truncated: boolean; room_types: {code:string;name:string;adults:number;children:number;area:string|null}[]; rates: {room_code:string;label:string;valid_from:string;valid_to:string;price:string;currency:string;meal:string}[] };
 type State = { property_name: string; version: number; rules: Rules; updated_at: string | null };
 type Topic = { title: string; explanation: string; fields: { key: keyof Rules; label: string; hint: string; rows?: number }[] };
 const topics: Topic[] = [
@@ -104,36 +89,6 @@ const topics: Topic[] = [
     { key: "review_yandex_url", label: "Ссылка на отзывы Яндекс Карт", hint: "Публичная ссылка на карточку этого отеля" },
     { key: "additional_information", label: "Дополнительные сведения", hint: "Подтверждённые факты, не вошедшие в другие поля", rows: 4 },
   ] },
-  { title: "06 · Номера и проживание", explanation: "Описания для сайта и ИИ. Фактические номера, наличие и тарифы ведутся в PMS.", fields: [
-    { key: "room_descriptions", label: "Категории номеров и оснащение", hint: "Название, количество, площадь, вместимость, кровати, вид, санузел, отопление, техника, кухня, удобства", rows: 5 },
-    { key: "rate_information", label: "Условия тарифов", hint: "Будни, выходные, сезон, дети, допместо, минимум ночей, скидки; актуальные суммы — в тарифах PMS", rows: 5 },
-  ] },
-  { title: "07 · Инфраструктура и развлечения", explanation: "Укажите только действующие возможности.", fields: [
-    { key: "facilities_information", label: "Инфраструктура территории", hint: "Бассейны, SPA, пляж, площадки, беседки, парковка, залы, Wi-Fi; график и условия", rows: 5 },
-    { key: "activities_information", label: "Развлечения и экскурсии", hint: "Маршруты, прогулки, прокат, экскурсии, возрастные ограничения", rows: 5 },
-  ] },
-  { title: "08 · Дополнительные услуги", explanation: "Описание доступных услуг; фактические цены и заказы — в справочниках PMS.", fields: [
-    { key: "extra_services_information", label: "Дополнительные услуги", hint: "Трансфер, прачечная, оформление, фотосессии, мероприятия, длительность, условия заказа", rows: 5 },
-    { key: "event_information", label: "Свадьбы и корпоративные мероприятия", hint: "Вместимость, площадки, условия, питание", rows: 5 },
-  ] },
-  { title: "09 · Акции и специальные предложения", explanation: "Условия действующих предложений; не обещайте неподтверждённые скидки.", fields: [
-    { key: "offers_information", label: "Акции и пакеты", hint: "Семейные, романтические, сезонные, корпоративные предложения; даты и ограничения", rows: 5 },
-  ] },
-  { title: "10 · Фото и видео", explanation: "Только публичные ссылки на материалы, без ключей доступа и персональных данных.", fields: [
-    { key: "media_information", label: "Фотографии и видео", hint: "Ссылки на логотип, фасады, номера, ресторан, территорию, сезонные фотографии и видео", rows: 5 },
-  ] },
-  { title: "11 · Контакты и геолокация", explanation: "Публикуемые контакты конкретной гостиницы.", fields: [
-    { key: "public_contact_information", label: "Дополнительные контакты", hint: "Телефон, WhatsApp, почта, социальные сети, Booking, Airbnb, Островок", rows: 5 },
-    { key: "map_information", label: "Карты и транспорт", hint: "Ссылки Google Maps/2GIS, расстояния, дорога, общественный транспорт", rows: 5 },
-  ] },
-  { title: "12 · Маркетинг и позиционирование", explanation: "Факты для публичного представления гостиницы.", fields: [
-    { key: "hotel_story", label: "История, концепция и преимущества", hint: "Год открытия, история, особенности, аудитория, сезонность, вместимость", rows: 5 },
-    { key: "public_marketing_information", label: "Позиционирование и достижения", hint: "Слоган, подтверждённые преимущества, награды, особенности отдыха", rows: 5 },
-  ] },
-  { title: "13 · Онлайн-бронирование и ИИ", explanation: "Настройки работы с гостями; не заменяют разрешения на автоматические операции.", fields: [
-    { key: "booking_information", label: "Порядок онлайн-бронирования", hint: "Категории, правила подтверждения, допуслуги, сроки ответа, языки обслуживания", rows: 5 },
-    { key: "ai_guest_service_information", label: "Вопросы гостей и дополнительные предложения", hint: "Типовые вопросы, ответы, предложения услуг, нестандартные ситуации", rows: 5 },
-  ] },
 ];
 const fieldLimits: Partial<Record<keyof Rules, number>> = {
   late_cancellation_penalty: 400, no_show_policy: 400, children_policy: 600,
@@ -148,26 +103,10 @@ const fieldLimits: Partial<Record<keyof Rules, number>> = {
   payment_methods_info: 600, quiet_hours_policy: 500,
   booking_contact_policy: 800, ai_faq: 3000, ai_escalation_policy: 1000,
   review_google_url: 500, review_2gis_url: 500, review_yandex_url: 500,
-  room_descriptions: 4000,
-  rate_information: 1800,
-  facilities_information: 3000,
-  activities_information: 2000,
-  extra_services_information: 3000,
-  event_information: 1600,
-  offers_information: 2000,
-  media_information: 3000,
-  public_contact_information: 1800,
-  map_information: 1400,
-  hotel_story: 2000,
-  public_marketing_information: 1800,
-  booking_information: 1800,
-  ai_guest_service_information: 2400,
 };
-const important: (keyof Rules)[] = ["hotel_short_description", "location_address", "official_contact", "reception_hours", "checkin_instructions", "meal_policy", "included_services", "booking_contact_policy", "ai_faq", "ai_escalation_policy", "room_descriptions", "rate_information", "facilities_information", "extra_services_information", "hotel_story", "public_contact_information", "booking_information"];
+const important: (keyof Rules)[] = ["hotel_short_description", "location_address", "official_contact", "reception_hours", "checkin_instructions", "meal_policy", "included_services", "booking_contact_policy", "ai_faq", "ai_escalation_policy"];
 
 export default function HotelRulesBoard() {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [catalogError, setCatalogError] = useState("");
   const [state, setState] = useState<State | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
   const [busy, setBusy] = useState(false);
@@ -192,15 +131,7 @@ export default function HotelRulesBoard() {
       setLoading(false);
     }
   }
-  async function loadCatalog() {
-    setCatalogError(""); setCatalog(null);
-    try {
-      const response = await fetch("/core/api/v1/admin/hotel-rules/catalog", {cache:"no-store"});
-      if (!response.ok) throw new Error("Не удалось получить справочники PMS");
-      setCatalog(await response.json());
-    } catch { setCatalogError("Справочники PMS недоступны. Цены и наличие не подтверждены."); }
-  }
-  useEffect(() => { void load(); void loadCatalog(); }, []);
+  useEffect(() => { void load(); }, []);
   function change<K extends keyof Rules>(key: K, value: Rules[K]) {
     setRules(old => old ? { ...old, [key]: value } : old);
     setNotice("");
@@ -224,7 +155,7 @@ export default function HotelRulesBoard() {
       }
       const updated: State = await response.json();
       setState(updated); setRules(updated.rules); setSavedSnapshot(JSON.stringify(updated.rules));
-      setNotice("Анкета сохранена. Разрешённые сведения доступны MARINA AI и черновикам ответов гостям. Тарифы и наличие обновляются в PMS.");
+      setNotice("Сохранено. MARINA AI будет использовать обновлённые правила в следующих ответах.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ошибка сохранения");
     } finally { setBusy(false); }
@@ -241,11 +172,11 @@ export default function HotelRulesBoard() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [changed]);
 
-  if (!state || !rules) return <main className="work-shell management-shell fl2-hotel-rules"><h1>О гостинице · анкета и база знаний MARINA AI</h1><p>{error || (loading ? "Загружаем правила…" : "Нет данных")}</p><button className="btn" onClick={() => void load()}>Обновить</button></main>;
+  if (!state || !rules) return <main className="work-shell management-shell fl2-hotel-rules"><h1>Правила и знания отеля для MARINA AI</h1><p>{error || (loading ? "Загружаем правила…" : "Нет данных")}</p><button className="btn" onClick={() => void load()}>Обновить</button></main>;
   return <main className="work-shell management-shell fl2-hotel-rules">
-    <div className="work-header"><div><p className="eyebrow">MARINA SMART · Настройки</p><h1>О гостинице · анкета и база знаний MARINA AI</h1>
+    <div className="work-header"><div><p className="eyebrow">MARINA SMART · Настройки</p><h1>Правила и знания отеля для MARINA AI</h1>
       <p className="subtitle">База знаний гостиницы «{state.property_name}». MARINA AI читает сохранённые проверенные правила именно этого объекта. Оплаты и действующие брони не изменяются.</p></div></div>
-    <div className="hotel-knowledge-status"><strong>Заполненность основных сведений: {filled} из {important.length}</strong><span>{changed ? "Есть несохранённые изменения" : "Изменения сохранены"} · версия {state.version}</span><progress max={important.length} value={filled} aria-label="Заполненность основных сведений" /><small>Это подсказка по заполнению, не гарантия правильности ответов AI.</small></div>
+    <div className="hotel-knowledge-status"><strong>Основные сведения: {filled} из {important.length}</strong><span>{changed ? "Есть несохранённые изменения" : "Изменения сохранены"} · версия {state.version}</span><progress max={important.length} value={filled} aria-label="Заполненность основных сведений" /><small>Это подсказка по заполнению, не гарантия правильности ответов AI.</small></div>
     {error && <div className="error-box" role="alert">{error}</div>}
     {notice && <p role="status">{notice}</p>}
     <form onSubmit={save} className="management-form">
@@ -264,26 +195,10 @@ export default function HotelRulesBoard() {
       <h2>Отмена бронирования</h2>
       <label><span>Бесплатная отмена за сколько дней до заезда?</span><input type="number" min="0" max="365" placeholder="Не установлено" value={rules.free_cancellation_days ?? ""} onChange={e => change("free_cancellation_days", e.target.value===""?null:Number(e.target.value))} /></label>
         </div>}
-        {activeTopic === 5 && <div className="hotel-knowledge-payment">
-          <h3>Действующие справочники PMS</h3>
-          <p>Номера и тарифы обновляются из PMS. Это не проверка свободных номеров на даты гостя.</p>
-          <button type="button" className="btn" onClick={() => void loadCatalog()}>Обновить из PMS</button>
-          {catalogError && <p role="alert">{catalogError}</p>}
-          {!catalog && !catalogError && <p>Загружаем справочники…</p>}
-          {catalog && <div>
-            {catalog.truncated && <p>Показана часть каталога. Полный перечень — в настройках PMS.</p>}
-            {!catalog.room_types.length && <p>Категории с настроенными номерами отсутствуют.</p>}
-            {catalog.room_types.map(room => <section key={room.code}>
-              <h4>{room.name}</h4><p>Взрослых: {room.adults} · детей: {room.children}{room.area ? " · " + room.area : ""}</p>
-              {catalog.rates.filter(rate => rate.room_code===room.code).map((rate,i) => <p key={rate.room_code+rate.valid_from+":"+i}>{rate.valid_from} — {rate.valid_to}: {rate.price} {rate.currency} · {rate.meal}</p>)}
-              {!catalog.rates.some(rate => rate.room_code===room.code) && <p>Нет открытого актуального тарифа.</p>}
-            </section>)}
-          </div>}
-        </div>}
         {topics[activeTopic].fields.map(item => <label key={item.key} className="management-form-wide"><span>{item.label}</span><textarea maxLength={fieldLimits[item.key]} rows={item.rows || 2} value={String(rules[item.key] ?? "")} onChange={e => change(item.key, e.target.value)} placeholder={item.hint} /><small>{String(rules[item.key] ?? "").length} / {fieldLimits[item.key]} символов</small></label>)}
       </section>
       <p className="subtitle">Важно: эти сведения используются для информирования и ответов MARINA AI. Автоматическое удержание денег, возврат или изменение старых броней здесь не включаются.</p>
-      <div className="management-modal-actions"><button type="button" className="btn" onClick={() => { if (!changed || window.confirm("Отменить все несохранённые изменения?")) void load(); }} disabled={busy || loading}>Отменить изменения</button><button className="btn primary" type="submit" disabled={busy || !changed}>{busy ? "Сохраняем…" : "Сохранить анкету"}</button></div>
+      <div className="management-modal-actions"><button type="button" className="btn" onClick={() => { if (!changed || window.confirm("Отменить все несохранённые изменения?")) void load(); }} disabled={busy || loading}>Отменить изменения</button><button className="btn primary" type="submit" disabled={busy || !changed}>{busy ? "Сохраняем…" : "Сохранить знания и правила"}</button></div>
     </form>
   </main>;
 }
