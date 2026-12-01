@@ -47,18 +47,20 @@ jobs:
           set -euo pipefail
           for test_file in \
             marina_flex_migration_runner_test.py \
-            marina_flex_foundation_contract_test.py \
             marina_flex_control_plane_auth_test.py \
             marina_flex_pricing_contract_test.py \
             marina_flex_billing_contract_test.py \
             marina_flex_subscription_contract_test.py \
             marina_flex_qr_provider_contract_test.py \
             marina_flex_renewal_decision_test.py \
-            marina_flex_finance_simulation_test.py \
             marina_flex_partner_earnings_contract_test.py
           do
             python "scripts/$test_file"
           done
+      - name: Pytest bundled FLEX foundation, finance and disposable-target guard
+        run: |
+          python -m pip install --disable-pip-version-check pytest==8.3.5
+          python -m pytest -q apps/flex-api-qa/test/contracts/test_foundation.py apps/flex-api-qa/test/contracts/test_finance_simulation.py apps/flex-api-qa/test/contracts/test_guard.py
       - name: Keep historical Release RC Truth untouched
         run: |
           test -f scripts/verify_marina_november_release_boundary.py

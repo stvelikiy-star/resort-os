@@ -35,3 +35,8 @@ No defect closure or workflow change from this stage. Earlier records remain int
 | MARINA FLEX Integrated QA Restore and Scope | 46629977751 | SUCCESS |
 | MARINA FLEX Console Read-Only CI | 46629977811 | SUCCESS |
 | MARINA FLEX Catalog & Drafts P0 CI | 46629977795 | SUCCESS |
+
+
+## Stage 3.1 — bundled API pytest contracts (CODE READY, CI pending)
+
+Existing four database-backed HTTP suites already exercise authenticated/unauthenticated access, cross-hotel scope, roles, invalid inputs and idempotent writes where applicable. Do not duplicate mutable fixtures. Added pytest classes reusing every existing assertion against the **shipped** app package, checked by conftest; the four existing CI database jobs now invoke them once with the same fixture and role, pinned pytest only in CI. Foundation and finance_simulation are pure modules, not HTTP routers; their existing domain tests run against bundled modules in the integration job. Added nine fail-closed tests for local-only fixture DSN, runtime role, explicit opt-in and matched owner target; no cloud connection is attempted. Scope guard extended only for explicitly named test files, rejects unrelated files. Existing frozen migrations unchanged. No claim that the complete per-endpoint negative matrix is covered: gap review and new targeted cases remain stage 3.1 work, exact new-head CI pending. Stage 3.2 not started. New files: test/contracts/ (nine explicitly named files), five FLEX workflows, FLEX scope guard, append-only report. No runtime changes.
