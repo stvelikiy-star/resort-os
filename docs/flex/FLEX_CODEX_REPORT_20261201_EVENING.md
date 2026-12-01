@@ -40,3 +40,13 @@ No defect closure or workflow change from this stage. Earlier records remain int
 ## Stage 3.1 — bundled API pytest contracts (CODE READY, CI pending)
 
 Existing four database-backed HTTP suites already exercise authenticated/unauthenticated access, cross-hotel scope, roles, invalid inputs and idempotent writes where applicable. Do not duplicate mutable fixtures. Added pytest classes reusing every existing assertion against the **shipped** app package, checked by conftest; the four existing CI database jobs now invoke them once with the same fixture and role, pinned pytest only in CI. Foundation and finance_simulation are pure modules, not HTTP routers; their existing domain tests run against bundled modules in the integration job. Added nine fail-closed tests for local-only fixture DSN, runtime role, explicit opt-in and matched owner target; no cloud connection is attempted. Scope guard extended only for explicitly named test files, rejects unrelated files. Existing frozen migrations unchanged. No claim that the complete per-endpoint negative matrix is covered: gap review and new targeted cases remain stage 3.1 work, exact new-head CI pending. Stage 3.2 not started. New files: test/contracts/ (nine explicitly named files), five FLEX workflows, FLEX scope guard, append-only report. No runtime changes.
+
+
+## Stage 3.1 — exact-head pytest evidence and boundary coverage
+Baseline 4e3892f8dc4d577f0e0a8480bcb99e5dcff50e7c: 27/27 returned workflow runs successful. Actual pytest logs:
+- Catalog admin: run 46631041020 job 142585331942: 20 passed.
+- Control plane: run 46631041076 job 142585331963: 7 passed.
+- Onboarding: run 46631040897 job 142585331056: 8 passed.
+- Partner portal and projection: run 46631040899 job 142585331414: 8 passed.
+- Foundation, finance simulation and local fixture guard: run 46631040878 job 142585331683: 36 passed.
+Total 79; pure modules have no HTTP routes. Read-only routes use repeatable reads rather than write idempotency; forbidden hotel access intentionally returns 404 to avoid disclosure. Existing catalog test_18 confirms CREDIT_APPLY, overapplication 422, replay, cash conservation and freeze. Extended the shipped HTTP tests for malformed UUID, repeated reads, anonymous partner summary, invalid period and cross-hotel journal write/replay. Added tests are CODE READY; no claim of red-before/green-after because these are coverage gaps, not yet reproduced implementation defects. New CI required before 3.1 acceptance. No runtime or migration changes. Stage 3.2 not started.

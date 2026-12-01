@@ -10,5 +10,15 @@ class TestPartnerPortal(contract.ScopedCommercialParticipants):
         super().setUpClass()
 
 
+    def test_read_replay_and_unauthorized_summary(self):
+        self.assertEqual(self.client.get("/v1/platform/partner-earnings-summary").status_code, 401)
+        path = "/v1/partner/me/earnings?period=month"
+        first = self.get(path, "sales-1")
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(self.get(path, "sales-1").json(), first.json())
+        self.assertEqual(self.get("/v1/platform/partner-earnings-summary?period=invalid",
+                                  "administrator", mfa=True).status_code, 422)
+
+
 class TestInvestmentProjection(contract.InvestmentProjectionTest):
     pass
