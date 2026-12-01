@@ -20,6 +20,7 @@ SAFE_PATHS = (
     re.compile(r"^apps/flex-console/(?:auth/(?:first-invite|mfa-bridge)\.mjs|public/enroll\.(?:js|html)|test/first-login-postgres\.mjs)$"),
     re.compile(r"^apps/flex-console/(?:package\-lock\.json|public/marina-smart-logo\.webp)$"),
     re.compile(r"^apps/flex-api-qa/(?:index\.py|requirements\.txt|vercel\.json|app/(?:__init__|flex_(?:control_plane|foundation|partner_portal|onboarding|catalog_admin|finance_simulation))\.py|test/test_neon_probe\.py)$"),
+    re.compile(r"^apps/flex-api-qa/test/contracts/(?:conftest|_flex_contract_support|test_(?:catalog_admin|control_plane|onboarding|partner_portal|foundation|finance_simulation|guard))\.py$"),
     re.compile(r"^scripts/marina_flex_[A-Za-z0-9_.-]+$"),
     re.compile(r"^services/api/app/flex_[A-Za-z0-9_]+\.py$"),
     re.compile(r"^services/api/requirements-flex-control\.txt$"),
@@ -82,6 +83,9 @@ def run() -> int:
         assert not safe_file("apps/flex-api-qa/app/pms_holds.py", "A")
         assert safe_file("apps/flex-api-qa/requirements.txt", "A")
         assert safe_file("apps/flex-api-qa/test/test_neon_probe.py", "A")
+        assert safe_file("apps/flex-api-qa/test/contracts/test_catalog_admin.py", "A")
+        assert not safe_file("apps/flex-api-qa/test/contracts/.env", "A")
+        assert not safe_file("apps/flex-api-qa/test/contracts/test_pms.py", "A")
         assert not safe_file("apps/flex-api-qa/.env", "A")
         assert not safe_file("apps/admin/app/page.tsx", "A")
         assert not safe_file("apps/flex-console/.env", "A")

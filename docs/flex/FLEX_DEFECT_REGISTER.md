@@ -38,3 +38,32 @@ No defect closed merely because code exists. No unrelated repo or active cloud c
 ## 2026-11-26 — Stage 1 acceptance and Stage 2 preparation
 - FLEX-010 independent recovery ACCEPTED; see PR #614 comments 7183379783, 7183470973 and Ubuntu evidence. FLEX-018–021 integrated candidate TEST PASS, merged (42/42); full cloud UX deferred to Stage 8 as planned.
 - FLEX-004 password-mode customer acceptance CODE READY in Stage 2 candidate. Existing QA password gate reused; no Production or permission expansion, no new MFA. CI and cloud acceptance pending. FLEX-005 cloud owner fixture still open. FLEX-001/002 current cloud update not authorized; 0026–0031 pending active database, isolated rehearsal PASS.
+
+
+## 2026-12-01 evening — audit task stage 1 (append-only)
+
+Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHub PR #628 is already merged, not an open draft. New task forbids live Neon/Vercel access, so historical cloud observations are explicitly not fresh verification. No defect closed merely on code presence or a green workflow.
+
+| FLEX | Status | Commit / run evidence | Scope and remaining gap |
+|---|---|---|---|
+| FLEX-001 | ACCEPTED (historical deployment only) | cf69a68 / #628; 46627387702 | Prior session verified both deployed SHA and HTTP 200. No live reinspection in this task; full cloud acceptance NOT RUN. |
+| FLEX-002 | TEST PASS; historically applied | 543fdb9 / #625; 46627387952 job 142572572277 | 37 records, 36 applied, 0009 skipped historically; disposable runner repeat 0 pending. Current cloud registry NOT VERIFIED. |
+| FLEX-003 | TEST PASS (disposable only) | cf69a68; 46627387702 job 142572569710 | Browser owner acceptance and administrator documented acceptance stored once. Current runtime membership NOT VERIFIED. |
+| FLEX-004 | TEST PASS | cf69a68; 46627387702 job 142572569710 | Password-mode documented acceptance and TOTP owner path; activation after reload. No production permission change. |
+| FLEX-005 | OPEN | cf69a68; 46627387664 job 142572570220 | Invite and password login PASS in disposable fixture. Owner deliberately disabled by earlier owner decision; no provisioning allowed. |
+| FLEX-006 | CODE READY | cf69a68 / #628; 46627387702 job 142572569710 | 0032/0033 and summary/lifecycle UI. Activation after reload PASS; full allowed/forbidden transition matrix NOT RUN. |
+| FLEX-007 | TEST PASS (disposable invoice contract only) | cf69a68; 46627387789; 46627387952 job 142572573179 | 0037 reader; invoice contract 179.20, cash 200, refund 30, debt 9.20, discrepancy 0. Real issuance remains frozen. |
+| FLEX-008 | OPEN | cf69a68 / #628; 46627387702 job 142572569710 | Two hotel offers; synthetic journal 61000, receipts 65000, refund 9000, debt 5000 after reload. Active cloud two-hotel finance NOT RUN. |
+| FLEX-009 | OPEN | cf69a68; 46627387702 job 142572569710; 46627387711 | Launch offer 36000 + setup 25000, slot 1/50 tested; paid finalization explicitly frozen. |
+| FLEX-010 | NOT RUN (current cloud restore) | cf69a68; 46627387952 job 142572573179 | Independent disposable PostgreSQL restore PASS. Prior cloud snapshot snap-holy-heart-ba93cmic exists historically; fresh independent cloud restore not evidenced. |
+| FLEX-011 | CODE READY | cf69a68; 0026; 46627388013; 46627387702 | CREDIT_APPLY present; refund and conservation tests PASS. Explicit credit-application regression and live acceptance not established from inspected logs. |
+| FLEX-012 | CODE READY | cf69a68; 0025/0026; 46627387702 job 142572569710 | Persisted replay, partial refund and zero discrepancy PASS. Exhaustive sequence/refund-limit SQL negative matrix remains NOT RUN. |
+| FLEX-013 | CODE READY | cf69a68; 0027–0029; 46627387950 job 142572570188 | Agent assignments/employment and scoped earnings workflow PASS; flat 7000/500 scenario not earned commission; detailed accrual requirements unresolved. |
+| FLEX-014 | CODE READY | cf69a68; 0030/0036; 46627387950 job 142572570188 | Investor plan and synthetic financial events schema included in successful isolation workflow; exhaustive lifecycle/payout math and live acceptance NOT RUN. |
+| FLEX-015 | CODE READY | cf69a68; 0031/0034/0035; 46627387950 job 142572570188 | Partner proposal/contract/financial events schema included; full operation matrix and active acceptance NOT RUN. |
+| FLEX-016 | CODE READY | cf69a68 / #625; 46627387702 | Commercial analytics route exists; full metric reconciliation and cloud acceptance NOT RUN; actual profit unknown. |
+| FLEX-017 | OPEN | cf69a68; 46627387664 job 142572570220 | PASS 390 ru, 820 kg, 1440 en; not complete role × locale × theme × viewport matrix. |
+| FLEX-018 | TEST PASS | cf69a68; 46627387952 job 142572572717; 46627387664 | Bundle/scope workflow PASS; byte parity gate to be checked/extended in stage 3.4. |
+| FLEX-019 | TEST PASS (existing route contract only) | cf69a68; 46627387702 job 142572570522; 46627387990 | Admin API and JWT/control plane contracts PASS. Exhaustive flag matrix not yet proved. |
+| FLEX-020 | OPEN | cf69a68; 46627387664 job 142572570220 | Canonical recovery, one-time token, session revocation and bound login PASS; complete #590 residual comparison pending stage 5. |
+| FLEX-021 | OPEN | cf69a68; 46627387664 job 142572570220 | Bound login and invitation/TOTP PASS; complete #588 residual comparison pending stage 5. |

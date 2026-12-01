@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { handleFlexIdentity, identityReadiness } from './auth/identity-gate.mjs';
+import { handleFlexIdentity, identityReadiness, consoleSecurityHeaders } from './auth/identity-gate.mjs';
 import {createMfaSigner} from './auth/mfa-bridge.mjs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -16,7 +16,8 @@ const apiAudience = process.env.FLEX_API_AUDIENCE || '';
 const apiOrigin = (process.env.FLEX_API_ORIGIN || '').replace(/\/$/, '');
 const partnerApiOrigin = (process.env.FLEX_PARTNER_API_ORIGIN || apiOrigin).replace(/\/$/, '');
 const rawSecret = process.env.FLEX_SESSION_KEY || '';
-const qaEnvironment = process.env.FLEX_ENVIRONMENT === 'qa';
+const productionEnvironment = process.env.FLEX_ENVIRONMENT === 'production' || process.env.VERCEL_ENV === 'production';
+const qaEnvironment = process.env.FLEX_ENVIRONMENT === 'qa' && !productionEnvironment;
 const onboardingApiOrigin = (process.env.FLEX_ONBOARDING_API_ORIGIN || '').replace(/\/$/, '');
 const qaOnboarding = qaEnvironment && process.env.FLEX_ENABLE_QA_ONBOARDING === 'true' && Boolean(onboardingApiOrigin);
 const qaLinking = qaOnboarding && process.env.FLEX_ENABLE_QA_LINKING === 'true';
@@ -24,11 +25,11 @@ const catalogAdminApiOrigin = (process.env.FLEX_CATALOG_ADMIN_API_ORIGIN || '').
 const qaCatalogAdmin = qaEnvironment && process.env.FLEX_ENABLE_QA_CATALOG_DRAFTS === 'true' && Boolean(catalogAdminApiOrigin);
 
 const secret = rawSecret ? Buffer.from(rawSecret, 'base64') : null;
-const oidcConfigured = Boolean(publicOrigin && issuer && clientId && apiAudience && apiOrigin && partnerApiOrigin && secret?.length === 32);
+const oidcConfigured = !productionEnvironment && Boolean(publicOrigin && issuer && clientId && apiAudience && apiOrigin && partnerApiOrigin && secret?.length === 32);
 const mfaSigner=createMfaSigner(process.env);
 const bridgeConfigured=Boolean(mfaSigner && identityReadiness(process.env).ready &&
   publicOrigin===new URL(process.env.BETTER_AUTH_URL).origin && apiOrigin && secret?.length===32);
-const configured=oidcConfigured || bridgeConfigured;
+const configured=!productionEnvironment && (oidcConfigured || bridgeConfigured);
 const localOrigin = publicOrigin === 'http://127.0.0.1:' + port || publicOrigin === 'http://localhost:' + port;
 if (configured && (!publicOrigin.startsWith('https://') && !localOrigin)) throw new Error('FLEX_PUBLIC_ORIGIN must use HTTPS outside localhost');
 if (configured && (![...(oidcConfigured?[issuer]:[]), apiOrigin, partnerApiOrigin].every(v => v.startsWith('https://') || (localOrigin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(v))))) {
@@ -42,7 +43,7 @@ if (qaCatalogAdmin && !(catalogAdminApiOrigin.startsWith('https://') ||
   throw new Error('FLEX QA catalog admin requires a trusted HTTPS origin');
 const secureCookie = publicOrigin.startsWith('https://');
 const cookies = { login: 'flex_login', session: 'flex_session' };
-const noStore = { 'Cache-Control': 'no-store, private', 'Pragma': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
+const noStore = consoleSecurityHeaders(publicOrigin);
 
 function json(res, status, body, headers={}) { res.writeHead(status, { ...noStore, 'Content-Type':'application/json; charset=utf-8', ...headers }); res.end(JSON.stringify(body)); }
 function redirect(res, location, headers={}) { res.writeHead(302, { ...noStore, Location:location, ...headers }); res.end(); }
@@ -536,8 +537,7 @@ async function staticFile(res, pathname) {
   const f=files[pathname]; if(!f) return json(res,404,{error:'NOT_FOUND'});
   const data=await readFile(join(root,'public',f));
   const mime=f.endsWith('.js')?'application/javascript; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8';
-  const csp="default-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'";
-  res.writeHead(200,{...noStore,'Content-Type':mime,'Content-Security-Policy':csp});
+  res.writeHead(200,{...noStore,'Content-Type':mime});
   res.end(data);
 }
 export async function handler(req,res) {

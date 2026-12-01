@@ -122,6 +122,21 @@ def run():
         # Successful login immediately navigates away. Check the cookie and server-side
         # role in the new document instead of reading the discarded response body.
         assert verified.value.status == 200, ("login challenge", verified.value.status)
+        # The actual identity response (including the bound session cookies)
+        # must carry the same security policy as the static Console.
+        auth_headers = verified.value.headers
+        assert auth_headers.get("x-content-type-options") == "nosniff"
+        assert auth_headers.get("x-frame-options") == "DENY"
+        assert auth_headers.get("referrer-policy") == "no-referrer"
+        assert auth_headers.get("cross-origin-resource-policy") == "same-origin"
+        assert "camera=()" in auth_headers.get("permissions-policy", "")
+        assert "frame-ancestors 'none'" in auth_headers.get("content-security-policy", "")
+        assert "no-store" in auth_headers.get("cache-control", "")
+        assert "private" in auth_headers.get("cache-control", "")
+        assert auth_headers.get("pragma") == "no-cache"
+        if ORIGIN.startswith("https://"):
+            assert auth_headers.get("strict-transport-security") == "max-age=31536000"
+
         expect(page.locator(f'[data-hotel="{HOTEL_A}"]')).to_be_visible(timeout=15000)
         if PASSWORD_MODE:
             expect(page.locator("#flex-identity-totp")).to_have_count(0)

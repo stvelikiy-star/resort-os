@@ -102,7 +102,9 @@ jobs:
           FLEX_TEST_DB_OWNER_URL: postgresql://flex_ci:flex_ci_ci_only@localhost:5432/flex_ci
           FLEX_ENVIRONMENT: qa
           FLEX_ENABLE_QA_CATALOG_DRAFTS: "true"
-        run: python scripts/marina_flex_catalog_admin_http_test.py
+        run: |
+          python -m pip install --disable-pip-version-check pytest==8.3.5
+          FLEX_DISPOSABLE_HTTP_TESTS=1 python -m pytest -q apps/flex-api-qa/test/contracts/test_catalog_admin.py
       - name: Verify new draft table hidden from other readers
         run: |
           psql -X -v ON_ERROR_STOP=1 -Atqc "

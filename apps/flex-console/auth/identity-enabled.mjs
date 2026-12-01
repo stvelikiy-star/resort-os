@@ -7,7 +7,7 @@ import pg from 'pg';
 import {verifiedLogin} from './mfa-bridge.mjs';
 import {hashPassword} from 'better-auth/crypto';
 import {redeemFirstInvite,resendOwnerInvite} from './first-invite.mjs';
-import {identityReadiness} from './identity-gate.mjs';
+import {identityReadiness,consoleSecurityHeaders} from './identity-gate.mjs';
 export const passwordMode=()=>process.env.FLEX_ENVIRONMENT==='qa' && process.env.VERCEL_ENV==='preview' && process.env.FLEX_QA_PASSWORD_LOGIN==='true';
 async function sendAccountMail(to, subject, text) {
   const key=process.env.FLEX_RESEND_API_KEY;
@@ -52,6 +52,12 @@ export function createFlexAuthConfig({database,baseURL}) {
 // Neon pooled connections reject the 'options=-c search_path' startup
 // parameter. The dedicated runtime login has a DB-scoped search_path
 // configured on the server; prove it before serving any identity request.
+// Copy response headers without collapsing multiple Set-Cookie fields.
+function secureIdentityResponse(response) {
+  const headers=new Headers(response.headers);
+  for(const [key,value] of Object.entries(consoleSecurityHeaders())) headers.set(key,value);
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 let handlerPromise;
 async function getHandler() {
   if(!identityReadiness(process.env).ready) throw Error('FLEX_IDENTITY_NOT_READY');
@@ -73,7 +79,7 @@ async function getHandler() {
          row.schema!=='flex_auth' || row.commercial_access!==false)
         throw Error('FLEX_AUTH_DATABASE_SCOPE_INVALID');
       const auth=createFlexAuthConfig({database,baseURL:process.env.BETTER_AUTH_URL});
-      return {database,auth,handler:toNodeHandler(auth)};
+      return {database,auth,handler:toNodeHandler(async request=>secureIdentityResponse(await auth.handler(request)))};
     } catch (err) {
       await database.end();
       throw err;
@@ -89,7 +95,7 @@ export async function handleEnabledIdentity(req,res,issueSessionCookie) {
   const {database,handler,auth}=await getHandler();
   const identityPath=new URL(req.url,'http://localhost').pathname;
   if(identityPath==='/api/identity/first-invite' || identityPath==='/api/identity/resend-owner-invite'){
-    const respond=(code)=>{res.writeHead(code,{'Cache-Control':'no-store'});return res.end();};
+    const respond=(code)=>{res.writeHead(code,consoleSecurityHeaders());return res.end();};
     if(req.method!=='POST') return respond(405);
     if(req.headers.origin!==new URL(process.env.BETTER_AUTH_URL).origin ||
        req.headers['content-type']?.split(';')[0]!=='application/json') return respond(403);
@@ -120,7 +126,7 @@ export async function handleEnabledIdentity(req,res,issueSessionCookie) {
   const path=req.url.split('?')[0];
   if(issueSessionCookie && (path==='/api/identity/two-factor/verify-totp' || (passwordMode() && path==='/api/identity/sign-in/email'))){
     const origin=new URL(process.env.BETTER_AUTH_URL).origin;
-    return toNodeHandler(request=>verifiedLogin(auth,request,origin,issueSessionCookie,passwordMode()))(req,res);
+    return toNodeHandler(async request=>secureIdentityResponse(await verifiedLogin(auth,request,origin,issueSessionCookie,passwordMode())))(req,res);
   }
   if(path==='/api/identity/reset-password' && req.method==='POST'){
     // Preserve Better Auth behavior; log bounded categories, never credentials.
@@ -131,7 +137,7 @@ export async function handleEnabledIdentity(req,res,issueSessionCookie) {
         const known=['INVALID_TOKEN','TOKEN_EXPIRED','INVALID_RESET_TOKEN','RESET_PASSWORD_TOKEN_EXPIRED','PASSWORD_TOO_SHORT','PASSWORD_TOO_LONG','INVALID_PASSWORD','PASSWORD_VALIDATION_FAILED','INVALID_ORIGIN','FORBIDDEN'];
         console.warn('FLEX_RESET_REJECTED',response.status,known.includes(body?.code)?body.code:'OTHER');
       }
-      return response;
+      return secureIdentityResponse(response);
     })(req,res);
   }
   return handler(req,res);

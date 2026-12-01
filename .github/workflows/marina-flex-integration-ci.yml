@@ -47,23 +47,45 @@ jobs:
           set -euo pipefail
           for test_file in \
             marina_flex_migration_runner_test.py \
-            marina_flex_foundation_contract_test.py \
             marina_flex_control_plane_auth_test.py \
             marina_flex_pricing_contract_test.py \
             marina_flex_billing_contract_test.py \
             marina_flex_subscription_contract_test.py \
             marina_flex_qr_provider_contract_test.py \
             marina_flex_renewal_decision_test.py \
-            marina_flex_finance_simulation_test.py \
             marina_flex_partner_earnings_contract_test.py
           do
             python "scripts/$test_file"
           done
+      - name: Pytest bundled FLEX foundation, finance and disposable-target guard
+        run: |
+          python -m pip install --disable-pip-version-check pytest==8.3.5
+          python -m pytest -q apps/flex-api-qa/test/contracts/test_foundation.py apps/flex-api-qa/test/contracts/test_finance_simulation.py apps/flex-api-qa/test/contracts/test_guard.py
       - name: Keep historical Release RC Truth untouched
         run: |
           test -f scripts/verify_marina_november_release_boundary.py
           python scripts/verify_marina_november_release_boundary.py --self-test
           echo "Historical November Release RC Truth stays a separate NO-GO for main."
+
+  local-http-launcher:
+    name: FLEX local launcher on fresh loopback PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install local launcher prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          python -m pip install --disable-pip-version-check -r services/api/requirements-flex-control.txt pytest==8.3.5
+      - name: Execute the same local launcher for all four HTTP suites
+        run: python scripts/marina_flex_local_http_tests.py --suite all
 
   clean-install-and-recovery:
     name: FLEX PostgreSQL bootstrap, backup and restore acceptance
@@ -236,6 +258,8 @@ jobs:
           test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 37)"
           test "$(psql -X -Atqc 'SELECT disposition FROM flex_schema_migrations WHERE migration_id=9')" = SKIPPED_PAYMENT_FREEZE
           test "$(psql -X -Atqc 'SELECT count(*) FROM flex_confirmed_payments')" = 0
+      - name: Verify frozen-settlement database security from PostgreSQL catalogs
+        run: psql -X -h 127.0.0.1 -v ON_ERROR_STOP=1 -d flex_ci -f scripts/marina_flex_pg_catalog_contract.sql
       - name: Check documented acceptance migration pin and rehearse rollback
         run: |
           test "$(git hash-object docs/flex/sql/0032_flex_documented_acceptance.sql)" = 889abc423f2c50bd5c0951fa46cc2fe4b8772173

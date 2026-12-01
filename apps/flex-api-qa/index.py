@@ -34,8 +34,13 @@ sys.path.insert(0, str(_BUNDLE_ROOT))
 from app import flex_control_plane, flex_partner_portal, flex_onboarding, flex_catalog_admin
 
 
+def _isolated_qa() -> bool:
+    return (os.environ.get("FLEX_ENVIRONMENT") == "qa"
+            and os.environ.get("VERCEL_ENV") != "production")
+
+
 def _qa_flag(name: str) -> bool:
-    return os.environ.get("FLEX_ENVIRONMENT") == "qa" and os.environ.get(name) == "true"
+    return _isolated_qa() and os.environ.get(name) == "true"
 
 
 _ENABLE_ONBOARDING = _qa_flag("FLEX_ENABLE_QA_ONBOARDING")
@@ -94,7 +99,7 @@ _CATALOG_READ_ONLY = {
     "/v1/platform/catalog/skus/{sku}/versions",
     "/v1/platform/subscription-drafts",
 }
-if os.environ.get("FLEX_ENVIRONMENT") == "qa":
+if _isolated_qa():
     _ROUTES.append(flex_catalog_admin.app)
 _seen = set()
 for source in _ROUTES:
@@ -131,7 +136,7 @@ FROM pg_roles r WHERE r.rolname=current_user
 
 
 def qa_dsn() -> str:
-    if os.environ.get("FLEX_ENVIRONMENT") != "qa":
+    if not _isolated_qa():
         raise ValueError("Not an isolated FLEX QA environment")
     dsn = os.environ.get("FLEX_DATABASE_URL", "")
     if not dsn:
