@@ -1769,8 +1769,9 @@ async def partner_proposals(request: Request,principal: PlatformPrincipal=Depend
             partners=await conn.fetch("SELECT subject_id,active FROM flex_platform_memberships WHERE role='PARTNER' ORDER BY subject_id")
             hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE status IN ('PENDING','ACTIVE') ORDER BY display_name,id")
             proposals=await conn.fetch("SELECT * FROM flex_qa_partner_proposals ORDER BY partner_subject_id,hotel_id,revision DESC")
+            events=await conn.fetch("SELECT * FROM flex_qa_partner_contract_events ORDER BY proposal_id,revision")
             return {"partners":[dict(p) for p in partners],"hotels":[dict(h) for h in hotels],
-                "proposals":[dict(p) for p in proposals],"payouts_enabled":False}
+                "proposals":[dict(p) for p in proposals],"contract_events":[dict(e) for e in events],"payouts_enabled":False}
 
 
 @app.post("/v1/platform/partner-proposals",status_code=201)
@@ -1795,6 +1796,58 @@ async def create_partner_proposal(payload: PartnerProposalRequest,request: Reque
             row=await conn.fetchrow("""INSERT INTO flex_qa_partner_proposals(partner_subject_id,hotel_id,revision,hotel_name_snapshot,title,terms_text,created_by)
                 VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *""",payload.partner_subject_id,payload.hotel_id,revision+1,hotel,payload.title,payload.terms_text,principal.subject_id)
             return {**dict(row),"payouts_enabled":False}
+
+
+class PartnerContractEventRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    proposal_id: uuid.UUID
+    hotel_id: uuid.UUID
+    expected_revision: int=Field(strict=True,ge=0,le=2147483646)
+    action: str=Field(pattern=r"^(RECORD_DOCUMENT|END)$")
+    document_ref: str=Field(min_length=1,max_length=180)
+    effective_on: date
+
+
+@app.post("/v1/platform/partner-contract-events",status_code=201)
+async def append_partner_contract_event(payload: PartnerContractEventRequest,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await commercial_hotel_lock(conn,payload.hotel_id)
+            proposal=await conn.fetchrow("""SELECT p.* FROM flex_qa_partner_proposals p
+                JOIN flex_platform_memberships m ON m.subject_id=p.partner_subject_id
+                WHERE p.id=$1 AND p.hotel_id=$2 AND m.role='PARTNER' AND m.active""",payload.proposal_id,payload.hotel_id)
+            if not proposal:
+                raise HTTPException(404,detail="Partner proposal unavailable")
+            last=await conn.fetchrow("""SELECT * FROM flex_qa_partner_contract_events
+                WHERE proposal_id=$1 ORDER BY revision DESC LIMIT 1""",payload.proposal_id)
+            revision=last["revision"] if last else 0
+            if last and revision==payload.expected_revision+1 and all(last[k]==getattr(payload,k) for k in ("action","document_ref","effective_on")):
+                return {**dict(last),"hotel_id":payload.hotel_id,"payouts_enabled":False,"legal_signature_verified":False}
+            if revision!=payload.expected_revision:
+                raise HTTPException(409,detail="Contract history changed")
+            today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+            if payload.effective_on>today:
+                raise HTTPException(422,detail="Future document dates are not recorded as effective")
+            if payload.action=="RECORD_DOCUMENT":
+                if last:
+                    raise HTTPException(409,detail="Create a new proposal version for a new document")
+                other=await conn.fetchval("""SELECT EXISTS(SELECT 1 FROM flex_qa_partner_proposals p
+                    JOIN LATERAL (SELECT action FROM flex_qa_partner_contract_events
+                    WHERE proposal_id=p.id ORDER BY revision DESC LIMIT 1) e ON true
+                    WHERE p.hotel_id=$1 AND p.partner_subject_id=$2 AND e.action='RECORD_DOCUMENT')""",
+                    payload.hotel_id,proposal["partner_subject_id"])
+                if other:
+                    raise HTTPException(409,detail="End existing documented version first")
+            elif not last or last["action"]!="RECORD_DOCUMENT" or payload.effective_on<last["effective_on"]:
+                raise HTTPException(409,detail="No matching current document or invalid end date")
+            saved=await conn.fetchrow("""INSERT INTO flex_qa_partner_contract_events
+                (proposal_id,revision,action,document_ref,effective_on,created_by)
+                VALUES($1,$2,$3,$4,$5,$6) RETURNING *""",
+                payload.proposal_id,revision+1,payload.action,payload.document_ref,payload.effective_on,principal.subject_id)
+            return {**dict(saved),"hotel_id":payload.hotel_id,"payouts_enabled":False,"legal_signature_verified":False}
 
 
 @app.get("/v1/platform/commercial-center")

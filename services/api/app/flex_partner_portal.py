@@ -309,5 +309,9 @@ async def own_partner_proposals(request: Request,principal: PlatformPrincipal=De
             await conn.execute("SET LOCAL ROLE flex_identity_reader")
             rows=await conn.fetch("""SELECT id,partner_subject_id,hotel_id,revision,hotel_name_snapshot,title,terms_text,state,created_at
                 FROM flex_qa_partner_proposals WHERE partner_subject_id=$1 ORDER BY hotel_id,revision DESC""",principal.subject_id)
-            return {"role":"PARTNER","proposals":[dict(p) for p in rows],"payouts_enabled":False,
+            events=await conn.fetch("""SELECT proposal_id,revision,action,document_ref,effective_on,created_at
+                FROM flex_qa_partner_contract_events WHERE proposal_id=ANY($1::uuid[])
+                ORDER BY proposal_id,revision""",[p["id"] for p in rows])
+            return {"role":"PARTNER","proposals":[dict(p) for p in rows],"contract_events":[dict(e) for e in events],
+                "payouts_enabled":False,"legal_signature_verified":False,
                 "actual_paid_kg":None,"outstanding_payable_kg":None}
