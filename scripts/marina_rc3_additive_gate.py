@@ -52,7 +52,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
     "apps/admin/components/AdminShell.tsx": "2bac782bea9ad54eb0834a2a6ad2eefe5ff09fa3",
     "apps/admin/components/ServicePointsBoard.tsx": "b7a7206128a101b568768967cc4fe2a5819ea658",
-    "apps/web/next.config.mjs": "5eedb02cafad773aaabfe5fadcb9f7f2688b81eb",
+    "apps/web/next.config.mjs": "7967fdd3f35bd7c0728f25ca186f5b5e667b0c08",
     "apps/staff/next.config.mjs": "1a8ed5202dbd87a39419255d73166b71be7c951f",
     "apps/admin/next.config.mjs": "e934e4810ffd0e0e8d168243aa547d3f72a4c4a2",
     ".github/workflows/pms-owner-grid-ci.yml": "a7116c08c25b280adcbdcb3af2f02c8ae724f3bc",
