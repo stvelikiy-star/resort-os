@@ -1081,16 +1081,6 @@ function agentTermsPanel(r){
  if(!a)return '';
  return agentEmploymentSummary(a)+agentForecastPanel(a)+'<section class="panel"><h2>'+safe(l.terms)+'</h2><div class="grid two">'+kv(l.salary,money(a.monthly_salary,'KGS'))+kv(l.connection,money(a.connection_fee,'KGS'))+kv(l.addon,money(a.monthly_addon_fee,'KGS'))+kv(l.target,a.monthly_target)+'</div>'+info(l.eligible,'info')+'</section><section class="panel"><h2>'+safe(l.assigned)+'</h2>'+(h.length?table([t('hotel'),t('status'),t('periodStart')],h.map(x=>'<tr><td>'+safe(x.display_name)+'</td><td>'+safe(x.status)+'</td><td>'+safe(date(x.assigned_at))+'</td></tr>')):empty(t('noData')))+'</section>';
 }
-function hotelCardTabs(){
- const admin=state.me?.role==='SUPER_ADMIN';
- const sections=[['overview','hotelTabOverview'],['subscription','subscription'],['finance','hotelTabFinance'],['usage','hotelTabUsage']];
- if(admin)sections.push(['relations','hotelTabRelations'],['history','hotelTabHistory']);
- const valid=sections.some(x=>x[0]===state.hotelTab);
- if(!valid)state.hotelTab='overview';
- return '<nav class="toolbar" aria-label="'+safe(t('selected'))+'">'+sections.map(([key,label])=>
-   '<button type="button" data-hotel-tab="'+key+'" class="'+(state.hotelTab===key?'primary':'outline')+'" aria-current="'+(state.hotelTab===key?'page':'false')+'">'+safe(t(label))+'</button>').join('')+'</nav>';
-}
-
 function hotelWorkflowLabels(){
  return ({ru:{title:'Работа с гостиницей',note:'Выберите сохранённое предложение и продолжайте с его текущего этапа. Операции в режиме QA не изменяют доступ к PMS и реальные расчёты.',offer:'Тариф',agreement:'Договор',approval:'Согласование',acceptance:'Подтверждение клиента',activation:'Активация в QA',finance:'Тестовые расчёты',pending:'Ожидает',done:'Готово',createOffer:'Подготовить тариф',openAgreement:'Открыть выбранный договор',createAgreement:'Оформить договор',openPlan:'Перейти к подписке',openFinance:'Открыть журнал договора',openAll:'Все договоры',selectedMissing:'Выбранное предложение отсутствует. Откройте список договоров.',preview:'Предварительный счёт',stage:'Следующее действие',none:'Нет коммерческих предложений. Подготовьте первое предложение для этой гостиницы.',total:'Всего по условиям',name:'Гостиница',status:'Статус карточки',testOnly:'Только QA',notAccepted:'Подтвердите условия договора, чтобы открыть журнал.',noOffer:'Выбранный тариф не готов для оформления договора.'},kg:{title:'Мейманкана менен иштөө',note:'Сакталган сунушту тандап, учурдагы кадамдан улантыңыз. QA аракеттери PMS укуктарын жана чыныгы эсептешүүлөрдү өзгөртпөйт.',offer:'Тариф',agreement:'Келишим',approval:'Макулдашуу',acceptance:'Кардардын ырастоосу',activation:'QA активдештирүү',finance:'Тесттик эсептешүү',pending:'Күтүүдө',done:'Даяр',createOffer:'Тариф даярдоо',openAgreement:'Тандалган келишимди ачуу',createAgreement:'Келишим түзүү',openPlan:'Жазылууга өтүү',openFinance:'Келишимдин журналын ачуу',openAll:'Бардык келишимдер',selectedMissing:'Тандалган сунуш табылган жок. Келишимдердин тизмесин ачыңыз.',preview:'Алдын ала эсеп',stage:'Кийинки аракет',none:'Коммерциялык сунуш жок. Мейманкана үчүн биринчи сунушту даярдаңыз.',total:'Шарттар боюнча жалпы сумма',name:'Мейманкана',status:'Карточканын абалы',testOnly:'QA гана',notAccepted:'Журналды ачуу үчүн келишим шарттарын ырастоо керек.',noOffer:'Тандалган тариф келишим түзүүгө даяр эмес.'},en:{title:'Hotel workflow',note:'Choose a saved offer and continue at its current stage. QA operations do not alter PMS access or real settlement.',offer:'Tariff',agreement:'Agreement',approval:'Internal review',acceptance:'Customer acceptance',activation:'QA activation',finance:'Test settlement',pending:'Pending',done:'Recorded',createOffer:'Prepare tariff',openAgreement:'Open selected agreement',createAgreement:'Prepare agreement',openPlan:'Open subscription',openFinance:'Open agreement journal',openAll:'All agreements',selectedMissing:'Selected offer unavailable. Open the agreement list.',preview:'Invoice preview',stage:'Next action',none:'No commercial offers yet. Prepare the first offer for this hotel.',total:'Contract total',name:'Hotel',status:'Hotel status',testOnly:'QA only',notAccepted:'Accept the agreement terms before opening its journal.',noOffer:'Selected offer is not eligible for agreement creation.'}})[state.lang];
 }
@@ -1125,6 +1115,16 @@ async function openHotelWorkflow(button,tab){
   if(row)row.scrollIntoView({block:'center',behavior:'smooth'});
  }
 }
+function hotelCardTabs(){
+ const admin=state.me?.role==='SUPER_ADMIN';
+ const sections=[['overview','hotelTabOverview'],['subscription','subscription'],['finance','hotelTabFinance'],['usage','hotelTabUsage']];
+ if(admin)sections.push(['relations','hotelTabRelations'],['history','hotelTabHistory']);
+ const valid=sections.some(x=>x[0]===state.hotelTab);
+ if(!valid)state.hotelTab='overview';
+ return '<nav class="toolbar" aria-label="'+safe(t('selected'))+'">'+sections.map(([key,label])=>
+   '<button type="button" data-hotel-tab="'+key+'" class="'+(state.hotelTab===key?'primary':'outline')+'" aria-current="'+(state.hotelTab===key?'page':'false')+'">'+safe(t(label))+'</button>').join('')+'</nav>';
+}
+
 async function hotelDetail(){
  const id=state.hotelId;
  if(!/^[0-9a-fA-F-]{36}$/.test(id||'')) return heading(t('noSelected'))+empty(t('noSelected'));
