@@ -150,3 +150,6 @@ Revalidate exact full/partial refund bindings with existing SQL proof functions;
 
 ## 2026-12-01 — period close preparation: journal integrity
 Added per-entry debit/credit integrity checks, including reversals, invalid lines and missing entries, tenant/date scope, elapsed property-local period check, and explicit preparation status. Does not authorize or persist a sealed period; recognized profit remains unavailable. No migration, cash write or production change. Runtime acceptance pending.
+
+## 2026-12-01 — immutable period review snapshots (zz146)
+Added property-scoped OWNER-only immutable diagnostic review snapshots for elapsed date ranges, exact replay, and history listing. Snapshot is explicitly not a sealed period and cannot claim recognized profit. Registry 71 migrations, 127 critical constraints; historical SQL unchanged. SQL SHA256 e2338b902168f892c2d12a3fb28fafc21774993fb8bae5bc9186d421f4b8b487. Runtime acceptance pending. No live deployment or actual close.

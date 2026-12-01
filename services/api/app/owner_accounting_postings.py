@@ -1001,6 +1001,75 @@ async def period_coverage_view(request:Request,from_date:date=Query(),to_date:da
 
 
 
+class PeriodReview(PostingAction):
+    from_date: date
+    to_date: date
+
+
+def period_review_view(row):
+    snapshot=row["snapshot"]
+    if isinstance(snapshot,str):
+        snapshot=json.loads(snapshot)
+    return {"id":str(row["id"]),"from_date":row["fromDate"].isoformat(),
+            "to_date":row["toDate"].isoformat(),"reviewed_by_id":str(row["reviewedById"]),
+            "created_at":row["createdAt"].isoformat(),"reason":row["reason"],
+            "status":"REVIEW_SNAPSHOT_NOT_CLOSED","snapshot":snapshot}
+
+
+@router.post("/period-reviews",status_code=201)
+async def create_period_review(body:PeriodReview,request:Request,user=Depends(owner_only)):
+    """Persist an immutable diagnostic snapshot; does not close the period."""
+    posting_guard()
+    if body.from_date>body.to_date or (body.to_date-body.from_date).days>366:
+        raise HTTPException(422,detail={"code":"ACCOUNTING_PERIOD_INVALID"})
+    async with request.app.state.db.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read"):
+            pid=await trusted_property_id(conn,user)
+            actor=uuid.UUID(str(user["id"]))
+            prior=await conn.fetchrow(
+                'SELECT * FROM owner_accounting_period_reviews WHERE "propertyId"=$1 AND id=$2',pid,body.id)
+            if prior:
+                if (prior["reviewedById"]!=actor or prior["fromDate"]!=body.from_date
+                    or prior["toDate"]!=body.to_date or prior["reason"]!=body.reason):
+                    raise HTTPException(409,detail={"code":"OWNER_PERIOD_REVIEW_CONFLICT"})
+                return {**period_review_view(prior),"already_processed":True}
+            tz=await conn.fetchval('SELECT timezone FROM properties WHERE id=$1',pid)
+            if not tz:
+                raise HTTPException(503,detail={"code":"PROPERTY_TIMEZONE_UNAVAILABLE"})
+            day=await conn.fetchval("SELECT owner_finance_property_day($1)",pid)
+            if day is None or body.to_date>=day:
+                raise HTTPException(409,detail={"code":"PERIOD_NOT_ELAPSED"})
+            snapshot=await period_coverage(conn,pid,body.from_date,body.to_date,tz)
+            try:
+                row=await conn.fetchrow(
+                    """INSERT INTO owner_accounting_period_reviews
+                       (id,"propertyId","reviewedById","fromDate","toDate",reason,snapshot)
+                       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
+                       ON CONFLICT(id) DO NOTHING RETURNING *""",
+                    body.id,pid,actor,body.from_date,body.to_date,body.reason,
+                    json.dumps(snapshot))
+            except (asyncpg.CheckViolationError,asyncpg.SerializationError) as exc:
+                raise HTTPException(409,detail={"code":"OWNER_PERIOD_REVIEW_CONFLICT"}) from exc
+            if row is None:
+                raise HTTPException(409,detail={"code":"OWNER_PERIOD_REVIEW_CONFLICT"})
+            return {**period_review_view(row),"already_processed":False}
+
+
+@router.get("/period-reviews")
+async def list_period_reviews(request:Request,from_date:date=Query(),to_date:date=Query(),
+                              user=Depends(owner_only)):
+    posting_guard()
+    if from_date>to_date or (to_date-from_date).days>366:
+        raise HTTPException(422,detail={"code":"ACCOUNTING_PERIOD_INVALID"})
+    async with request.app.state.db.acquire() as conn:
+        pid=await trusted_property_id(conn,user)
+        rows=await conn.fetch(
+            """SELECT * FROM owner_accounting_period_reviews
+               WHERE "propertyId"=$1 AND "fromDate"=$2 AND "toDate"=$3
+               ORDER BY "createdAt" DESC,id LIMIT 50""",pid,from_date,to_date)
+        return {"items":[period_review_view(row) for row in rows],"period_sealed":False}
+
+
 class PartialRefundReview(PostingAction):
     reservation_id: uuid.UUID
     payment_id: uuid.UUID
