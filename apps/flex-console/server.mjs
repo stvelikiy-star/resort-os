@@ -16,7 +16,8 @@ const apiAudience = process.env.FLEX_API_AUDIENCE || '';
 const apiOrigin = (process.env.FLEX_API_ORIGIN || '').replace(/\/$/, '');
 const partnerApiOrigin = (process.env.FLEX_PARTNER_API_ORIGIN || apiOrigin).replace(/\/$/, '');
 const rawSecret = process.env.FLEX_SESSION_KEY || '';
-const qaEnvironment = process.env.FLEX_ENVIRONMENT === 'qa';
+const productionEnvironment = process.env.FLEX_ENVIRONMENT === 'production' || process.env.VERCEL_ENV === 'production';
+const qaEnvironment = process.env.FLEX_ENVIRONMENT === 'qa' && !productionEnvironment;
 const onboardingApiOrigin = (process.env.FLEX_ONBOARDING_API_ORIGIN || '').replace(/\/$/, '');
 const qaOnboarding = qaEnvironment && process.env.FLEX_ENABLE_QA_ONBOARDING === 'true' && Boolean(onboardingApiOrigin);
 const qaLinking = qaOnboarding && process.env.FLEX_ENABLE_QA_LINKING === 'true';
@@ -24,11 +25,11 @@ const catalogAdminApiOrigin = (process.env.FLEX_CATALOG_ADMIN_API_ORIGIN || '').
 const qaCatalogAdmin = qaEnvironment && process.env.FLEX_ENABLE_QA_CATALOG_DRAFTS === 'true' && Boolean(catalogAdminApiOrigin);
 
 const secret = rawSecret ? Buffer.from(rawSecret, 'base64') : null;
-const oidcConfigured = Boolean(publicOrigin && issuer && clientId && apiAudience && apiOrigin && partnerApiOrigin && secret?.length === 32);
+const oidcConfigured = !productionEnvironment && Boolean(publicOrigin && issuer && clientId && apiAudience && apiOrigin && partnerApiOrigin && secret?.length === 32);
 const mfaSigner=createMfaSigner(process.env);
 const bridgeConfigured=Boolean(mfaSigner && identityReadiness(process.env).ready &&
   publicOrigin===new URL(process.env.BETTER_AUTH_URL).origin && apiOrigin && secret?.length===32);
-const configured=oidcConfigured || bridgeConfigured;
+const configured=!productionEnvironment && (oidcConfigured || bridgeConfigured);
 const localOrigin = publicOrigin === 'http://127.0.0.1:' + port || publicOrigin === 'http://localhost:' + port;
 if (configured && (!publicOrigin.startsWith('https://') && !localOrigin)) throw new Error('FLEX_PUBLIC_ORIGIN must use HTTPS outside localhost');
 if (configured && (![...(oidcConfigured?[issuer]:[]), apiOrigin, partnerApiOrigin].every(v => v.startsWith('https://') || (localOrigin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(v))))) {

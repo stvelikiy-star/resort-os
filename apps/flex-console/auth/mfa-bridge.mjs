@@ -1,7 +1,7 @@
 import {createPrivateKey,randomUUID,sign} from 'node:crypto';
 
 export function createMfaSigner(env){
-  if(env.FLEX_ENVIRONMENT!=='qa'||env.FLEX_MFA_BRIDGE_ENABLED!=='true')return null;
+  if(env.FLEX_ENVIRONMENT!=='qa'||env.VERCEL_ENV==='production'||env.FLEX_MFA_BRIDGE_ENABLED!=='true')return null;
   const {FLEX_MFA_PRIVATE_KEY: pem,FLEX_MFA_KEY_ID: kid,BETTER_AUTH_URL: origin,FLEX_API_AUDIENCE: audience}=env;
   if(!/^[A-Za-z0-9_-]{2,80}$/.test(kid||'') || !origin || new URL(origin).protocol!=='https:' || !audience)
     throw Error('Incomplete MFA issuer settings');

@@ -11,7 +11,7 @@ function validDatabase(value, env) {
   } catch { return false; }
 }
 export function identityReadiness(env=process.env) {
-  if(env.FLEX_ENVIRONMENT!=='qa'||env.FLEX_AUTH_ENABLED!=='true') return {ready:false,reason:'DISABLED'};
+  if(env.FLEX_ENVIRONMENT!=='qa'||env.VERCEL_ENV==='production'||env.FLEX_AUTH_ENABLED!=='true') return {ready:false,reason:'DISABLED'};
   if(env.FLEX_AUTH_SCHEMA_READY!=='true') return {ready:false,reason:'SCHEMA_NOT_ACCEPTED'};
   try {
     const u=new URL(env.BETTER_AUTH_URL);
