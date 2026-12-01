@@ -67,6 +67,26 @@ jobs:
           python scripts/verify_marina_november_release_boundary.py --self-test
           echo "Historical November Release RC Truth stays a separate NO-GO for main."
 
+  local-http-launcher:
+    name: FLEX local launcher on fresh loopback PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install local launcher prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          python -m pip install --disable-pip-version-check -r services/api/requirements-flex-control.txt pytest==8.3.5
+      - name: Execute the same local launcher for all four HTTP suites
+        run: python scripts/marina_flex_local_http_tests.py --suite all
+
   clean-install-and-recovery:
     name: FLEX PostgreSQL bootstrap, backup and restore acceptance
     runs-on: ubuntu-latest
