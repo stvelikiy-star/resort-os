@@ -810,6 +810,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                 JOIN owner_revenue_accounting_certifications c
                   ON c."propertyId"=b."propertyId" AND c.id=b."certificateId"
                 WHERE b."propertyId"=$1 AND b."paymentId"=x.id
+                  AND b."paymentId"=owner_revenue_refund_payment_id(b."propertyId",b."correctionEventId",c."reviewedById")
                   AND owner_revenue_certificate_current(c)
                   AND (owner_zero_revenue_certificate_current(c)
                        OR EXISTS(
@@ -822,6 +823,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                            AND q."sourceType"='REVENUE_SOURCE' AND q."sourceId"=e.id
                            AND p."accountingDate"=e."serviceDate"
                            AND p."policyVersion"=c."policyVersion"
+                           AND (NOT owner_package_source_requires_split(c."propertyId",c."sourceEventId")
+                                OR owner_package_posting_lines_match(c."propertyId",p.id,c))
                            AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
                              WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
                                AND rev.action='REVERSE')
@@ -830,9 +833,14 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
            )
            SELECT count(*) FILTER(WHERE in_period)::int AS refund_payment_expected,
                   count(*) FILTER(WHERE in_period AND verified)::int AS refund_payment_verified,
-                  count(*) FILTER(WHERE NOT dated)::int AS refund_undated_count
+                  count(*) FILTER(WHERE NOT dated)::int AS refund_undated_count,
+                  COALESCE(sum("amountKgs") FILTER(WHERE in_period),0) AS refund_payment_expected_amount_kgs,
+                  COALESCE(sum("amountKgs") FILTER(WHERE in_period AND verified),0) AS refund_payment_verified_amount_kgs,
+                  COALESCE(sum("amountKgs") FILTER(WHERE in_period AND NOT verified),0) AS refund_payment_unverified_amount_kgs,
+                  COALESCE(sum("amountKgs") FILTER(WHERE NOT dated),0) AS refund_undated_amount_kgs
            FROM evidence""",pid,from_date,to_date,tz)
-    counts.update(dict(refunds))
+    counts.update({key: int(value) if key.endswith("_amount_kgs") else value
+                   for key,value in dict(refunds).items()})
     partial=await conn.fetchrow(
         """WITH evidence AS (
              SELECT x."amountKgs",EXISTS(
@@ -840,6 +848,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                JOIN owner_revenue_accounting_certifications c
                  ON c."propertyId"=b."propertyId" AND c.id=b."certificateId"
                WHERE b."propertyId"=x."propertyId" AND b."partialRefundEventId"=x.id
+                 AND b."partialRefundEventId"=owner_revenue_partial_refund_event_id(b."propertyId",b."correctionEventId",c."reviewedById")
                  AND owner_revenue_certificate_current(c)
                  AND (owner_zero_revenue_certificate_current(c) OR EXISTS(
                    SELECT 1 FROM owner_accounting_postings p
@@ -851,6 +860,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                      AND q."sourceType"='REVENUE_SOURCE' AND q."sourceId"=e.id
                      AND p."accountingDate"=e."serviceDate"
                      AND p."policyVersion"=c."policyVersion"
+                     AND (NOT owner_package_source_requires_split(c."propertyId",c."sourceEventId")
+                          OR owner_package_posting_lines_match(c."propertyId",p.id,c))
                      AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
                        WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
                          AND rev.action='REVERSE')

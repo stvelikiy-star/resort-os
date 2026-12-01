@@ -144,3 +144,6 @@ At 6dac6f016bd45d7ff792b031b6932f3ad2d37787, observed 90 successful and 6 runnin
 
 ## 2026-12-01 — package posting reconciliation diagnostic
 Added property/date-bound expected, verified and unverified package posting counts using current certificate, exact unreversed posting, matching policy and accounting date, and existing SQL line proof. Separate blocker for unmatched package postings; broader package and period completeness guards retained. No migration, financial write or production change. Runtime validation pending.
+
+## 2026-12-01 — refund reconciliation precision
+Revalidate exact full/partial refund bindings with existing SQL proof functions; package-linked refunds also require matching active journal lines. Expose full refund expected, verified, unverified and undated amount totals separately. No new cash movements, migration or close authorization. Runtime acceptance pending.
