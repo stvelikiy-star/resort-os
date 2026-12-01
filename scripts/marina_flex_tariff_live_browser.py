@@ -231,7 +231,12 @@ def run():
         assert response.status==201, ("agreement",response.status,response.text()[:250])
         contract=response.json()
         assert contract["state"]=="DRAFT" and contract["source_offer_id"]==launch["id"]
+        page.reload()
+        open_card(page,HOTEL_A)
+        page.locator(f'[data-agreement-offer="{launch["id"]}"]').click()
         preview=page.locator(".invoice-preview-form")
+        expect(preview.locator('[name="agreement_id"]')).to_have_value(contract["id"])
+        expect(page.locator("#agreement-draft-form")).to_have_count(0)
         with page.expect_response(ORIGIN+"/api/actions/invoice-previews") as submitted:
             preview.locator('button[type="submit"]').click()
         response=submitted.value
@@ -410,18 +415,26 @@ def run():
             captured=[]
             def abort_first(route):
                 captured.append(route.request.headers.get('idempotency-key'))
+                saved_response=route.fetch()
+                assert saved_response.status==201
+                captured.append(saved_response.json()['hotel_id'])
                 route.abort()
             page.route(ORIGIN+'/api/actions/hotels',abort_first,times=1)
             registration.locator('button[type="submit"]').click()
             expect(registration.locator('#registration-result')).to_contain_text('Connection interrupted')
             expect(registration.locator('button[type="submit"]')).to_be_enabled()
             expect(registration.locator('[name="display_name"]')).to_have_value('QA registration retry')
+            page.reload()
+            page.locator('#nav [data-view="hotels"]').click()
+            page.locator('[data-view="hotel-new"]').click()
+            registration.locator('[name="display_name"]').fill('QA registration retry')
             with page.expect_request(ORIGIN+'/api/actions/hotels') as retried:
                 with page.expect_response(ORIGIN+'/api/actions/hotels') as created:
                     registration.locator('button[type="submit"]').click()
             assert captured[0] and retried.value.headers.get('idempotency-key')==captured[0]
-            assert created.value.status==201, ('registration',created.value.status)
+            assert created.value.status==200, ('registration',created.value.status)
             hotel=created.value.json()
+            assert hotel['idempotent_replay'] and hotel['hotel_id']==captured[1]
             assert hotel['status']=='PENDING' and hotel['billable'] is False
             page.locator('#nav [data-view="hotels"]').click()
             expect(page.locator('[data-hotel="'+hotel['hotel_id']+'"]')).to_be_visible()
