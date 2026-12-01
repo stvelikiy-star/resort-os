@@ -750,6 +750,45 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
     for field in ("package_document_source_count","package_document_balanced_count",
                   "package_document_under_count","package_document_over_count"):
         counts[field]=package_balance[field]
+    # Verify actual package postings separately from documentary arithmetic.
+    # Every current certificate must match its exact unreversed journal lines.
+    package_postings=await conn.fetchrow(
+        """WITH candidates AS (
+             SELECT e.id,
+                    EXISTS(
+                      SELECT 1 FROM owner_revenue_accounting_certifications c
+                      JOIN owner_accounting_journal_proposals q
+                        ON q."propertyId"=c."propertyId"
+                       AND q."sourceType"='REVENUE_SOURCE' AND q."sourceId"=e.id
+                      JOIN owner_accounting_postings p
+                        ON p."propertyId"=q."propertyId" AND p."proposalId"=q.id
+                      WHERE c."propertyId"=e."propertyId" AND c."sourceEventId"=e.id
+                        AND c."policyVersion"='MARINA_PACKAGE_SAME_DAY_V1'
+                        AND p."policyVersion"=c."policyVersion" AND p.action='POST'
+                        AND p."accountingDate"=e."serviceDate"
+                        AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
+                          WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
+                            AND rev.action='REVERSE')
+                        AND owner_package_posting_lines_match(e."propertyId",p.id,c)
+                    ) AS verified
+             FROM owner_revenue_source_events e
+             WHERE e."propertyId"=$1 AND e.action='APPROVE_SOURCE'
+               AND e."sourceType"='ROOM_NIGHT' AND e."serviceDate" BETWEEN $2 AND $3
+               AND owner_package_source_requires_split(e."propertyId",e.id)
+               AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events rev
+                 WHERE rev."propertyId"=e."propertyId" AND rev."reversesId"=e.id
+                   AND rev.action='REVERSE_SOURCE')
+           )
+           SELECT count(*)::int AS package_posting_expected_count,
+                  count(*) FILTER(WHERE verified)::int AS package_posting_verified_count,
+                  count(*) FILTER(WHERE NOT verified)::int AS package_posting_unverified_count
+           FROM candidates""",pid,from_date,to_date)
+    counts.update(dict(package_postings))
+    if counts["package_posting_unverified_count"]:
+        # Expose this independently of the broader package/period close blockers.
+        package_posting_blocker="PACKAGE_CERTIFIED_POSTING_RECONCILIATION_REQUIRED"
+    else:
+        package_posting_blocker=None
     # The canonical refund audit date is distinct from the service date.
     # Missing audit dates are explicit unresolved facts, not estimated refunds.
     refunds=await conn.fetchrow(
@@ -857,6 +896,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED")
     if counts["package_partially_delivered_count"]:
         blockers.append("PACKAGE_PARTIAL_DELIVERY_VALUE_RECONCILIATION_REQUIRED")
+    if package_posting_blocker:
+        blockers.append(package_posting_blocker)
     if counts["partial_refund_unverified_count"]:
         blockers.append("PARTIAL_REFUND_LEDGER_RECONCILIATION_REQUIRED")
     if counts["refund_payment_expected"]!=counts["refund_payment_verified"] or counts["refund_undated_count"]:
