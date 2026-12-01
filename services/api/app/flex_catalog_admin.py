@@ -1184,13 +1184,24 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                     data["test_finance"].update(mode="SYNTHETIC_ONLY",
                         state="TEST_SETTLED" if outstanding==0 else "TEST_OUTSTANDING",
                         unapplied_credit_with_debt=outstanding>0 and credit>0)
-                    next_start=data["period_end_exclusive"]
+                    # Do not backdate a renewed term after a lapse.
+                    previous_end=data["period_end_exclusive"]
+                    next_start=max(previous_end,today)
                     year,month0=divmod(next_start.year*12+next_start.month-1+data["term_months"],12)
                     if year<=9999:
                         next_end=date(year,month0+1,min(next_start.day,monthrange(year,month0+1)[1]))
+                        conflicts=[other for other in rows if other["activated_at"]
+                            and other["agreement_id"]!=data["agreement_id"]
+                            and other["period_start"]<next_end
+                            and next_start<other["period_end_exclusive"]]
+                        renewal_state=("TERM_ALREADY_RESERVED" if conflicts else
+                            "TOO_EARLY" if next_start>today+timedelta(days=366) else "PROPOSAL_ONLY")
                         data["renewal_preview"]={"period_start":next_start,"period_end_exclusive":next_end,
-                            "term_months":data["term_months"],"state":"PROPOSAL_ONLY",
-                            "requires_new_offer":True,"bank_authorized":False}
+                            "previous_end_exclusive":previous_end,
+                            "gap_days":(next_start-previous_end).days,
+                            "term_months":data["term_months"],"state":renewal_state,
+                            "requires_new_offer":renewal_state=="PROPOSAL_ONLY","bank_authorized":False,
+                            "conflicting_agreement_ids":[str(other["agreement_id"]) for other in conflicts]}
                 result.append(data)
             return result
 

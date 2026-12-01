@@ -447,7 +447,7 @@ async function commercialHotelOfferForm(){
  '<label>'+safe({ru:'Месяцев',kg:'Ай',en:'Months'}[state.lang]||'Месяцев')+'<select name="term_months">'+[1,3,6,12].map(n=>'<option value="'+n+'">'+n+'</option>').join('')+'</select></label><label class="check-row"><input type="checkbox" name="standard_term_discount">'+safe({ru:'Стандартная скидка за срок',kg:'Мөөнөт үчүн стандарттык арзандатуу',en:'Standard term discount'}[state.lang]||'Стандартная скидка')+'</label><label class="check-row"><input type="checkbox" name="launch_offer">'+safe({ru:'Стартовая акция: 40% на первый год (резервация)',kg:'Баштапкы акция: биринчи жылга 40% (орун ээлөө)',en:'Launch offer: 40% off first year (reservation)'}[state.lang]||'Launch offer')+'</label><label class="check-row"><input type="checkbox" name="include_implementation">'+safe({ru:'Включить внедрение',kg:'Орнотууну кошуу',en:'Include implementation'}[state.lang]||'Включить внедрение')+'</label><button class="primary" type="submit">'+safe(t('packageSave'))+'</button><div role="status" aria-live="polite"></div></form></section>';
 }
 async function saveCommercialHotelOffer(form){
- const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
+ const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('div[role=status]');
  button.disabled=true;
  try{
  const kind=String(d.get('package_kind')),custom=String(d.get('custom_monthly_price')||'').trim();
@@ -775,8 +775,12 @@ function subscriptionRenewalCell(x){
  const l=subscriptionFinanceLabels(),r=x.renewal_preview;
  const prepare=({ru:'Подготовить продление / изменить тариф',kg:'Узартууну даярдоо / тарифти өзгөртүү',en:'Prepare renewal / change tariff'})[state.lang];
  if(!r)return '—';
+ const messages=({ru:{reserved:'Этот период пересекается с уже активированной подпиской. Проверьте действующие договоры.',early:'До начала нового периода более года. Оформление пока недоступно.',gap:'Перерыв между договорами, дней: '},kg:{reserved:'Бул мөөнөт мурда активдештирилген жазылуу менен дал келет. Учурдагы келишимдерди текшериңиз.',early:'Жаңы мөөнөт башталганга бир жылдан ашык убакыт бар. Азырынча тариздөө мүмкүн эмес.',gap:'Келишимдердин ортосундагы тыныгуу, күн: '},en:{reserved:'This term overlaps an existing activation. Review the existing agreements.',early:'The new term starts more than a year from now. Proposal creation is not yet available.',gap:'Gap between terms, days: '}})[state.lang];
+ const period=safe(r.period_start)+' — '+safe(r.period_end_exclusive);
+ if(r.state==='TERM_ALREADY_RESERVED')return period+'<br>'+safe(messages.reserved);
+ if(r.state==='TOO_EARLY')return period+'<br>'+safe(messages.early);
  const context={hotel_id:x.hotel_id,package_kind:x.package_kind,period_start:r.period_start,term_months:r.term_months,skus:(x.sku_snapshot||[]).filter(v=>v.sku!=='BASE_PMS'&&v.included_in_package!==true).map(v=>v.sku)};
- return safe(r.period_start)+' — '+safe(r.period_end_exclusive)+'<br>'+safe(l.newOffer)+'<br><button class="outline" type="button" data-renewal-plan="'+safe(JSON.stringify(context))+'">'+safe(prepare)+'</button>';
+ return period+(r.gap_days>0?'<br>'+safe(messages.gap)+safe(r.gap_days):'')+'<br>'+safe(l.newOffer)+'<br><button class="outline" type="button" data-renewal-plan="'+safe(JSON.stringify(context))+'">'+safe(prepare)+'</button>';
 }
 function prepareRenewalOffer(button){
  const form=document.getElementById('hotel-commercial-offer');
