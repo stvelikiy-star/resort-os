@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { handleFlexIdentity, identityReadiness } from './auth/identity-gate.mjs';
+import { handleFlexIdentity, identityReadiness, consoleSecurityHeaders } from './auth/identity-gate.mjs';
 import {createMfaSigner} from './auth/mfa-bridge.mjs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -43,7 +43,7 @@ if (qaCatalogAdmin && !(catalogAdminApiOrigin.startsWith('https://') ||
   throw new Error('FLEX QA catalog admin requires a trusted HTTPS origin');
 const secureCookie = publicOrigin.startsWith('https://');
 const cookies = { login: 'flex_login', session: 'flex_session' };
-const noStore = { 'Cache-Control': 'no-store, private', 'Pragma': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
+const noStore = consoleSecurityHeaders(publicOrigin);
 
 function json(res, status, body, headers={}) { res.writeHead(status, { ...noStore, 'Content-Type':'application/json; charset=utf-8', ...headers }); res.end(JSON.stringify(body)); }
 function redirect(res, location, headers={}) { res.writeHead(302, { ...noStore, Location:location, ...headers }); res.end(); }
@@ -537,8 +537,7 @@ async function staticFile(res, pathname) {
   const f=files[pathname]; if(!f) return json(res,404,{error:'NOT_FOUND'});
   const data=await readFile(join(root,'public',f));
   const mime=f.endsWith('.js')?'application/javascript; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8';
-  const csp="default-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'";
-  res.writeHead(200,{...noStore,'Content-Type':mime,'Content-Security-Policy':csp});
+  res.writeHead(200,{...noStore,'Content-Type':mime});
   res.end(data);
 }
 export async function handler(req,res) {

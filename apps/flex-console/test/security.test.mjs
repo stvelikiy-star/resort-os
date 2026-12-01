@@ -405,3 +405,17 @@ test('all local Console responses preserve the security header contract',async()
   }
  }finally{await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));}
 });
+
+test('HTTPS header policy matches the Vercel configuration, without broadening HSTS to other domains',async()=>{
+ const {consoleSecurityHeaders}=await import('../auth/identity-gate.mjs');
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key,x.value]));
+ const actual=consoleSecurityHeaders('https://flex.example.invalid');
+ for(const [key,value] of Object.entries(expected)){
+  if(key==='Cache-Control'){
+   assert.deepEqual(actual[key].split(',').map(x=>x.trim()).sort(),value.split(',').map(x=>x.trim()).sort());
+  }else assert.equal(actual[key],value,key);
+ }
+ assert.equal(consoleSecurityHeaders('http://127.0.0.1:3407')['Strict-Transport-Security'],undefined);
+ assert.equal(actual['Strict-Transport-Security'],'max-age=31536000');
+});
