@@ -2,7 +2,7 @@
 """Source gate for a NEW additive release without rewriting immutable RC3 evidence.
 
 RC2/RC3 manifests remain 39-migration history. The current release must
-preserve all 39 original SQL hashes and include pinned zz115 through zz147 SQL.
+preserve all 39 original SQL hashes and include pinned zz115 through zz148 SQL.
 """
 from __future__ import annotations
 import hashlib
@@ -45,7 +45,8 @@ NEW_MIGRATIONS = {
     "zz144_marina_owner_partial_refund_reconciliation_20261201": "cde0467f8cf54fc94952ba92725cb55aa2d3d4a9e7a9a0485cfb600403c0e5d3",
     "zz145_marina_owner_partial_package_reduction_20261201": "a8078610db8431c92c3f42c4fa68ab0a4d867d69c02ff583d28680b46fccaae3",
     "zz146_marina_owner_period_review_snapshots_20261201": "e2338b902168f892c2d12a3fb28fafc21774993fb8bae5bc9186d421f4b8b487",
-    "zz147_marina_owner_ledger_period_close_20261201": "426dd092c5f102bdbb699f6c9e008e83d8f6a0cde6d1950cc3fc4c2adb1bd2d6"
+    "zz147_marina_owner_ledger_period_close_20261201": "426dd092c5f102bdbb699f6c9e008e83d8f6a0cde6d1950cc3fc4c2adb1bd2d6",
+    "zz148_marina_single_owner_period_close_20261201": "eaef62c572f001ba1a8f7ae052494f91048ca8257636d40d1486ac23fa0a94dd"
 }
 # Reviewed tightening: summary is trimmed and whitespace-only reports are rejected.
 # Keep the historical RC3 manifest immutable; pin this additive source exactly.
@@ -105,20 +106,20 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "c081583679274a5afdd2126083ea949312174a8d",
-    "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
+    "services/api/app/hotel_finance.py": "6e3acc8906c15574691f127e9ef56f7af830ff78",
     "apps/mobile/scripts/verify-backend-contract.mjs": "e11e767cf31919483af0f71f2c58e1bb80aae77c",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "30ec770a35ee84a988621a141cbf6a840f56e1d9",
+    "apps/admin/components/HotelFinanceBoard.tsx": "b183e38dba0bfcb6c826dbf8e4fff11ece54b4e1",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "243121c054fa12fb0839ea5a30cf24d8293a715d",
-    "scripts/release_contract_test.py": "a74c61cdbdb259403b4d6cc8049e07c7516ecd6c",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "9507777d224e91a67680e2fdfc1eaed5b43f3aa4",
+    "scripts/release_contract.py": "35ed04b1a5e9cd1d22295ae3c3030f6a1b097faf",
+    "scripts/release_contract_test.py": "5bb30d041cb0d14276835aef5481905097c49003",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "643d8e1be790f4d4f0d05fcfe69722c2b418fb07",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",
@@ -130,7 +131,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "1f35dcbc93bb675d42d228d2ee37b93fc0aa740e",
+    "services/api/app/owner_accounting_postings.py": "4f84033e399e2843f84d2b1c315fb4333ef138ed",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",
@@ -173,15 +174,15 @@ def validate_additive() -> list[str]:
     pinned = rc2.get("migration_sha256")
     if not isinstance(pinned, dict) or len(pinned) != 39:
         return ["historical RC2 expected 39 pinned migration hashes"]
-    if len(EXPECTED_MIGRATIONS) != 72 or EXPECTED_MIGRATIONS[39:] != tuple(NEW_MIGRATIONS):
-        errors.append("current release must contain exactly 39 historical + zz115 through zz147 migrations")
+    if len(EXPECTED_MIGRATIONS) != 73 or EXPECTED_MIGRATIONS[39:] != tuple(NEW_MIGRATIONS):
+        errors.append("current release must contain exactly 39 historical + zz115 through zz148 migrations")
     expected = set(pinned) | set(NEW_MIGRATIONS)
     actual = {
         p.parent.name: hashlib.sha256(p.read_bytes()).hexdigest()
         for p in (ROOT / "packages/database/prisma/migrations").glob("*/migration.sql")
     }
     if set(actual) != expected or set(EXPECTED_MIGRATIONS) != expected:
-        errors.append("new release migration set is not the approved additive 72")
+        errors.append("new release migration set is not the approved additive 73")
     for name, sha in pinned.items():
         if actual.get(name) != sha:
             errors.append("historical RC2 migration drift: " + name)
@@ -227,4 +228,4 @@ if __name__ == "__main__":
         for message in problems:
             print("MARINA_RC3_ADDITIVE_FAIL:", message)
         raise SystemExit(1)
-    print("MARINA_RC3_ADDITIVE_PASS: historical=39/39 immutable, new=zz115 through zz147, total=72, original source gate preserved, NO-GO")
+    print("MARINA_RC3_ADDITIVE_PASS: historical=39/39 immutable, new=zz115 through zz148, total=73, original source gate preserved, NO-GO")

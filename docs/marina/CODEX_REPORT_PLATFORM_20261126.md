@@ -183,3 +183,6 @@ Finance summary returns the exact-date, property-scoped immutable closed ledger 
 
 ## OWNER period close controls
 Added Web OWNER review list, immutable review creation, snapshot blocker display, explicit document attestation and close action through existing owner-only endpoints. Stable action IDs on retry; independent OWNER and server reconciliation guards unchanged. No production activation. Typecheck and runtime pending.
+
+## Sole active OWNER period close (zz148)
+API and additive SQL guard permit same reviewer/closer only when exactly one active OWNER exists in the property. Multiple owners still require independent approval. Existing history, reconciliation, attestation and immutable ledger restrictions preserved. Exact migration ledger 73. Updated reviewed source pins. Runtime pending.

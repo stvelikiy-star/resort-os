@@ -55,6 +55,7 @@ APPROVED_P0_BLOBS = {
     "packages/database/prisma/migrations/zz145_marina_owner_partial_package_reduction_20261201/migration.sql": "0ca24c63def0abb9f09ed210dba281a84f784e6c",
     "packages/database/prisma/migrations/zz146_marina_owner_period_review_snapshots_20261201/migration.sql": "fbad75c22ee7fb4e7de767c520c79ef872c299f5",
     "packages/database/prisma/migrations/zz147_marina_owner_ledger_period_close_20261201/migration.sql": "63765cff33ecb7d72e2a1a300f38e1d43fe1bb10",
+    "packages/database/prisma/migrations/zz148_marina_single_owner_period_close_20261201/migration.sql": "c48d9204d12c2f44415668c5416fe0a4b007563e",
     "packages/database/prisma/migrations/zz144_marina_owner_partial_refund_reconciliation_20261201/migration.sql": "f0face375e395f7f3e21008ed8b9c27ab4bd518a",
     "packages/database/prisma/migrations/zz143_marina_owner_multinight_package_posting_20261201/migration.sql": "9584d2835a60460451d956ea496e7c973f11604b",
     "packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql": "6c99cc39d7c705dc1f104a03f20564b2fe6f3259",
@@ -103,7 +104,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "52af478a3fc40de5040e1bca6908716e6367c044",
+    "scripts/marina_rc3_additive_gate.py": "362bc8afac10b2feffc9e7890297609dd5911ca8",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -145,14 +146,14 @@ APPROVED_P0_BLOBS = {
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "1f806c7fce39bc693e1f9d4a8a86d1123c9f793d",
+    "apps/admin/components/HotelFinanceBoard.tsx": "b183e38dba0bfcb6c826dbf8e4fff11ece54b4e1",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "243121c054fa12fb0839ea5a30cf24d8293a715d",
-    "scripts/release_contract_test.py": "a74c61cdbdb259403b4d6cc8049e07c7516ecd6c",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "9507777d224e91a67680e2fdfc1eaed5b43f3aa4",
+    "scripts/release_contract.py": "35ed04b1a5e9cd1d22295ae3c3030f6a1b097faf",
+    "scripts/release_contract_test.py": "5bb30d041cb0d14276835aef5481905097c49003",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "643d8e1be790f4d4f0d05fcfe69722c2b418fb07",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",
@@ -164,7 +165,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "1f35dcbc93bb675d42d228d2ee37b93fc0aa740e",
+    "services/api/app/owner_accounting_postings.py": "4f84033e399e2843f84d2b1c315fb4333ef138ed",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",

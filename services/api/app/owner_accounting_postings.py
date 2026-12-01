@@ -1163,7 +1163,11 @@ async def close_period(body:PeriodClose,request:Request,user=Depends(owner_only)
             if not review:
                 raise HTTPException(404,detail={"code":"OWNER_PERIOD_REVIEW_NOT_FOUND"})
             if review["reviewedById"]==actor:
-                raise HTTPException(409,detail={"code":"OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED"})
+                active_owners=await conn.fetchval(
+                    """SELECT count(*) FROM staff_users WHERE "propertyId"=$1
+                       AND role='OWNER' AND "isActive" """,pid)
+                if active_owners!=1:
+                    raise HTTPException(409,detail={"code":"OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED"})
             tz=await conn.fetchval('SELECT timezone FROM properties WHERE id=$1',pid)
             if not tz:
                 raise HTTPException(503,detail={"code":"PROPERTY_TIMEZONE_UNAVAILABLE"})

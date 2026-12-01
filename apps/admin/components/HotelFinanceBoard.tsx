@@ -446,7 +446,7 @@ function OwnerPeriodClosePanel({fromDate,toDate,onClosed}: {fromDate:string;toDa
     if(!res.ok) {
       const code = body.detail?.code;
       const messages:Record<string,string> = {
-        OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED:"Закрытие требует другого собственника, не создавшего сверку.",
+        OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED:"При нескольких активных собственниках закрытие требует другого OWNER, не создавшего сверку.",
         OWNER_PERIOD_RECONCILIATION_CHANGED:"Данные изменились или имеются расхождения. Создайте новую сверку.",
         PERIOD_NOT_ELAPSED:"Можно закрывать только завершившийся период.",
         OWNER_ACCOUNTING_POSTING_DISABLED:"Бухгалтерский журнал не активирован.",
@@ -488,7 +488,7 @@ function OwnerPeriodClosePanel({fromDate,toDate,onClosed}: {fromDate:string;toDa
   }
   return <section className="finance-section" data-testid="owner-period-close-panel">
     <div className="section-head"><h2>Закрытие бухгалтерского периода</h2><span>{fromDate} — {toDate}</span></div>
-    <p>Сохраните сверку, устраните расхождения и подтвердите полноту документов. Закрывается бухгалтерский журнал, не окончательная прибыль предприятия. Для закрытия действует независимое подтверждение OWNER.</p>
+    <p>Сохраните сверку, устраните расхождения и подтвердите полноту документов. Закрывается бухгалтерский журнал, не окончательная прибыль предприятия. Единственный активный OWNER может подтвердить свою сверку; при нескольких активных OWNER требуется независимое подтверждение.</p>
     <fieldset disabled={busy}>
       <label>Обоснование операции <textarea value={reason} maxLength={500} onChange={e=>{setReason(e.target.value);setAttested(false);}}/></label>
       <button type="button" className="btn" onClick={()=>void run("load")}>Загрузить сверки</button>
