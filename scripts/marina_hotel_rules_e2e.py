@@ -27,6 +27,10 @@ async def main():
         assert response.status_code == 200, (response.status_code, response.text)
         state = response.json()
         assert state["property_code"] == "MARINA_FULL_CI" and state["version"] == 0, state
+        catalog = await client.get("/api/v1/admin/hotel-rules/catalog")
+        assert catalog.status_code == 200, catalog.text
+        assert catalog.json()["source"] == "PMS" and catalog.json()["availability_verified"] is False
+        assert all(r["room_code"] in {x["code"] for x in catalog.json()["room_types"]} for r in catalog.json()["rates"]) or catalog.json()["truncated"]
         policy = dict(state["rules"])
         policy.update(prepayment_type="FIRST_NIGHT", prepayment_value=0,
                       free_cancellation_days=7, late_cancellation_penalty="1 ночь", pets_policy="Не допускаются",

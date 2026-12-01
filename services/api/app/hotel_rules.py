@@ -97,6 +97,44 @@ async def load_rules(conn, property_code: str):
             "version": row["version"] or 0, "rules": HotelRules.model_validate(raw or {}).model_dump(),
             "updated_at": row["updatedAt"].isoformat() if row["updatedAt"] else None}
 
+async def hotel_operational_catalog(conn, property_id: uuid.UUID) -> dict:
+    """Read current property-scoped PMS catalogue, never an availability quote."""
+    from .rate_management import RATE_PLAN_CODE
+    rows = await conn.fetch(
+        """SELECT rt.code,rt.name,rt."capacityAdults",rt."capacityChildren",rt."areaLabel",
+                  EXISTS(SELECT 1 FROM rooms r WHERE r."propertyId"=rt."propertyId"
+                    AND r."roomTypeId"=rt.id) AS configured
+           FROM room_types rt WHERE rt."propertyId"=$1 ORDER BY rt.code LIMIT 201""",
+        property_id)
+    rates = await conn.fetch(
+        """SELECT rt.code,rp.label,rp."validFrom",rp."validTo",rp."priceKgs",rp."mealIncluded",plan.currency
+           FROM rate_periods rp JOIN rate_plans plan ON plan.id=rp."ratePlanId"
+           JOIN room_types rt ON rt.id=rp."roomTypeId" AND rt."propertyId"=plan."propertyId"
+           JOIN properties p ON p.id=plan."propertyId"
+           WHERE plan."propertyId"=$1 AND plan.code=$2 AND rp."saleStatus"='OPEN'
+             AND rp."priceKgs">0 AND rp."validTo">=(now() AT TIME ZONE p.timezone)::date
+             AND EXISTS(SELECT 1 FROM rooms r WHERE r."propertyId"=plan."propertyId" AND r."roomTypeId"=rt.id)
+           ORDER BY rt.code,rp."validFrom",rp.id LIMIT 501""", property_id, RATE_PLAN_CODE)
+    return {"source":"PMS", "availability_verified":False,
+            "truncated":len(rows)>200 or len(rates)>500,
+            "room_types":[{"code":r["code"],"name":r["name"],"adults":r["capacityAdults"],
+                           "children":r["capacityChildren"],"area":r["areaLabel"]}
+                          for r in rows[:200] if r["configured"]],
+            "rates":[{"room_code":r["code"],"label":r["label"],"valid_from":r["validFrom"].isoformat(),
+                      "valid_to":r["validTo"].isoformat(),"price":str(r["priceKgs"]),
+                      "currency":r["currency"],"meal":r["mealIncluded"]} for r in rates[:500]]}
+
+
+@router.get("/catalog")
+async def get_catalog(request: Request, user=Depends(write_access)):
+    from .auth import trusted_property_id
+    async with request.app.state.db.acquire() as conn:
+        property_id = await trusted_property_id(conn, user)
+        if not property_id:
+            raise HTTPException(status_code=404, detail="Hotel is not loaded")
+        return await hotel_operational_catalog(conn, property_id)
+
+
 @router.get("")
 async def get_rules(request: Request, user=Depends(write_access)):
     async with request.app.state.db.acquire() as conn:

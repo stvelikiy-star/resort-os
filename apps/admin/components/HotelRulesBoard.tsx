@@ -56,6 +56,7 @@ type Rules = {
   booking_information: string;
   ai_guest_service_information: string;
 };
+type Catalog = { availability_verified: boolean; truncated: boolean; room_types: {code:string;name:string;adults:number;children:number;area:string|null}[]; rates: {room_code:string;label:string;valid_from:string;valid_to:string;price:string;currency:string;meal:string}[] };
 type State = { property_name: string; version: number; rules: Rules; updated_at: string | null };
 type Topic = { title: string; explanation: string; fields: { key: keyof Rules; label: string; hint: string; rows?: number }[] };
 const topics: Topic[] = [
@@ -165,6 +166,8 @@ const fieldLimits: Partial<Record<keyof Rules, number>> = {
 const important: (keyof Rules)[] = ["hotel_short_description", "location_address", "official_contact", "reception_hours", "checkin_instructions", "meal_policy", "included_services", "booking_contact_policy", "ai_faq", "ai_escalation_policy", "room_descriptions", "rate_information", "facilities_information", "extra_services_information", "hotel_story", "public_contact_information", "booking_information"];
 
 export default function HotelRulesBoard() {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogError, setCatalogError] = useState("");
   const [state, setState] = useState<State | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,7 +192,15 @@ export default function HotelRulesBoard() {
       setLoading(false);
     }
   }
-  useEffect(() => { void load(); }, []);
+  async function loadCatalog() {
+    setCatalogError(""); setCatalog(null);
+    try {
+      const response = await fetch("/core/api/v1/admin/hotel-rules/catalog", {cache:"no-store"});
+      if (!response.ok) throw new Error("Не удалось получить справочники PMS");
+      setCatalog(await response.json());
+    } catch { setCatalogError("Справочники PMS недоступны. Цены и наличие не подтверждены."); }
+  }
+  useEffect(() => { void load(); void loadCatalog(); }, []);
   function change<K extends keyof Rules>(key: K, value: Rules[K]) {
     setRules(old => old ? { ...old, [key]: value } : old);
     setNotice("");
@@ -252,6 +263,22 @@ export default function HotelRulesBoard() {
       <label><span>В течение скольких часов внести предоплату?</span><input type="number" min="1" max="720" placeholder="Не установлено" value={rules.prepayment_deadline_hours ?? ""} onChange={e => change("prepayment_deadline_hours", e.target.value===""?null:Number(e.target.value))} /></label>
       <h2>Отмена бронирования</h2>
       <label><span>Бесплатная отмена за сколько дней до заезда?</span><input type="number" min="0" max="365" placeholder="Не установлено" value={rules.free_cancellation_days ?? ""} onChange={e => change("free_cancellation_days", e.target.value===""?null:Number(e.target.value))} /></label>
+        </div>}
+        {activeTopic === 5 && <div className="hotel-knowledge-payment">
+          <h3>Действующие справочники PMS</h3>
+          <p>Номера и тарифы обновляются из PMS. Это не проверка свободных номеров на даты гостя.</p>
+          <button type="button" className="btn" onClick={() => void loadCatalog()}>Обновить из PMS</button>
+          {catalogError && <p role="alert">{catalogError}</p>}
+          {!catalog && !catalogError && <p>Загружаем справочники…</p>}
+          {catalog && <div>
+            {catalog.truncated && <p>Показана часть каталога. Полный перечень — в настройках PMS.</p>}
+            {!catalog.room_types.length && <p>Категории с настроенными номерами отсутствуют.</p>}
+            {catalog.room_types.map(room => <section key={room.code}>
+              <h4>{room.name}</h4><p>Взрослых: {room.adults} · детей: {room.children}{room.area ? " · " + room.area : ""}</p>
+              {catalog.rates.filter(rate => rate.room_code===room.code).map((rate,i) => <p key={rate.room_code+rate.valid_from+":"+i}>{rate.valid_from} — {rate.valid_to}: {rate.price} {rate.currency} · {rate.meal}</p>)}
+              {!catalog.rates.some(rate => rate.room_code===room.code) && <p>Нет открытого актуального тарифа.</p>}
+            </section>)}
+          </div>}
         </div>}
         {topics[activeTopic].fields.map(item => <label key={item.key} className="management-form-wide"><span>{item.label}</span><textarea maxLength={fieldLimits[item.key]} rows={item.rows || 2} value={String(rules[item.key] ?? "")} onChange={e => change(item.key, e.target.value)} placeholder={item.hint} /><small>{String(rules[item.key] ?? "").length} / {fieldLimits[item.key]} символов</small></label>)}
       </section>

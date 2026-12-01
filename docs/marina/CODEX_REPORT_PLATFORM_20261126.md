@@ -165,3 +165,6 @@ Original audit run 46620008000 reported 1 critical and 9 moderate advisories. Up
 
 ## 2026-12-01 — hotel onboarding questionnaire
 Extended existing versioned hotel-rules JSON and owner board to 13 topics, adding 14 bounded descriptive fields. Scoped public facts feed existing Inbox AI draft allowlist; descriptive rate/offer/media fields are deliberately excluded from guest draft context. No new table or migration. Existing operational catalogs, website publishing and automatic Green API sends are not changed. Existing synthetic hotel rules E2E expanded. Runtime and browser acceptance pending.
+
+## 2026-12-01 — questionnaire operational PMS catalogue
+Added authenticated read-only property-scoped catalogue endpoint, existing room types and open nonexpired direct rate periods, bounded results, explicit no availability guarantee. Owner questionnaire reads live data on load/refresh and Inbox AI draft context reads same catalogue. No inventory/tariff writes, no public site publication or automatic sending. Added existing isolated E2E catalogue contract assertions; runtime verification pending.
