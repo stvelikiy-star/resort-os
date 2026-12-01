@@ -978,3 +978,93 @@ def verify_partial_refund_review_api():
 before_partial_api=checks
 verify_partial_refund_review_api()
 print("MARINA_OWNER_PARTIAL_REFUND_REVIEW_API_PASS",checks-before_partial_api)
+
+# Targeted package proof fixture in the existing disposable ledger workflow.
+# No new workflow; fixture transaction always rolls back, including evidence.
+async def verify_multinight_package_proof():
+    from datetime import timedelta
+    conn=await asyncpg.connect(parsed.geturl())
+    tx=conn.transaction()
+    await tx.start()
+    try:
+        maker=await conn.fetchval('SELECT id FROM staff_users WHERE "propertyId"=$1 AND username=\'owner\'',p)
+        reviewer=await conn.fetchval('SELECT id FROM staff_users WHERE "propertyId"=$1 AND username=\'accounting_reviewer\'',p)
+        day=await conn.fetchval("SELECT owner_finance_property_day($1)",p)
+        start=day-timedelta(days=2)
+        guest,rid,stay,doc=[uuid.uuid4() for _ in range(4)]
+        room=await conn.fetchval('SELECT id FROM rooms WHERE "propertyId"=$1 LIMIT 1',p)
+        assert maker and reviewer and room
+        await conn.execute("""INSERT INTO guests(id,"propertyId","firstName","lastName","createdAt","updatedAt")
+          VALUES($1,$2,'Synthetic','Package',now(),now())""",guest,p)
+        await conn.execute("""INSERT INTO reservations
+          (id,"propertyId","bookingNumber","primaryGuestId",status,"checkIn","checkOut",adults,"totalKgs","createdAt","updatedAt")
+          VALUES($1,$2,$3,$4,'CHECKED_OUT',$5,$6,1,2001,now(),now())""",
+          rid,p,"CI-PACKAGE-"+str(rid),guest,start,day)
+        await conn.execute("""INSERT INTO stays
+          (id,"propertyId","reservationId","guestId",status,"actualCheckInAt","actualCheckOutAt","createdAt","updatedAt")
+          SELECT $1,$2,$3,$4,'CHECKED_OUT',
+            (($5::date::timestamp+interval '12 hours') AT TIME ZONE timezone) AT TIME ZONE 'UTC',
+            (($6::date::timestamp+interval '12 hours') AT TIME ZONE timezone) AT TIME ZONE 'UTC',now(),now()
+          FROM properties WHERE id=$2""",stay,p,rid,guest,start,day)
+        await conn.execute("""INSERT INTO room_assignments
+          (id,"propertyId","stayId","roomId","startedAt","endedAt","createdAt","updatedAt")
+          SELECT $1,$2,id,$4,"actualCheckInAt","actualCheckOutAt",now(),now() FROM stays
+          WHERE id=$3""",uuid.uuid4(),p,stay,room)
+        document=b"%PDF-1.4\\n% Synthetic exact per-night package evidence\\n%%EOF\\n"
+        sha=hashlib.sha256(document).hexdigest()
+        ref="CI-PACKAGE-"+str(doc)
+        await conn.execute("""INSERT INTO owner_revenue_evidence_documents
+          (id,"propertyId","documentReference","documentDate","fileName","mediaType",sha256,content,"sizeBytes","uploadedById")
+          VALUES($1,$2,$3,$4,'synthetic-package.pdf','application/pdf',$5,$6,$7,$8)""",
+          doc,p,ref,day,sha,document,len(document),maker)
+        proof="SELECT owner_package_split_values($1,$2,$3,$4,$5)"
+        for n,face in ((0,1001),(1,1000)):
+            service=start+timedelta(days=n)
+            sid,ent=uuid.uuid4(),uuid.uuid4()
+            await conn.execute("""INSERT INTO owner_revenue_source_events
+              (id,"propertyId","sourceType","sourceId","serviceDate",action,"faceValueKgs","sourceSnapshot",reason,"createdById")
+              VALUES($1,$2,'ROOM_NIGHT',$3,$4,'APPROVE_SOURCE',$5,'{}'::jsonb,'Synthetic package proof',$6)""",
+              sid,p,rid,service,face,maker)
+            await conn.execute("""INSERT INTO dining_entitlements
+              (id,"propertyId","stayId","reservationId","guestId","serviceDate","mealType","adultPortions","createdById")
+              VALUES($1,$2,$3,$4,$5,$6,'DINNER',1,$7)""",ent,p,stay,rid,guest,service,maker)
+            ids=[]; dining_id=None
+            for kind,component,amount in (("PACKAGE_SPLIT","LODGING",face-200),("PACKAGE_SPLIT","DINING",200),
+                                           ("TAX_COMPONENT","LODGING",80),("TAX_COMPONENT","DINING",20)):
+                cid=uuid.uuid4();ids.append(cid)
+                await conn.execute("""INSERT INTO owner_revenue_correction_events
+                  (id,"propertyId","approvalId",action,kind,component,"amountKgs","documentReference",
+                   "documentDate","documentSha256","evidenceReference",reason,"sourceSnapshot","createdById","evidenceDocumentId")
+                  VALUES($1,$2,$3,'RECORD',$4,$5,$6,$7,$8,$9,'Synthetic invoice evidence',
+                         'Synthetic per-night classification','{}'::jsonb,$10,$11)""",
+                  cid,p,sid,kind,component,amount,ref,day,sha,maker,doc)
+                if kind=="PACKAGE_SPLIT" and component=="DINING":
+                    dining_id=cid
+            ids=sorted(ids)
+            check(await conn.fetchval(proof,p,sid,doc,reviewer,ids),None,"missing meal proof blocks package")
+            delivery=uuid.uuid4()
+            await conn.execute("""INSERT INTO owner_package_meal_delivery_events
+              (id,"propertyId","entitlementId","correctionId","documentId",action,"reviewedById",
+               "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
+              VALUES($1,$2,$3,$4,$5,'RECORD',$6,1,0,1,0,$7,'DINNER',200,'Synthetic actual meal delivery review')""",
+              delivery,p,ent,dining_id,doc,reviewer,service)
+            values=await conn.fetchval(proof,p,sid,doc,reviewer,ids)
+            check(list(values) if values else None,[face-280,180,100,face],"exact nightly split including remainder")
+            check(await conn.fetchval(proof,pb,sid,doc,reviewer,ids),None,"foreign package blocked")
+            check(await conn.fetchval(proof,p,sid,doc,reviewer,ids[:-1]),None,"incomplete correction snapshot blocked")
+            cert=uuid.uuid4()
+            await conn.execute("""INSERT INTO owner_revenue_accounting_certifications
+              (id,"propertyId","sourceEventId","evidenceDocumentId","reviewedById","grossAmountKgs",
+               "taxAmountKgs","netRevenueKgs","policyVersion",reason,"correctionEventIds")
+              VALUES($1,$2,$3,$4,$5,$6,100,$7,'MARINA_PACKAGE_SAME_DAY_V1','Synthetic independent package review',$8)""",
+              cert,p,sid,doc,reviewer,face,face-100,ids)
+            check(await conn.fetchval("""SELECT owner_revenue_certificate_current(c)
+              FROM owner_revenue_accounting_certifications c WHERE id=$1""",cert),True,"night certificate is current")
+            check(await conn.fetchval('SELECT "packageDeliveryEventIds" FROM owner_revenue_accounting_certifications WHERE id=$1',cert),
+                  [delivery],"exact delivery snapshot")
+        print("MARINA_OWNER_MULTINIGHT_PACKAGE_PROOF_PASS")
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+asyncio.run(verify_multinight_package_proof())

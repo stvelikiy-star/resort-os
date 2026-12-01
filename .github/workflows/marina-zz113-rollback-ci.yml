@@ -90,6 +90,7 @@ jobs:
           rm -rf "$baseline/migrations/zz140_marina_owner_finance_property_calendar_20261126"
           rm -rf "$baseline/migrations/zz141_marina_owner_package_delivery_evidence_20261201"
           rm -rf "$baseline/migrations/zz142_marina_owner_same_day_package_posting_20261201"
+          rm -rf "$baseline/migrations/zz143_marina_owner_multinight_package_posting_20261201"
           (cd packages/database && npx prisma migrate deploy --schema "$baseline/schema.prisma")
           test "$(psql -h 127.0.0.1 -U marina_ci -d marina_before -Atc "select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null")" = 37
           test "$(psql -h 127.0.0.1 -U marina_ci -d marina_before -Atc "select count(*) from information_schema.columns where table_name='operational_tasks' and column_name='scheduledFor'")" = 0

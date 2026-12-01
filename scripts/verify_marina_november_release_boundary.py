@@ -52,6 +52,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "packages/database/prisma/migrations/zz143_marina_owner_multinight_package_posting_20261201/migration.sql": "9584d2835a60460451d956ea496e7c973f11604b",
     "packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql": "6c99cc39d7c705dc1f104a03f20564b2fe6f3259",
     "packages/database/prisma/migrations/zz141_marina_owner_package_delivery_evidence_20261201/migration.sql": "573d24aa417f53c459b9a955ab5ff921f7d8cc59",
     "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
@@ -98,7 +99,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "3c1fb253d00f59d95e2f6905a2773c7e3137b9c1",
+    "scripts/marina_rc3_additive_gate.py": "463029fe92b92ffbf5d0c96308087a60ed54106d",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -145,9 +146,9 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "ae6936504a85df2f976ed9480ab83276a89c5b9e",
-    "scripts/release_contract_test.py": "9244d6603bd7143d2051fe8de1a17768abe5964e",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "8b85defe433d6f27adcd1c0ff619e13d747239db",
+    "scripts/release_contract.py": "56a2b245e8540ab7e480b9bc0c1d5d6cd6fe4fde",
+    "scripts/release_contract_test.py": "a5fd9bbb7cec5aa1be17c4c17c2ea30162116efc",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "197a01510649db4c69e00f36810fa1a51dbd3a60",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",
@@ -163,7 +164,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",
-    "scripts/marina_owner_posting_api_ci.py": "9028185d6f1bc009f71084a4374551bc54f00fc5",
+    "scripts/marina_owner_posting_api_ci.py": "bb47d5aa7d29508dc57f3791b1fec1cdd0e8cd8b",
     "services/api/app/owner_revenue_source_journal.py": "a748840fcce9904dbb4e52fe20c9ff6163bd9375",
     "packages/database/prisma/migrations/zz131_marina_owner_source_reversal_integrity_20261125/migration.sql": "57e9a0ffea9fc8ef4c97407d6bb70e2a8f5fd85b",
     "packages/database/prisma/migrations/zz132_marina_owner_revenue_period_integrity_20261125/migration.sql": "49ea810033a63ff721e44dc9f2bb2da2c400373e",
