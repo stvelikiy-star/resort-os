@@ -41,7 +41,7 @@ APPROVED_NATIVE_QA_BLOBS = {
     "scripts/design/fl2-native-live-dashboard.yaml": "51d2207ff63287cbb5f77dd3f02a5a0d2e254fa6",
     "scripts/design/fl2-native-live-role.sh": "3f182262269a0e50e7f177769eab8e9149ce5cc7",
     "scripts/design/fl2-native-live-role.README.md": "8e2e78527633902591c6fa56dd53b18afb9ab077",
-    ".github/workflows/marina-native-live-qa-build-ci.yml": "86465e04650697f0027c3d22cc5647ec9807a9f8",
+    ".github/workflows/marina-native-live-qa-build-ci.yml": "fc80b04d6e79142fcf21119e083c2393eb345472",
     "scripts/design/fl2-native-qa-connect.yaml": "bbf4c1ade8e081f0720e902ff92f935da59c3fc5",
     "scripts/design/fl2-native-qa-connect.sh": "948f3da81fa515d20e7a7e910ac790c7c59cda0f",
     ".github/workflows/marina-native-qa-negative-auth-ci.yml": "f0e1d3e6596ce8d1aaf5418365438a5878cdcd6c",

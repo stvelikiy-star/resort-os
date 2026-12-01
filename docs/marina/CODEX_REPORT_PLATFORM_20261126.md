@@ -171,3 +171,6 @@ Added authenticated read-only property-scoped catalogue endpoint, existing room 
 
 ## 2026-12-01 — original launch scope restored
 Owner directed completion of the existing release before new functions. Deferred expanded onboarding questionnaire and PMS catalogue integration from candidate; implementation remains recoverable at 0e5f86f44e30269fad27e7755a856f6f96e2df85 and 307d35b00363e0d73a1ed64e3c3ca3697161a3a2. Restored four executable/test files exactly to d8658e975b2286cd498c6435d99758a2e8d2358a. Existing hotel rules, existing AI knowledge, and prior mobile dependency remediation remain. No historical migration or production data changed. Addresses release truth drift and browser selector regression at 307d35b. Current runtime acceptance still required.
+
+## 2026-12-01 — iOS pinned LIVE-QA watchdog remediation
+Previous run 46627079378 job 142571879240 failed while Xcode logs were still growing at 3610s; process-group signal raised PermissionError. Raised internal bounded compile budget from 60 to 100 minutes within the existing 140-minute job, added 110-minute step limit, replaced process-group signalling with guarded child terminate/kill and explicit exit 124. No signing, runtime or artifact assertion weakened. Updated exact release boundary blob pin. Python syntax verified via SentinelX; native compile success pending.

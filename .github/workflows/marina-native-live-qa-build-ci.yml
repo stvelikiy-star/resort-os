@@ -173,6 +173,7 @@ jobs:
           LC_ALL: en_US.UTF-8
         run: pod install
       - name: Build offline release for iOS Simulator without Apple credentials
+        timeout-minutes: 110
         working-directory: apps/mobile
         run: |
           set -euo pipefail
@@ -201,13 +202,18 @@ jobs:
                   size = log.stat().st_size
                   print(f"IOS_XCODEBUILD_HEARTBEAT elapsed_s={int(time.monotonic()-started)} log_bytes={size} growing={size != last_size}", flush=True)
                   last_size = size
-                  if time.monotonic() - started > 3600:
-                      import signal
-                      os.killpg(proc.pid, signal.SIGTERM)
-                      try: proc.wait(timeout=15)
-                      except subprocess.TimeoutExpired: os.killpg(proc.pid, signal.SIGKILL)
-                      print("IOS_XCODEBUILD_TIMEOUT_60_MIN", flush=True)
-                      break
+                  if time.monotonic() - started > 6000:
+                      print("IOS_XCODEBUILD_TIMEOUT_100_MIN", flush=True)
+                      try:
+                          proc.terminate()
+                          try:
+                              proc.wait(timeout=15)
+                          except subprocess.TimeoutExpired:
+                              proc.kill()
+                              proc.wait(timeout=15)
+                      except (PermissionError, ProcessLookupError, subprocess.TimeoutExpired) as exc:
+                          print(f"IOS_XCODEBUILD_CLEANUP_ERROR {exc}", flush=True)
+                      sys.exit(124)
               result = proc.poll()
           if result != 0:
               lines = log.read_text(errors="replace").splitlines()
