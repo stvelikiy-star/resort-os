@@ -9,7 +9,7 @@ from .auth import require_roles, trusted_property_id
 from .payment_refund_read_model import refund_compatible_sql
 from .owner_kitchen_reconciliation import owner_inventory_reconciliation
 from .owner_accrual_readiness import accrual_source_snapshot
-from .owner_accounting_postings import posting_enabled, period_coverage
+from .owner_accounting_postings import posting_enabled, period_coverage, period_close_view
 
 router = APIRouter(prefix="/api/v1/admin/finance", tags=["admin-hotel-finance"])
 manager_access = require_roles("OWNER", "MANAGER")
@@ -469,12 +469,19 @@ async def finance_summary(
         # in the same report as manual expense obligations. MANAGER never does.
         owner_supplier_stock_snapshot = None
         owner_ledger_period_coverage = None
+        owner_ledger_closed_period = None
         if user["role"] == "OWNER":
             async with conn.transaction(isolation="repeatable_read", readonly=True):
                 owner_supplier_stock_snapshot = await owner_inventory_reconciliation(conn, pid)
                 owner_accrual_readiness_snapshot = await accrual_source_snapshot(conn, pid, from_date, to_date, prop["timezone"])
                 if posting_enabled():
                     owner_ledger_period_coverage = await period_coverage(conn, pid, from_date, to_date, prop["timezone"])
+                    closed = await conn.fetchrow(
+                        '''SELECT * FROM owner_accounting_period_closes
+                           WHERE "propertyId"=$1 AND "fromDate"=$2 AND "toDate"=$3''',
+                        pid, from_date, to_date)
+                    if closed is not None:
+                        owner_ledger_closed_period = period_close_view(closed)
 
     def reservation_guest(row):
         name = " ".join(part for part in [row["firstName"], row["lastName"]] if part)
@@ -507,6 +514,7 @@ async def finance_summary(
         **({"owner_supplier_stock_snapshot": owner_supplier_stock_snapshot} if owner_supplier_stock_snapshot is not None else {}),
         **({"owner_accrual_readiness_snapshot": owner_accrual_readiness_snapshot} if owner_supplier_stock_snapshot is not None else {}),
         **({"owner_ledger_period_coverage": owner_ledger_period_coverage} if owner_ledger_period_coverage is not None else {}),
+        **({"owner_ledger_closed_period": owner_ledger_closed_period} if owner_ledger_closed_period is not None else {}),
         "period_payments": dict(period),
         "received_by_method": [dict(row) for row in by_method],
         "received_by_day": [dict(row) for row in daily],

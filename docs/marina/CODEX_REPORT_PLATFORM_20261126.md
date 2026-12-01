@@ -177,3 +177,6 @@ Previous run 46627079378 job 142571879240 failed while Xcode logs were still gro
 
 ## 2026-12-01 — iOS UI acceptance selector remediation
 Use visible English role labels for all four demo roles, retaining real taps and DEMO navigation assertion. Separate iOS pinned login flow verifies visible username/password and rejects visible demo owner; retains negative auth error/shared-mode ID assertions. Adds bounded boolean-only failure diagnostics without exposing raw logs. Does not fix or bypass possible underlying auth-mode transport issue. Android scenario unchanged. Native runtime pending.
+
+## OWNER closed ledger display
+Finance summary returns the exact-date, property-scoped immutable closed ledger only for OWNER and when posting is enabled; Web OWNER shows closed journal amounts separately from unverified enterprise profit. No changes to period-close approval, posting enablement or existing migrations. Runtime verification pending.

@@ -78,6 +78,7 @@ type FinanceResponse = {
   /** Present for OWNER only; never returned by Core to MANAGER. */
   /** Source-backed OWNER candidates, never booked or cash-paid amounts as revenue. */
   owner_ledger_period_coverage?: LedgerCoverage;
+  owner_ledger_closed_period?: { from_date: string; to_date: string; status: 'POSTED_LEDGER_CLOSED'; scope: 'POSTED_LEDGER_ONLY'; period_sealed: true; closed_ledger_revenue_kgs: string; closed_ledger_expenses_kgs: string; closed_ledger_profit_kgs: string; recognized_profit_kgs: null };
   owner_accrual_readiness_snapshot?: {
     documented_source_corrections:{
       recorded_corrections_count:number;
@@ -455,6 +456,7 @@ export default function HotelFinanceBoard() {
 
   useEffect(() => { void load(); return () => { loadSequence.current++; }; }, [load]);
 
+  const closedPeriod = data?.owner_accrual_readiness_snapshot && data.owner_ledger_closed_period?.status === 'POSTED_LEDGER_CLOSED' && data.owner_ledger_closed_period.period_sealed === true && data.owner_ledger_closed_period.scope === 'POSTED_LEDGER_ONLY' && data.owner_ledger_closed_period.from_date === fromDate && data.owner_ledger_closed_period.to_date === toDate ? data.owner_ledger_closed_period : null;
   const reportCurrent = Boolean(data && !loading && !error && data.range.from === fromDate && data.range.to === toDate);
 
   return <main className="work-shell hotel-finance-shell">
@@ -494,12 +496,17 @@ export default function HotelFinanceBoard() {
       {ledger && data.owner_accrual_readiness_snapshot && ledger.period.from === data.range.from && ledger.period.to === data.range.to &&
         <section className="finance-split-grid" data-testid="owner-ledger-period-coverage">
           <article className="finance-section">
-            <div className="section-head"><h2>OWNER · бухгалтерский журнал</h2><span>Период не закрыт</span></div>
+            <div className="section-head"><h2>OWNER · бухгалтерский журнал</h2><span>{closedPeriod ? 'Журнал периода закрыт' : 'Период не закрыт'}</span></div>
             <div className="finance-state-grid">
               <div><span>Проведённая выручка</span><strong>{exactSom(ledger.posted_ledger_subtotals.revenue_kgs)}</strong></div>
               <div><span>Проведённые расходы и себестоимость</span><strong>{exactSom(ledger.posted_ledger_subtotals.expense_cogs_kgs)}</strong></div>
               <div><span>Промежуточный результат журнала</span><strong>{exactSom(ledger.posted_ledger_subtotals.contribution_kgs)}</strong></div>
-              <div><span>Итоговая прибыль</span><strong>Требуется сверка</strong></div>
+              {closedPeriod && <>
+                <div><span>Закрытая выручка журнала</span><strong>{exactSom(closedPeriod.closed_ledger_revenue_kgs)}</strong></div>
+                <div><span>Закрытые расходы журнала</span><strong>{exactSom(closedPeriod.closed_ledger_expenses_kgs)}</strong></div>
+                <div><span>Прибыль закрытого журнала</span><strong>{exactSom(closedPeriod.closed_ledger_profit_kgs)}</strong></div>
+              </>}
+              <div><span>Итоговая прибыль предприятия</span><strong>Требуется полная сверка</strong></div>
               {ledger.counts.partial_refund_verified_count !== undefined && <>
                 <div><span>Фактические частичные возвраты</span><strong>{exactSom(String(ledger.counts.partial_refund_amount_kgs ?? 0))}</strong></div>
                 <div><span>Возвраты, сверенные с выручкой</span><strong>{exactSom(String(ledger.counts.partial_refund_verified_amount_kgs ?? 0))}</strong></div>
