@@ -1273,8 +1273,11 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                 latest=lifecycle_history[-1] if lifecycle_history else None
                 lifecycle_state="NOT_ACTIVATED" if not data["activated_at"] else "NORMAL"
                 if latest:
-                    lifecycle_state={"RESUME":"NORMAL","SUSPEND":"SUSPENDED","CANCEL":"CANCELLED",
-                        "GRACE":"GRACE" if latest["grace_end_exclusive"]>today else "GRACE_EXPIRED"}[latest["action"]]
+                    if latest["action"] == "GRACE":
+                        deadline = latest["grace_end_exclusive"]
+                        lifecycle_state = "GRACE" if deadline is not None and deadline > today else "GRACE_EXPIRED"
+                    else:
+                        lifecycle_state = {"RESUME":"NORMAL","SUSPEND":"SUSPENDED","CANCEL":"CANCELLED"}[latest["action"]]
                 data.update(lifecycle_state=lifecycle_state,lifecycle_revision=latest["revision"] if latest else 0,
                     lifecycle_history=lifecycle_history,
                     grace_end_exclusive=latest["grace_end_exclusive"] if latest else None)
