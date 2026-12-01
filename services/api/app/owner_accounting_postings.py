@@ -1178,6 +1178,9 @@ async def package_posting_preview(source_event_id:uuid.UUID,request:Request,user
                     "correction_event_ids":[str(i) for i in ids],
                     "evidence_document_id":str(doc) if doc else None,
                     "tax_amount_kgs":str(values[2]) if values is not None else None,
+                    "reduction_amount_kgs":str(source["faceValueKgs"]-values[3]) if values is not None else None,
+                    "reduction_basis":("ADDITIONAL_TO_APPROVED_FACE"
+                        if values is not None and source["faceValueKgs"]>values[3] else None),
                     "documentary_blockers":blockers,
                     "posting_blockers":["INDEPENDENT_CERTIFICATION_AND_APPROVED_PROPOSAL_REQUIRED"],
                     "posting_allowed":False,"accounting_posted":False,

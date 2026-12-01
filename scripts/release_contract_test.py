@@ -15,8 +15,8 @@ def main() -> int:
     assert not migration_names_match_exactly([*EXPECTED_MIGRATIONS, "unexpected_migration"])
     assert not migration_names_match_exactly(list(reversed(EXPECTED_MIGRATIONS)))
 
-    assert len(EXPECTED_MIGRATIONS) == 69
-    assert EXPECTED_MIGRATIONS[-49:] == (
+    assert len(EXPECTED_MIGRATIONS) == 70
+    assert EXPECTED_MIGRATIONS[-50:] == (
         "z19_dining_table_status_guard_20260905",
         "z20_dining_active_table_unique_20260906",
         "z21_dining_production_snapshots_20260906",
@@ -66,6 +66,7 @@ def main() -> int:
         "zz142_marina_owner_same_day_package_posting_20261201",
         "zz143_marina_owner_multinight_package_posting_20261201",
         "zz144_marina_owner_partial_refund_reconciliation_20261201",
+        "zz145_marina_owner_partial_package_reduction_20261201",
     )
     assert len(CRITICAL_CONSTRAINTS) == 124
     assert {

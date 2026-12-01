@@ -79,6 +79,7 @@ EXPECTED_MIGRATIONS = (
     "zz142_marina_owner_same_day_package_posting_20261201",
     "zz143_marina_owner_multinight_package_posting_20261201",
     "zz144_marina_owner_partial_refund_reconciliation_20261201",
+    "zz145_marina_owner_partial_package_reduction_20261201",
 )
 
 # Explicit business/data-integrity CHECK/EXCLUDE constraints whose loss must make

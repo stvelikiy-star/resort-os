@@ -2,7 +2,7 @@
 """Source gate for a NEW additive release without rewriting immutable RC3 evidence.
 
 RC2/RC3 manifests remain 39-migration history. The current release must
-preserve all 39 original SQL hashes and include pinned zz115 through zz144 SQL.
+preserve all 39 original SQL hashes and include pinned zz115 through zz145 SQL.
 """
 from __future__ import annotations
 import hashlib
@@ -42,7 +42,8 @@ NEW_MIGRATIONS = {
     "zz141_marina_owner_package_delivery_evidence_20261201": "714b17b423edf0e5c4f3de35eaa61bc38568862e8a489b4f859d992fff33d421",
     "zz142_marina_owner_same_day_package_posting_20261201": "b7d841ca26decefa8a31f677e7923e0554b14b581d50612ce2496aa6a8465c3d",
     "zz143_marina_owner_multinight_package_posting_20261201": "49271ba69e3d4d551262820f32a59793c2b2f1f2ed514629a4610e2ed5bdada1",
-    "zz144_marina_owner_partial_refund_reconciliation_20261201": "cde0467f8cf54fc94952ba92725cb55aa2d3d4a9e7a9a0485cfb600403c0e5d3"
+    "zz144_marina_owner_partial_refund_reconciliation_20261201": "cde0467f8cf54fc94952ba92725cb55aa2d3d4a9e7a9a0485cfb600403c0e5d3",
+    "zz145_marina_owner_partial_package_reduction_20261201": "a8078610db8431c92c3f42c4fa68ab0a4d867d69c02ff583d28680b46fccaae3"
 }
 # Reviewed tightening: summary is trimmed and whitespace-only reports are rejected.
 # Keep the historical RC3 manifest immutable; pin this additive source exactly.
@@ -113,9 +114,9 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "0d0be6a98108bf644549e9f635766df85222f214",
-    "scripts/release_contract_test.py": "eacc3ed8c42241b1ba33ca1438ad98334873b539",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "f1a9bc0d9b3b4aec1a7fb072d07a987cd00f9abf",
+    "scripts/release_contract.py": "97042c1f1cc0856ea8d501bd0da1e05fc2422be1",
+    "scripts/release_contract_test.py": "ecf69500e2206b8d50b5a4294f2aaec9055bfe26",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "ee595207b34d17eec15ca8a5110db37c7dab24a9",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",
@@ -127,11 +128,11 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "ddc54a18a5e8f170c9e133dd8a827717cf5c3b39",
+    "services/api/app/owner_accounting_postings.py": "577a005636ed22f4795c0b29ab4f80030233cd85",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",
-    "scripts/marina_owner_posting_api_ci.py": "c13ac97755dc32278ae3ae74aaea3bc74fc4df05",
+    "scripts/marina_owner_posting_api_ci.py": "df972fdd809e974ace5586c097a438e13b9d2415",
     "services/api/app/owner_revenue_source_journal.py": "a748840fcce9904dbb4e52fe20c9ff6163bd9375",
     "scripts/marina_owner_expense_posting_ci.py": "3c5879734d3bff96269559b1aa08e25adfe937c2",
     "scripts/marina_owner_served_cogs_posting_ci.py": "345a698bd3a6e8a2ec28e545f4cb93550bd16b9a",
@@ -170,15 +171,15 @@ def validate_additive() -> list[str]:
     pinned = rc2.get("migration_sha256")
     if not isinstance(pinned, dict) or len(pinned) != 39:
         return ["historical RC2 expected 39 pinned migration hashes"]
-    if len(EXPECTED_MIGRATIONS) != 69 or EXPECTED_MIGRATIONS[39:] != tuple(NEW_MIGRATIONS):
-        errors.append("current release must contain exactly 39 historical + zz115 through zz144 migrations")
+    if len(EXPECTED_MIGRATIONS) != 70 or EXPECTED_MIGRATIONS[39:] != tuple(NEW_MIGRATIONS):
+        errors.append("current release must contain exactly 39 historical + zz115 through zz145 migrations")
     expected = set(pinned) | set(NEW_MIGRATIONS)
     actual = {
         p.parent.name: hashlib.sha256(p.read_bytes()).hexdigest()
         for p in (ROOT / "packages/database/prisma/migrations").glob("*/migration.sql")
     }
     if set(actual) != expected or set(EXPECTED_MIGRATIONS) != expected:
-        errors.append("new release migration set is not the approved additive 69")
+        errors.append("new release migration set is not the approved additive 70")
     for name, sha in pinned.items():
         if actual.get(name) != sha:
             errors.append("historical RC2 migration drift: " + name)
@@ -224,4 +225,4 @@ if __name__ == "__main__":
         for message in problems:
             print("MARINA_RC3_ADDITIVE_FAIL:", message)
         raise SystemExit(1)
-    print("MARINA_RC3_ADDITIVE_PASS: historical=39/39 immutable, new=zz115 through zz144, total=69, original source gate preserved, NO-GO")
+    print("MARINA_RC3_ADDITIVE_PASS: historical=39/39 immutable, new=zz115 through zz145, total=70, original source gate preserved, NO-GO")

@@ -1084,7 +1084,8 @@ async def verify_multinight_package_proof():
               (id,"propertyId","stayId","reservationId","guestId","serviceDate","mealType","adultPortions","createdById")
               VALUES($1,$2,$3,$4,$5,$6,'DINNER',2,$7)""",ent,p,stay,rid,guest,service,maker)
             ids=[]; dining_id=None
-            for kind,component,amount in (("PACKAGE_SPLIT","LODGING",face-200),("PACKAGE_SPLIT","DINING",200),
+            reduction=75 if n==1 else 0
+            for kind,component,amount in (("PACKAGE_SPLIT","LODGING",face-200-reduction),("PACKAGE_SPLIT","DINING",200),
                                            ("TAX_COMPONENT","LODGING",80),("TAX_COMPONENT","DINING",20)):
                 cid=uuid.uuid4();ids.append(cid)
                 await conn.execute("""INSERT INTO owner_revenue_correction_events
@@ -1110,29 +1111,48 @@ async def verify_multinight_package_proof():
             check(view["delivery_review_status"],"PARTIAL","partial delivery explicitly identified")
             check(view["missing_adult_portions"],1,"reviewed missing portion")
             check(view["partial_delivery_adjustment_kgs"],None,"no guessed money for missing portion")
-            await conn.execute("""INSERT INTO owner_package_meal_delivery_events
-              (id,"propertyId","entitlementId","correctionId","documentId",action,"reversesId","reviewedById",
-               "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
-              SELECT $1,"propertyId","entitlementId","correctionId","documentId",'REVERSE',id,$3,
-                "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",
-                'Synthetic exact correction of partial review'
-              FROM owner_package_meal_delivery_events WHERE id=$2""",uuid.uuid4(),partial,reviewer)
-            delivery=uuid.uuid4()
-            await conn.execute("""INSERT INTO owner_package_meal_delivery_events
-              (id,"propertyId","entitlementId","correctionId","documentId",action,"reviewedById",
-               "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
-              VALUES($1,$2,$3,$4,$5,'RECORD',$6,2,0,2,0,$7,'DINNER',200,'Synthetic actual meal delivery review')""",
-              delivery,p,ent,dining_id,doc,reviewer,service)
+            if reduction:
+                adjustment_doc,adjustment_id=uuid.uuid4(),uuid.uuid4()
+                adjustment_bytes=b"%PDF-1.4 synthetic separately documented 75 KGS dining reduction"
+                adjustment_ref="CI-REDUCTION-"+str(adjustment_doc)
+                adjustment_hash=hashlib.sha256(adjustment_bytes).hexdigest()
+                await conn.execute("""INSERT INTO owner_revenue_evidence_documents
+                  (id,"propertyId","documentReference","documentDate","fileName","mediaType",sha256,content,"sizeBytes","uploadedById")
+                  VALUES($1,$2,$3,$4,'reduction.pdf','application/pdf',$5,$6,$7,$8)""",
+                  adjustment_doc,p,adjustment_ref,day,adjustment_hash,adjustment_bytes,len(adjustment_bytes),maker)
+                await conn.execute("""INSERT INTO owner_revenue_correction_events
+                  (id,"propertyId","approvalId",action,kind,component,"amountKgs","documentReference",
+                   "documentDate","documentSha256","evidenceReference",reason,"sourceSnapshot","createdById","evidenceDocumentId")
+                  VALUES($1,$2,$3,'RECORD','DISCOUNT','DINING',$4,$5,$6,$7,$5,
+                         'Synthetic independently documented meal price reduction','{}'::jsonb,$8,$9)""",
+                  adjustment_id,p,sid,reduction,adjustment_ref,day,adjustment_hash,maker,adjustment_doc)
+                ids=sorted(ids+[adjustment_id])
+                delivery=partial
+            else:
+                await conn.execute("""INSERT INTO owner_package_meal_delivery_events
+                  (id,"propertyId","entitlementId","correctionId","documentId",action,"reversesId","reviewedById",
+                   "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
+                  SELECT $1,"propertyId","entitlementId","correctionId","documentId",'REVERSE',id,$3,
+                    "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",
+                    'Synthetic exact correction of partial review'
+                  FROM owner_package_meal_delivery_events WHERE id=$2""",uuid.uuid4(),partial,reviewer)
+                delivery=uuid.uuid4()
+                await conn.execute("""INSERT INTO owner_package_meal_delivery_events
+                  (id,"propertyId","entitlementId","correctionId","documentId",action,"reviewedById",
+                   "servedAdults","servedChildren","entitledAdults","entitledChildren","serviceDate","mealType","amountKgs",reason)
+                  VALUES($1,$2,$3,$4,$5,'RECORD',$6,2,0,2,0,$7,'DINNER',200,'Synthetic actual meal delivery review')""",
+                  delivery,p,ent,dining_id,doc,reviewer,service)
             values=await conn.fetchval(proof,p,sid,doc,reviewer,ids)
-            check(list(values) if values else None,[face-280,180,100,face],"exact nightly split including remainder")
+            check(list(values) if values else None,[face-280-reduction,180,100,face-reduction],"exact nightly split including documented reduction")
             check(await conn.fetchval(proof,pb,sid,doc,reviewer,ids),None,"foreign package blocked")
             check(await conn.fetchval(proof,p,sid,doc,reviewer,ids[:-1]),None,"incomplete correction snapshot blocked")
             cert=uuid.uuid4()
             await conn.execute("""INSERT INTO owner_revenue_accounting_certifications
               (id,"propertyId","sourceEventId","evidenceDocumentId","reviewedById","grossAmountKgs",
-               "taxAmountKgs","netRevenueKgs","policyVersion",reason,"correctionEventIds")
-              VALUES($1,$2,$3,$4,$5,$6,100,$7,'MARINA_PACKAGE_SAME_DAY_V1','Synthetic independent package review',$8)""",
-              cert,p,sid,doc,reviewer,face,face-100,ids)
+               "taxAmountKgs","netRevenueKgs","policyVersion",reason,"correctionEventIds","reductionAmountKgs","reductionBasis")
+              VALUES($1,$2,$3,$4,$5,$6,100,$7,'MARINA_PACKAGE_SAME_DAY_V1','Synthetic independent package review',$8,$9,$10)""",
+              cert,p,sid,doc,reviewer,face,face-100-reduction,ids,reduction,
+              "ADDITIONAL_TO_APPROVED_FACE" if reduction else None)
             check(await conn.fetchval("""SELECT owner_revenue_certificate_current(c)
               FROM owner_revenue_accounting_certifications c WHERE id=$1""",cert),True,"night certificate is current")
             check(await conn.fetchval('SELECT "packageDeliveryEventIds" FROM owner_revenue_accounting_certifications WHERE id=$1',cert),
