@@ -1169,6 +1169,50 @@ async def qa_subscription_lifecycle(payload: QASubscriptionLifecycleAction,reque
             return {**dict(saved),"enforcement":"OFF","payments_enabled":False}
 
 
+@app.get("/v1/platform/subscription-notices")
+async def subscription_notices(request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(readonly=True):
+            await as_writer(conn,principal)
+            rows=await conn.fetch("""WITH activated AS (
+                SELECT q.hotel_id,q.agreement_id,h.display_name,p.period_start,p.period_end_exclusive,
+                    p.package_kind,l.action,l.grace_end_exclusive
+                FROM flex_qa_subscription_activations q
+                JOIN flex_hotels h ON h.id=q.hotel_id
+                JOIN flex_commercial_agreement_versions a ON a.id=q.agreement_id AND a.hotel_id=q.hotel_id
+                JOIN flex_tariff_package_versions p ON p.id=a.source_offer_id AND p.hotel_id=a.hotel_id
+                LEFT JOIN LATERAL (
+                    SELECT action,grace_end_exclusive FROM flex_qa_subscription_lifecycle
+                    WHERE agreement_id=q.agreement_id AND hotel_id=q.hotel_id ORDER BY revision DESC LIMIT 1
+                ) l ON true
+                WHERE h.status IN ('ACTIVE','PENDING') AND a.state='DRAFT'
+            ), notices AS (
+                SELECT a.hotel_id,a.agreement_id,a.display_name,a.package_kind,a.period_end_exclusive AS due_on,
+                    CASE WHEN a.period_end_exclusive <= $1::date THEN 'TERM_EXPIRED' ELSE 'TERM_END' END AS kind
+                FROM activated a WHERE a.action IS DISTINCT FROM 'CANCEL'
+                    AND a.period_end_exclusive <= $1::date+30
+                    AND NOT EXISTS (
+                        SELECT 1 FROM activated n WHERE n.hotel_id=a.hotel_id AND n.agreement_id<>a.agreement_id
+                        AND n.action IS DISTINCT FROM 'CANCEL'
+                        AND n.period_start<=GREATEST(a.period_end_exclusive,$1::date)
+                        AND n.period_end_exclusive>GREATEST(a.period_end_exclusive,$1::date)
+                    )
+                UNION ALL
+                SELECT hotel_id,agreement_id,display_name,package_kind,grace_end_exclusive,
+                    CASE WHEN grace_end_exclusive <= $1::date THEN 'GRACE_EXPIRED' ELSE 'GRACE_END' END
+                FROM activated WHERE action='GRACE' AND grace_end_exclusive <= $1::date+30
+            )
+            SELECT *,count(*) OVER() AS total_count FROM notices
+            ORDER BY due_on,hotel_id,agreement_id,kind LIMIT 100""",today)
+            return {"as_of":today,"window_days":30,"total":rows[0]["total_count"] if rows else 0,
+                "notices":[{**{k:v for k,v in dict(r).items() if k!="total_count"},
+                    "days_remaining":(r["due_on"]-today).days} for r in rows],
+                "delivery":"IN_APP_ONLY","enforcement":"OFF","payments_enabled":False}
+
+
 @app.get("/v1/platform/subscription-plans")
 async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
