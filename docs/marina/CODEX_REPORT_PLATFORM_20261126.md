@@ -180,3 +180,6 @@ Use visible English role labels for all four demo roles, retaining real taps and
 
 ## OWNER closed ledger display
 Finance summary returns the exact-date, property-scoped immutable closed ledger only for OWNER and when posting is enabled; Web OWNER shows closed journal amounts separately from unverified enterprise profit. No changes to period-close approval, posting enablement or existing migrations. Runtime verification pending.
+
+## OWNER period close controls
+Added Web OWNER review list, immutable review creation, snapshot blocker display, explicit document attestation and close action through existing owner-only endpoints. Stable action IDs on retry; independent OWNER and server reconciliation guards unchanged. No production activation. Typecheck and runtime pending.

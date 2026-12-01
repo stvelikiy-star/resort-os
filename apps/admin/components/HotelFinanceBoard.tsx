@@ -418,6 +418,101 @@ function PartialRefundPanel({payments, onRecorded}: {
   </section>;
 }
 
+type PeriodReviewItem = {
+  id: string; from_date: string; to_date: string; reason: string; created_at: string;
+  snapshot: { period_close_preparation: { operational_reconciliation_blockers: string[] };
+    posted_ledger_subtotals: { revenue_kgs: string; expense_cogs_kgs: string; contribution_kgs: string } };
+};
+
+function OwnerPeriodClosePanel({fromDate,toDate,onClosed}: {fromDate:string;toDate:string;onClosed:()=>void}) {
+  const [reviews,setReviews] = useState<PeriodReviewItem[]>([]);
+  const [selected,setSelected] = useState("");
+  const [reason,setReason] = useState("");
+  const [attested,setAttested] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [loaded,setLoaded] = useState(false);
+  const [error,setError] = useState("");
+  const [message,setMessage] = useState("");
+  const action = useRef<{key:string;id:string}|null>(null);
+  const busyRef = useRef(false);
+  const base = "/core/api/v1/admin/finance/owner/accounting-journal";
+  const review = reviews.find(r=>r.id===selected);
+  const blockers = review?.snapshot?.period_close_preparation?.operational_reconciliation_blockers;
+  async function request(path:string,payload?:unknown) {
+    const res = await fetch(base+path,payload===undefined?{cache:"no-store"}:{
+      method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+    });
+    const body = await res.json().catch(()=>({}));
+    if(!res.ok) {
+      const code = body.detail?.code;
+      const messages:Record<string,string> = {
+        OWNER_PERIOD_INDEPENDENT_REVIEW_REQUIRED:"Закрытие требует другого собственника, не создавшего сверку.",
+        OWNER_PERIOD_RECONCILIATION_CHANGED:"Данные изменились или имеются расхождения. Создайте новую сверку.",
+        PERIOD_NOT_ELAPSED:"Можно закрывать только завершившийся период.",
+        OWNER_ACCOUNTING_POSTING_DISABLED:"Бухгалтерский журнал не активирован.",
+        OWNER_PERIOD_CLOSE_CONFLICT:"Период уже закрыт или операция конфликтует с предыдущей."
+      };
+      throw new Error((typeof code==="string" && messages[code]) || (typeof code==="string"?code:"HTTP "+res.status));
+    }
+    return body;
+  }
+  async function refresh() {
+    const body = await request("/period-reviews?"+new URLSearchParams({from_date:fromDate,to_date:toDate}));
+    if(!Array.isArray(body.items)) throw new Error("Сервер не вернул список сверок");
+    setReviews(body.items.filter((r:PeriodReviewItem)=>r.from_date===fromDate && r.to_date===toDate));
+    setLoaded(true);
+  }
+  function identity(key:string) {
+    if(action.current?.key!==key) action.current={key,id:crypto.randomUUID()};
+    return action.current.id;
+  }
+  async function run(kind:"load"|"review"|"close") {
+    if(busyRef.current) return;
+    busyRef.current=true; setBusy(true);setError("");setMessage("");
+    try {
+      if(kind==="load") {await refresh();return;}
+      const why=reason.trim().replace(/\s+/g," ");
+      if(why.length<8 || why.length>500) throw new Error("Укажите причину от 8 до 500 символов");
+      if(kind==="review") {
+        const result=await request("/period-reviews",{id:identity(JSON.stringify([kind,fromDate,toDate,why])),from_date:fromDate,to_date:toDate,reason:why});
+        setAttested(false);await refresh();setSelected(result.id);setMessage("Сверка сохранена. Проверьте расхождения перед закрытием.");
+      } else {
+        if(!review || !attested || !Array.isArray(blockers) || blockers.length!==0) throw new Error("Закрытие недоступно: требуется сверка без расхождений");
+        const result=await request("/period-close",{id:identity(JSON.stringify([kind,review.id,why])),review_id:review.id,reason:why,document_completeness_attested:true});
+        if(result.status!=="POSTED_LEDGER_CLOSED" || result.period_sealed!==true) throw new Error("Сервер не подтвердил закрытие");
+        setMessage("Бухгалтерский журнал периода закрыт.");setAttested(false);onClosed();
+      }
+      action.current=null;
+    } catch(e) {setError(e instanceof Error?e.message:"Ошибка операции");}
+    finally {busyRef.current=false;setBusy(false);}
+  }
+  return <section className="finance-section" data-testid="owner-period-close-panel">
+    <div className="section-head"><h2>Закрытие бухгалтерского периода</h2><span>{fromDate} — {toDate}</span></div>
+    <p>Сохраните сверку, устраните расхождения и подтвердите полноту документов. Закрывается бухгалтерский журнал, не окончательная прибыль предприятия. Для закрытия действует независимое подтверждение OWNER.</p>
+    <fieldset disabled={busy}>
+      <label>Обоснование операции <textarea value={reason} maxLength={500} onChange={e=>{setReason(e.target.value);setAttested(false);}}/></label>
+      <button type="button" className="btn" onClick={()=>void run("load")}>Загрузить сверки</button>
+      <button type="button" className="btn" disabled={reason.trim().length<8} onClick={()=>void run("review")}>Создать сверку</button>
+      {loaded && <label>Сохранённая сверка <select value={selected} onChange={e=>{setSelected(e.target.value);setAttested(false);}}>
+        <option value="">Выберите сверку</option>
+        {reviews.map(r=><option key={r.id} value={r.id}>{r.created_at} · {r.reason}</option>)}
+      </select></label>}
+      {review && <>
+        <div className="finance-state-grid">
+          <div><span>Выручка журнала</span><strong>{exactSom(review.snapshot?.posted_ledger_subtotals?.revenue_kgs)}</strong></div>
+          <div><span>Расходы и себестоимость</span><strong>{exactSom(review.snapshot?.posted_ledger_subtotals?.expense_cogs_kgs)}</strong></div>
+          <div><span>Результат журнала</span><strong>{exactSom(review.snapshot?.posted_ledger_subtotals?.contribution_kgs)}</strong></div>
+        </div>
+        {Array.isArray(blockers) ? (blockers.length ? <div role="alert">Расхождения: <ul>{blockers.map((b,i)=><li key={i}>{b}</li>)}</ul></div> : <p>По сохранённой сверке операционных расхождений нет. Сервер повторно проверит актуальные данные.</p>) : <p>Данные сверки недоступны.</p>}
+        <label><input type="checkbox" checked={attested} disabled={!Array.isArray(blockers)||blockers.length!==0} onChange={e=>setAttested(e.target.checked)}/>Подтверждаю полноту первичных документов за период</label>
+        <button type="button" className="btn primary" disabled={!attested||!Array.isArray(blockers)||blockers.length!==0||reason.trim().length<8} onClick={()=>void run("close")}>Закрыть журнал периода</button>
+      </>}
+    </fieldset>
+    {error && <p role="alert" className="error-box">{error}</p>}
+    {message && <p role="status">{message}</p>}
+  </section>;
+}
+
 export default function HotelFinanceBoard() {
   const now = useMemo(() => new Date(), []);
   const [fromDate, setFromDate] = useState(() => dateOnly(monthStart(now)));
@@ -485,6 +580,7 @@ export default function HotelFinanceBoard() {
     {loading && <div className="loading">Загрузка финансов…</div>}
     {data && <div hidden={!reportCurrent} style={{display: reportCurrent ? "contents" : "none"}}>
       {!loading && !error && ledger && data.owner_accrual_readiness_snapshot && <PartialRefundPanel payments={data.recent_payments} onRecorded={()=>void load()}/>}
+      {reportCurrent && ledger && data.owner_accrual_readiness_snapshot && !closedPeriod && <OwnerPeriodClosePanel key={fromDate+":"+toDate} fromDate={fromDate} toDate={toDate} onClosed={()=>void load()}/>}
       {data.owner_accrual_readiness_snapshot && <OwnerExpensesPanel fromDate={fromDate} toDate={toDate} onRecorded={()=>void load()}/>}
       <section className="finance-kpis">
         <article><span>Получено за период</span><strong>{money(data.period_payments.received_kgs)}</strong><small>{data.period_payments.received_count} записей Payment.status=RECEIVED</small></article>
