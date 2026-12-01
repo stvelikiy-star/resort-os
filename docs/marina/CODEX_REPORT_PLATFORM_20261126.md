@@ -153,3 +153,6 @@ Added per-entry debit/credit integrity checks, including reversals, invalid line
 
 ## 2026-12-01 — immutable period review snapshots (zz146)
 Added property-scoped OWNER-only immutable diagnostic review snapshots for elapsed date ranges, exact replay, and history listing. Snapshot is explicitly not a sealed period and cannot claim recognized profit. Registry 71 migrations, 127 critical constraints; historical SQL unchanged. SQL SHA256 e2338b902168f892c2d12a3fb28fafc21774993fb8bae5bc9186d421f4b8b487. Runtime acceptance pending. No live deployment or actual close.
+
+## 2026-12-01 — precise package entitlement reconciliation
+Require each entitlement's own current delivery review, certificate snapshot and exact unreversed posting before clearing package allocation blockers. Keep cross-period rights, unmatched or unbalanced sources and unverified partial delivery blocked. No final period seal or recognized profit authorization. Runtime acceptance pending.

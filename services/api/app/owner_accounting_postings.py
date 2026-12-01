@@ -933,10 +933,61 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
         blockers.append("ACTIVE_CORRECTIONS_REQUIRE_ACCOUNTING_POLICY")
     if counts["other_service_expected"]!=counts["other_service_verified"] or dining["non_dining_undated_folio_count"]:
         blockers.append("OTHER_SERVICE_REVENUE_NOT_RECONCILED")
-    if (counts["package_entitlement_count"] or counts["package_entitlement_outside_period_count"]
-            or counts["package_split_evidence_count"]):
+    # Match each in-period entitlement to its own certified night, not merely
+    # to a balanced total for the reservation. Outside-period rights stay blocked.
+    entitlement_proof=await conn.fetchrow(
+        """WITH rights AS (
+             SELECT d.id, m.id AS review_id,
+                    (m."servedAdults"<m."entitledAdults" OR
+                     m."servedChildren"<m."entitledChildren") AS partial,
+                    EXISTS(
+                      SELECT 1 FROM owner_revenue_correction_events x
+                      JOIN owner_revenue_source_events e
+                        ON e."propertyId"=x."propertyId" AND e.id=x."approvalId"
+                      JOIN owner_revenue_accounting_certifications c
+                        ON c."propertyId"=e."propertyId" AND c."sourceEventId"=e.id
+                      JOIN owner_accounting_journal_proposals q
+                        ON q."propertyId"=e."propertyId" AND q."sourceId"=e.id
+                        AND q."sourceType"='REVENUE_SOURCE'
+                      JOIN owner_accounting_postings p
+                        ON p."propertyId"=q."propertyId" AND p."proposalId"=q.id
+                      WHERE x."propertyId"=d."propertyId" AND x.id=m."correctionId"
+                        AND e."sourceType"='ROOM_NIGHT' AND e."sourceId"=d."reservationId"
+                        AND e."serviceDate"=d."serviceDate" AND e.action='APPROVE_SOURCE'
+                        AND x.id=ANY(c."correctionEventIds")
+                        AND m.id=ANY(c."packageDeliveryEventIds")
+                        AND p.action='POST' AND p."accountingDate"=e."serviceDate"
+                        AND p."policyVersion"=c."policyVersion"
+                        AND NOT EXISTS(SELECT 1 FROM owner_revenue_source_events rev
+                          WHERE rev."propertyId"=e."propertyId" AND rev."reversesId"=e.id)
+                        AND NOT EXISTS(SELECT 1 FROM owner_accounting_postings rev
+                          WHERE rev."propertyId"=p."propertyId" AND rev."reversesId"=p.id
+                            AND rev.action='REVERSE')
+                        AND owner_package_posting_lines_match(e."propertyId",p.id,c)
+                    ) AS verified
+             FROM dining_entitlements d
+             LEFT JOIN owner_package_meal_delivery_current m
+               ON m."propertyId"=d."propertyId" AND m."entitlementId"=d.id
+             WHERE d."propertyId"=$1 AND d.status='ACTIVE'
+               AND d."serviceDate" BETWEEN $2 AND $3
+           )
+           SELECT count(*) FILTER(WHERE verified)::int AS package_entitlement_verified_count,
+                  count(*) FILTER(WHERE NOT verified)::int AS package_entitlement_unverified_count,
+                  count(*) FILTER(WHERE partial AND NOT verified)::int AS package_partial_unverified_count
+           FROM rights""",pid,from_date,to_date)
+    counts.update(dict(entitlement_proof))
+    package_verified=(
+        counts["package_entitlement_outside_period_count"]==0
+        and counts["package_entitlement_unverified_count"]==0
+        and counts["package_posting_unverified_count"]==0
+        and counts["package_document_source_count"]==counts["package_document_balanced_count"]
+        and counts["package_document_source_count"]==counts["package_posting_expected_count"]
+        and (not counts["package_entitlement_count"] or counts["package_posting_expected_count"]>0)
+        and (not counts["package_split_evidence_count"] or counts["package_posting_expected_count"]>0)
+    )
+    if not package_verified:
         blockers.append("PACKAGE_DELIVERY_AND_VALUE_ALLOCATION_UNVERIFIED")
-    if counts["package_partially_delivered_count"]:
+    if counts["package_partial_unverified_count"]:
         blockers.append("PACKAGE_PARTIAL_DELIVERY_VALUE_RECONCILIATION_REQUIRED")
     if package_posting_blocker:
         blockers.append(package_posting_blocker)
@@ -963,7 +1014,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                 component:str(Decimal(package_balance[component]).quantize(Decimal("0.0001")))
                 for component in ("unclassified","excess")
             },
-            "package_allocation_verified":False,
+            "package_allocation_verified":package_verified,
             "package_partial_delivery_adjustment_kgs":None,
             "period":{"from":from_date.isoformat(),"to":to_date.isoformat()},
             "period_close_preparation":{
