@@ -658,12 +658,19 @@ function exportInvoiceRegistry(section){
  const l=invoiceRegistryLabels(),rows=[...section.querySelectorAll('[data-registry-row]')].filter(r=>!r.hidden).map(r=>JSON.parse(r.dataset.registryRow));
  saveCsv('FLEX-QA-invoices-'+section.dataset.hotel,['QA ONLY · NOT BANK RECONCILED','Agreement ID','Currency',t('invoice'),t('status'),l.created,t('period'),l.net,l.tax,t('total'),l.balance,l.credit],rows);
 }
+function financeReportLabels(){
+ return ({ru:{export:'Скачать финансовый отчёт по гостиницам',scope:'Текущая страница',agreement:'ID договора',planCash:'Поступления по последнему договору',planDebt:'Остаток по последнему договору',planCredit:'Переплата по последнему договору',historyCash:'Поступления по истории договоров',historyDebt:'Остаток по истории договоров',historyCredit:'Переплата по истории договоров',ledgerCredit:'Переплата по реестру счетов',basis:'Разделы отчёта не суммируются'},kg:{export:'Мейманканалар боюнча каржылык отчётту жүктөө',scope:'Учурдагы бет',agreement:'Келишим ID',planCash:'Акыркы келишим боюнча түшүүлөр',planDebt:'Акыркы келишим боюнча калдык',planCredit:'Акыркы келишим боюнча ашыкча төлөм',historyCash:'Келишимдер тарыхы боюнча түшүүлөр',historyDebt:'Келишимдер тарыхы боюнча калдык',historyCredit:'Келишимдер тарыхы боюнча ашыкча төлөм',ledgerCredit:'Эсептер реестри боюнча ашыкча төлөм',basis:'Отчёттун бөлүмдөрү кошулбайт'},en:{export:'Download hotel financial report',scope:'Current page',agreement:'Agreement ID',planCash:'Latest agreement receipts',planDebt:'Latest agreement outstanding',planCredit:'Latest agreement credit',historyCash:'Historical agreement receipts',historyDebt:'Historical agreement outstanding',historyCredit:'Historical agreement credit',ledgerCredit:'Invoice ledger credit',basis:'Report sections must not be added together'}})[state.lang];
+}
+function financeReportData(r){
+ const l=financeCenterLabels(),x=financeReportLabels();
+ return {columns:['QA ONLY',x.scope,'Hotel ID',t('hotel'),t('status'),'Currency',x.agreement,l.subscription,l.setup,x.planCash,x.planDebt,x.planCredit,x.historyCash,x.historyDebt,x.historyCredit,t('invoices'),l.invoiceCash,l.invoiceDebt,x.ledgerCredit,l.reconcile,x.basis],rows:r.rows.map(h=>['QA_ONLY',String(r.offset+1)+'–'+String(r.offset+r.page_count)+' / '+String(r.hotel_count),h.id,h.display_name,h.status,r.currency,h.test_plan?.agreement_id??'',h.test_plan?.subscription??'',h.test_plan?.implementation??'',h.test_plan?.net_simulated_cash??'',h.test_plan?.outstanding??'',h.test_plan?.credit??'',h.test_journal_totals?.net_simulated_cash??'',h.test_journal_totals?.outstanding??'',h.test_journal_totals?.credit??'',h.ledger.invoice_count,h.ledger.net_confirmed_cash,h.ledger.outstanding,h.ledger.unapplied_cash_credit,h.ledger.reconciled?l.ok:l.bad,x.basis])};
+}
 async function financeCenter(){
  const l=financeCenterLabels(),offset=state.financeOffset||0,r=await api('/v1/platform/commercial-center?offset='+offset);
  const d=r.test_plan_totals,g=r.ledger_totals,c=r.participant_counts,j=r.test_journal_totals,jl=historicalJournalLabels();
  const chosen=r.rows.find(h=>h.id===state.invoiceRegistryHotel)?.id||r.rows[0]?.id;
  const registry=chosen?await invoiceRegistryPanel(chosen,r.rows).catch(e=>info(e.message,'error')):'';
- return heading(t('financeCenter'),t('helpQa'))+toolbar(false)+info(l.note,'info')+
+ return heading(t('financeCenter'),t('helpQa'))+toolbar(false)+info(l.note,'info')+(r.rows.length?'<div class="formbar"><button type="button" class="outline" data-finance-report="'+safe(JSON.stringify(financeReportData(r)))+'">'+safe(financeReportLabels().export)+'</button></div>':'')+
  '<div class="grid spacing-top">'+metric(l.all,r.hotel_count)+metric(l.agents,c.active_agents)+metric(l.investors,c.active_investors)+metric(l.partners,c.active_partners)+'</div>'+
  '<section class="panel"><h2>'+safe(l.drafts)+'</h2><div class="grid two">'+kv(l.subscription,money(d.subscription))+kv(l.setup,money(d.implementation))+kv(l.cash,money(d.net_simulated_cash))+kv(l.debt,money(d.outstanding))+kv(l.credit,money(d.credit))+kv(l.preview,r.preview_count_on_page)+kv(l.trial,r.trial_active_on_page)+'</div></section>'+
  (j?'<section class="panel"><h2>'+safe(jl.title)+'</h2>'+info(jl.note,'info')+'<div class="grid two">'+kv(jl.count,r.test_journal_agreement_count)+kv(l.subscription,money(j.subscription))+kv(l.setup,money(j.implementation))+kv(l.cash,money(j.net_simulated_cash))+kv(l.debt,money(j.outstanding))+kv(l.credit,money(j.credit))+'</div></section>':'')+
@@ -1508,6 +1515,7 @@ main.addEventListener('click',e=>{
  if(b.hasAttribute('data-workflow-plan')){openHotelWorkflow(b,'subscription');return;}
  if(b.hasAttribute('data-workflow-offer')){const hotel=state.hotelId;state.hotelTab='subscription';render().then(()=>{if(state.hotelId===hotel&&state.hotelTab==='subscription')main.querySelector('#hotel-commercial-offer')?.scrollIntoView({block:'start',behavior:'smooth'});});return;}
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
+ if(b.hasAttribute('data-finance-report')){const report=JSON.parse(b.dataset.financeReport);saveCsv('FLEX-QA-hotel-finance-'+String(state.financeOffset||0),report.columns,report.rows);return;}
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
  if(b.hasAttribute('data-analytics-export')){
   const rows=JSON.parse(b.dataset.analyticsExport),l=commercialAnalyticsLabels();saveCsv('FLEX-QA-cash-'+state.period,['QA ONLY',t('period'),l.receipts,l.refunds],rows.map(x=>['QA_ONLY',x.day,x.receipts,x.refunds]));return;
