@@ -1136,7 +1136,17 @@ async def subscription_plans(request: Request,hotel_id: uuid.UUID=Query(...),
                 start,end=data["trial_start"],data["trial_end_exclusive"]
                 trial_state=("NOT_STARTED" if start is None or today<start else
                              "ACTIVE" if today<end else "EXPIRED")
+                # Activation is recorded separately from the effective contractual term.
+                # The end date is exclusive; no PMS access or billing enforcement is enabled.
+                term_state = (
+                    "NOT_ACTIVATED" if not data["activated_at"] else
+                    "SCHEDULED" if today < data["period_start"] else
+                    "EXPIRED" if today >= data["period_end_exclusive"] else
+                    "CURRENT"
+                )
                 data.update(state="ACTIVE_SYNTHETIC" if data["activated_at"] else "PLAN_ONLY",enforcement="OFF",client_signed=False,
+                    term_state=term_state,
+                    term_days_remaining=max(0, (data["period_end_exclusive"]-today).days) if term_state=="CURRENT" else 0,
                     customer_acceptance_state="ACCEPTED" if data["accepted_at"] else "AWAITING_CUSTOMER",
                     trial_state=trial_state,
                     trial_days_remaining=max(0,(end-today).days) if trial_state=="ACTIVE" else 0,

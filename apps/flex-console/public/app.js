@@ -755,9 +755,13 @@ function activationControl(plan){
 function subscriptionLifecycleLabels(){
  return ({ru:{ACCEPTED:'Условия подтверждены',AWAITING_CUSTOMER:'Ожидает подтверждения',NOT_STARTED:'Пробный период не начат',ACTIVE:'Пробный период',EXPIRED:'Пробный период завершён',days:'дн.',off:'Подписка не активирована'},kg:{ACCEPTED:'Шарттар ырасталды',AWAITING_CUSTOMER:'Ырастоо күтүлүүдө',NOT_STARTED:'Сыноо мөөнөтү баштала элек',ACTIVE:'Сыноо мөөнөтү',EXPIRED:'Сыноо мөөнөтү аяктады',days:'күн',off:'Жазылуу иштетиле элек'},en:{ACCEPTED:'Terms accepted',AWAITING_CUSTOMER:'Awaiting acceptance',NOT_STARTED:'Trial not started',ACTIVE:'Trial active',EXPIRED:'Trial ended',days:'days',off:'Subscription not activated'}})[state.lang];
 }
+function subscriptionTermLabels(){
+ return ({ru:{SCHEDULED:'Подписка запланирована',CURRENT:'Действующий период подписки',EXPIRED:'Срок подписки завершён',days:'дн. до окончания'},kg:{SCHEDULED:'Жазылуу пландалды',CURRENT:'Жазылуунун учурдагы мөөнөтү',EXPIRED:'Жазылуу мөөнөтү аяктады',days:'күн калды'},en:{SCHEDULED:'Subscription scheduled',CURRENT:'Current subscription term',EXPIRED:'Subscription term ended',days:'days remaining'}})[state.lang];
+}
 function subscriptionLifecycleCell(x){
- const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED;
- return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+(x.state==='ACTIVE_SYNTHETIC'?'':'<br>'+safe(l.off))+activationControl(x);
+ const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED, term=subscriptionTermLabels();
+ const termText=term[x.term_state]?'<br>'+safe(term[x.term_state])+(x.term_state==='CURRENT'?' · '+safe(x.term_days_remaining)+' '+safe(term.days):''):'';
+ return safe(l[x.customer_acceptance_state]||l.AWAITING_CUSTOMER)+'<br>'+safe(trial)+(x.trial_state==='ACTIVE'?' · '+safe(x.trial_days_remaining)+' '+safe(l.days):'')+(x.state==='ACTIVE_SYNTHETIC'?'':'<br>'+safe(l.off))+activationControl(x)+termText;
 }
 function subscriptionFinanceLabels(){
  return ({ru:{title:'Тестовый остаток',next:'Следующий период (проект)',pending:'Нужно подтверждение условий',newOffer:'Требуется новое предложение; продление не выполнено',creditWarning:'Есть незачтённая переплата и задолженность'},kg:{title:'Тесттик калдык',next:'Кийинки мөөнөт (долбоор)',pending:'Шарттарды ырастоо керек',newOffer:'Жаңы сунуш керек; мөөнөт узартылган жок',creditWarning:'Эсепке алынбаган ашыкча төлөм жана карыз бар'},en:{title:'Test balance',next:'Next term (proposal)',pending:'Terms acceptance required',newOffer:'New offer required; renewal not executed',creditWarning:'Unapplied credit and outstanding balance coexist'}})[state.lang];
