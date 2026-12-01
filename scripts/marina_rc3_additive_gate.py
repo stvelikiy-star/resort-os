@@ -48,6 +48,7 @@ WORKFLOW_PATH = ".github/workflows/marina-shared-rc3-source-ci.yml"
 # Reviewed MARINA SMART staged additions are additive to immutable RC3.
 # No historical manifest, RC3 gate, or original SQL hash is rewritten.
 REVIEWED_SHARED_STAFF_P0_BLOBS = {
+    "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
     "services/api/app/shared_auth_preview.py": "cb4acbe3083a5981f550f6f614d67bc4f2acb436",
     "scripts/test_marina_shared_auth.py": "edb42395111dbd19fe2e3e3facaa9ff4d4cfe39e",
     "apps/staff/components/StaffRoleGateway.tsx": "957821d21a17350529f9fcef442527772a42e0c9",
@@ -77,14 +78,14 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "6ed970f03f17890cebdd4db597888d4b2ff6000f",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "6ddf86d79014142295f06bb9dc11df987d5fe1c5",
     "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
     "apps/mobile/scripts/verify-backend-contract.mjs": "5b5fec1514b4efa56e966f67c2ffd070099d86e6",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "ab1fe1c20acf610dce563216fcd58a88dfe9cb43",
+    "apps/admin/components/HotelFinanceBoard.tsx": "cad710b9e9801a019c3c750f1d5e1fa1e70aef61",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.

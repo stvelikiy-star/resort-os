@@ -52,6 +52,8 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    # Restore reviewed historical #512 OWNER-only operating expense UI.
+    "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
     # Merged PR #622: 37 successful checks, 35 successful workflows.
     # One enrolled WhatsApp instance; retain all tenant, credential and staging guards.
     ".github/workflows/marina-shared-green-rc7-webhook-ci.yml": "3710edf4b153685f100c37fb648b9adb2271f180",
@@ -76,7 +78,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "b37918781d0055aab2b5dc47333c3bd615bbb6b0",
+    "scripts/marina_rc3_additive_gate.py": "7fe46a12f0396e7e9216763d1fa5a0d34f687d45",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -111,14 +113,14 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "6ed970f03f17890cebdd4db597888d4b2ff6000f",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "6ddf86d79014142295f06bb9dc11df987d5fe1c5",
     "services/api/app/hotel_finance.py": "ffb3fd08d466dec17090b7594066671c19e2952a",
     "apps/mobile/scripts/verify-backend-contract.mjs": "5b5fec1514b4efa56e966f67c2ffd070099d86e6",
     "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
     "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
     "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "ab1fe1c20acf610dce563216fcd58a88dfe9cb43",
+    "apps/admin/components/HotelFinanceBoard.tsx": "cad710b9e9801a019c3c750f1d5e1fa1e70aef61",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.

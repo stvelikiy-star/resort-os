@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import OwnerExpensesPanel from "./OwnerExpensesPanel";
 
 type ReservationLedgerItem = {
   reservation_id: string;
@@ -475,6 +476,7 @@ export default function HotelFinanceBoard() {
     {error && <div className="error-box">{error}</div>}
     {loading && !data ? <div className="loading">Загрузка финансов…</div> : data && <>
       {!loading && !error && ledger && data.owner_accrual_readiness_snapshot && <PartialRefundPanel payments={data.recent_payments} onRecorded={()=>void load()}/>}
+      {data.owner_accrual_readiness_snapshot && <OwnerExpensesPanel fromDate={fromDate} toDate={toDate} onRecorded={()=>void load()}/>}
       <section className="finance-kpis">
         <article><span>Получено за период</span><strong>{money(data.period_payments.received_kgs)}</strong><small>{data.period_payments.received_count} записей Payment.status=RECEIVED</small></article>
         <article><span>Общий долг</span><strong>{money(data.receivables_snapshot.outstanding_kgs)}</strong><small>{data.receivables_snapshot.debtor_count} броней с остатком</small></article>
