@@ -2,8 +2,6 @@ name: Hotel Business Date CI
 
 on:
   pull_request:
-    branches-ignore:
-      - 'qa/flex-pilot-20261124'
   push:
     branches: [main]
 
