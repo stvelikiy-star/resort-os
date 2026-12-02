@@ -15,8 +15,6 @@ on:
       - '.env.staging.example'
       - '.github/workflows/staging-full-gate-ci.yml'
   pull_request:
-    branches-ignore:
-      - 'qa/flex-pilot-20261124'
     paths:
       - 'apps/**'
       - 'services/api/**'
