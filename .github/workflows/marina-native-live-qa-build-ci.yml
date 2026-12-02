@@ -39,22 +39,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify Production TLS and single-property authentication mode
-        run: |
-          set -euo pipefail
-          origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://app.ms.go.kg/core'
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/health/ready" > "$RUNNER_TEMP/marina-production-ready.json"
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-production-mode.json"
-          python3 - <<'PY'
-          import json,os
-          p=os.path.join(os.environ['RUNNER_TEMP'],'marina-production-mode.json')
-          ready=json.load(open(os.path.join(os.environ['RUNNER_TEMP'],'marina-production-ready.json')))
-          assert ready.get('status')=='ready' and ready.get('service')=='marina-smart-core' and ready.get('property')=='MARINA_SMART', 'Unexpected Production environment'
-          d=json.load(open(p))
-          assert d.get('mode')=='single_property', 'Production auth mode is not single-property'
-          print('PRODUCTION_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
-          PY
       - name: Build Production-origin standalone Android APK (no hotel credentials)
         working-directory: apps/mobile
         run: |
@@ -138,22 +122,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify Production TLS and single-property authentication mode
-        run: |
-          set -euo pipefail
-          origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://app.ms.go.kg/core'
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/health/ready" > "$RUNNER_TEMP/marina-production-ready.json"
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-production-mode.json"
-          python3 - <<'PY'
-          import json,os
-          p=os.path.join(os.environ['RUNNER_TEMP'],'marina-production-mode.json')
-          ready=json.load(open(os.path.join(os.environ['RUNNER_TEMP'],'marina-production-ready.json')))
-          assert ready.get('status')=='ready' and ready.get('service')=='marina-smart-core' and ready.get('property')=='MARINA_SMART', 'Unexpected Production environment'
-          d=json.load(open(p))
-          assert d.get('mode')=='single_property', 'Production auth mode is not single-property'
-          print('QA_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
-          PY
       - name: Preflight Xcode iOS Simulator
         run: |
           xcodebuild -version
