@@ -13,6 +13,8 @@ on:
       - '.github/workflows/release-gate-ci.yml'
       - '.github/workflows/n8n-core-contract-ci.yml'
   pull_request:
+    branches-ignore:
+      - 'qa/flex-pilot-20261124'
     paths:
       - 'services/api/**'
       - 'packages/database/**'

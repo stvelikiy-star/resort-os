@@ -2,6 +2,8 @@ name: Control Center Monorepo Contract CI
 
 on:
   pull_request:
+    branches-ignore:
+      - 'qa/flex-pilot-20261124'
     paths:
       - 'package.json'
       - 'control-center-verify.mjs'

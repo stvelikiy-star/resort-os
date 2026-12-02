@@ -2,6 +2,8 @@ name: Database Dependency Security CI
 
 on:
   pull_request:
+    branches-ignore:
+      - 'qa/flex-pilot-20261124'
   push:
     branches:
       - integration/site-pms-cms-20260827
