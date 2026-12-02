@@ -10,8 +10,6 @@ on:
       - 'apps/**'
       - '.github/workflows/core-ci.yml'
   pull_request:
-    branches-ignore:
-      - 'qa/flex-pilot-20261124'
     paths:
       - 'services/api/**'
       - 'packages/database/**'
