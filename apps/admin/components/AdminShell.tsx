@@ -349,6 +349,19 @@ export default function AdminShell() {
     writeFl2Theme(nextTheme);
   }
 
+  // Use the same permission/module intersection as both navigation layouts.
+  const availableTabs = FL2_NAV_GROUPS.flatMap(group => group.items)
+    .filter(item => user?.module_permissions.includes(item.tab) && (!item.module || enabledModules.includes(item.module)))
+    .map(item => item.tab);
+  useEffect(() => {
+    if (!user || availableTabs.includes(tab)) return;
+    const next = initialTab(user.role, availableTabs);
+    if (availableTabs.length) setTab(availableTabs.includes(next) ? next : availableTabs[0]);
+  }, [user, enabledModules, tab]);
+  function navigateAllowed(destination: string) {
+    if (availableTabs.includes(destination as Tab)) setTab(destination as Tab);
+  }
+
   if (checking) {
     return <main className="login-screen"><div className="login-card"><img className="marina-brand-logo" src="/marina-smart-approved.png" alt="MARINA SMART" /><p className="eyebrow">MARINA SMART · Hotel OS</p><h1>Проверяю доступ…</h1></div></main>;
   }
@@ -480,11 +493,11 @@ export default function AdminShell() {
               <button type="button" className="logout-button fl2-account-logout" onClick={logout}>Выйти</button>
             </div>
           </details>
-          {uiPreference === "future-luxury" && <div className="fl2-assistant-dock"><MarinaAiAssistant screen={tab} role={user.role} onNavigate={(destination) => { setTab(destination as Tab); setNavigationOpen(false); }} /></div>}
+          {uiPreference === "future-luxury" && <div className="fl2-assistant-dock"><MarinaAiAssistant screen={tab} role={user.role} onNavigate={(destination) => { navigateAllowed(destination); setNavigationOpen(false); }} /></div>}
         </div>
       </div>
       {user.module_permissions.length === 0 && <main className="management-shell"><section className="management-truth"><strong>Доступ к разделам отключён.</strong> Попросите собственника MARINA SMART выдать нужные разделы.</section></main>}
-      {tab === "DASHBOARD" && canAccess("DASHBOARD") && <DashboardBoard isOwner={user.role === "OWNER"} fl2={uiPreference === "future-luxury"} onNavigate={(destination) => setTab(destination as Tab)} />}
+      {tab === "DASHBOARD" && canAccess("DASHBOARD") && <DashboardBoard isOwner={user.role === "OWNER"} fl2={uiPreference === "future-luxury"} onNavigate={navigateAllowed} />}
       {tab === "PMS" && canAccess("PMS") && <PMSGrid agentMode={isAgent} readOnlyMode={isReception} />}
       {tab === "RATES" && canAccess("RATES") && <RateManagementBoard />}
       {tab === "GROUPS" && canAccess("GROUPS") && moduleEnabled("GROUPS") && <GroupBookingBoard userRole={user.role} />}
@@ -492,7 +505,7 @@ export default function AdminShell() {
       {tab === "CHANNELS" && canAccess("CHANNELS") && <ChannelManagerBoard />}
       {tab === "AGENTS" && canAccess("AGENTS") && moduleEnabled("AGENTS") && <AgentsBoard userRole={user.role} />}
       {tab === "MARKETING" && canAccess("MARKETING") && moduleEnabled("MARKETING") && <MarketingBoard />}
-      {tab === "RESERVATIONS" && canAccess("RESERVATIONS") && <ReceptionWorkspace userRole={user.role} onNavigate={(destination) => setTab(destination as Tab)} />}
+      {tab === "RESERVATIONS" && canAccess("RESERVATIONS") && <ReceptionWorkspace userRole={user.role} onNavigate={navigateAllowed} />}
       {tab === "SERVICES" && canAccess("SERVICES") && <GuestServicesCenter user={{ id: user.id, role: user.role }} />}
       {tab === "DINING" && canAccess("DINING") && moduleEnabled("DINING") && <DiningManagementBoard />}
       {tab === "SERVICE_SETTINGS" && canAccess("SERVICE_SETTINGS") && <GuestServiceSettingsBoard />}
@@ -506,15 +519,15 @@ export default function AdminShell() {
       {tab === "CONTENT" && canAccess("CONTENT") && moduleEnabled("CONTENT") && <SiteContentBoard />}
       {tab === "OPS" && canUseOps && <OperationsBoard user={user} />}
       {tab === "STAFF" && canAccess("STAFF") && <StaffBoard userRole={user.role} propertyCode={user.property_code} />}
-      {tab === "INBOX" && canAccess("INBOX") && moduleEnabled("INBOX") && <InboxBoard />}
-      {tab === "WHATSAPP" && canAccess("WHATSAPP") && <WhatsAppWorkspace role={user.role} onNavigate={(destination) => setTab(destination)} />}
+      {tab === "INBOX" && canAccess("INBOX") && moduleEnabled("INBOX") && <InboxBoard role={user.role} />}
+      {tab === "WHATSAPP" && canAccess("WHATSAPP") && <WhatsAppWorkspace role={user.role} onNavigate={navigateAllowed} />}
       {tab === "HOTEL_RULES" && canAccess("HOTEL_RULES") && <HotelRulesBoard />}
       {tab === "SETTINGS" && canAccess("SETTINGS") && <HotelSetupBoard
         onModulesChanged={setEnabledModules}
-        onNavigate={(destination) => setTab(destination)}
+        onNavigate={navigateAllowed}
         onIdentityChanged={(identity) => { setHotelName(identity.name); setHotelLogoUrl(identity.logo_url || ""); }}
       />}
-      {uiPreference === "legacy" && <MarinaAiAssistant screen={tab} role={user.role} onNavigate={(destination) => setTab(destination as Tab)} />}
+      {uiPreference === "legacy" && <MarinaAiAssistant screen={tab} role={user.role} onNavigate={navigateAllowed} />}
     </>
   );
 }

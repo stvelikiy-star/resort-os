@@ -15,8 +15,8 @@ def main() -> int:
     assert not migration_names_match_exactly([*EXPECTED_MIGRATIONS, "unexpected_migration"])
     assert not migration_names_match_exactly(list(reversed(EXPECTED_MIGRATIONS)))
 
-    assert len(EXPECTED_MIGRATIONS) == 52
-    assert EXPECTED_MIGRATIONS[-32:] == (
+    assert len(EXPECTED_MIGRATIONS) == 73
+    assert EXPECTED_MIGRATIONS[-53:] == (
         "z19_dining_table_status_guard_20260905",
         "z20_dining_active_table_unique_20260906",
         "z21_dining_production_snapshots_20260906",
@@ -49,8 +49,29 @@ def main() -> int:
         "zz125_marina_owner_revenue_evidence_bytes_20261116",
         "zz126_marina_owner_accounting_journal_proposals_20261116",
         "zz127_marina_served_batch_allocation_20261124",
+        "zz128_marina_owner_accounting_decision_evidence_20261124",
+        "zz129_marina_owner_accounting_postings_20261125",
+        "zz130_marina_owner_revenue_accounting_certification_20261125",
+        "zz131_marina_owner_source_reversal_integrity_20261125",
+        "zz132_marina_owner_revenue_period_integrity_20261125",
+        "zz133_marina_owner_guest_service_revenue_20261125",
+        "zz134_marina_owner_guest_service_posting_lifecycle_20261125",
+        "zz135_marina_owner_certified_tax_correction_20261125",
+        "zz136_marina_owner_certified_revenue_reductions_20261125",
+        "zz137_marina_owner_certified_refund_cash_evidence_20261125",
+        "zz138_marina_owner_full_cancellation_certificate_20261125",
+        "zz139_marina_partial_refund_evidence_foundation_20261125",
+        "zz140_marina_owner_finance_property_calendar_20261126",
+        "zz141_marina_owner_package_delivery_evidence_20261201",
+        "zz142_marina_owner_same_day_package_posting_20261201",
+        "zz143_marina_owner_multinight_package_posting_20261201",
+        "zz144_marina_owner_partial_refund_reconciliation_20261201",
+        "zz145_marina_owner_partial_package_reduction_20261201",
+        "zz146_marina_owner_period_review_snapshots_20261201",
+        "zz147_marina_owner_ledger_period_close_20261201",
+        "zz148_marina_single_owner_period_close_20261201",
     )
-    assert len(CRITICAL_CONSTRAINTS) == 119
+    assert len(CRITICAL_CONSTRAINTS) == 129
     assert {
         "service_points_category_check",
         "service_point_qrs_revocation_check",
@@ -83,6 +104,11 @@ def main() -> int:
         "service_point_lock_actions_result_check",
         "property_guest_service_settings_cutoff_check",
         "operational_tasks_charge_status_check",
+        "owner_cert_package_snapshot_check",
+        "owner_package_delivery_action_check",
+        "owner_package_delivery_portion_check",
+        "owner_package_delivery_amount_check",
+        "owner_package_delivery_reason_check",
         "dining_entitlements_status_check",
         "dining_table_sessions_party_sum_check",
         "guest_folio_charges_source_check",

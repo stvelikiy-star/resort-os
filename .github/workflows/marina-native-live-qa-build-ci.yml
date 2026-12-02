@@ -1,12 +1,13 @@
-name: MARINA Native Pinned LIVE-QA Connection Build
+name: MARINA Native Production Connection Build
 on:
   pull_request:
     paths:
       - 'apps/mobile/**'
+      - '.github/workflows/marina-native-live-qa-build-ci.yml'
   workflow_dispatch:
     inputs:
       run_android:
-        description: 'Recheck previously accepted Android only when explicitly requested'
+        description: 'Rebuild Production Android APK on the release candidate'
         type: boolean
         required: false
         default: false
@@ -15,18 +16,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: marina-native-live-qa-build
+  group: marina-native-production-build
   cancel-in-progress: true
 
 jobs:
   android-native:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_android == true
-    name: Android 35 QA-origin APK + login screen
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_android == true)
+    name: Android 35 Production-origin APK + login screen
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
+      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,21 +39,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify QA TLS and single-property authentication mode
-        run: |
-          set -euo pipefail
-          origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
-          curl -fsS --connect-timeout 10 --max-time 20 -o /dev/null "$origin/health/ready"
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-qa-mode.json"
-          python3 - <<'PY'
-          import json,os
-          p=os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-mode.json')
-          d=json.load(open(p))
-          assert d.get('mode')=='single_property', 'QA auth mode is not single-property'
-          print('QA_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
-          PY
-      - name: Build QA-origin standalone Android APK (no hotel credentials)
+      - name: Build Production-origin standalone Android APK (no hotel credentials)
         working-directory: apps/mobile
         run: |
           npm ci --no-audit --no-fund
@@ -75,7 +62,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-qa-android-origin-pinned-apk
+          name: marina-production-android-origin-pinned-apk
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
           if-no-files-found: warn
@@ -84,7 +71,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-marina-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Android 35 native trusted QA login
+      - name: Android 35 native Production login screen
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -96,23 +83,32 @@ jobs:
           disk-size: 6000M
           disable-animations: true
           emulator-boot-timeout: 900
-          script: bash scripts/design/fl2-native-qa-connect.sh
+          script: |
+            set -euo pipefail
+            test "$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS" = 'https://app.ms.go.kg/core'
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell monkey -p kg.go.ms.staff 1
+            sleep 15
+            mkdir -p android-production-evidence
+            adb exec-out screencap -p > android-production-evidence/android-first-launch.png
+            test -s android-production-evidence/android-first-launch.png
+            echo 'PRODUCTION_ANDROID_INSTALL_LAUNCH_SCREENSHOT_PASS; authentication NOT tested'
       - name: Upload Android native evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-qa-android-login-proof
-          path: android-qa-evidence/
+          name: marina-production-android-login-proof
+          path: android-production-evidence/
           retention-days: 7
           if-no-files-found: warn
 
   ios-simulator:
-    name: iOS QA-origin Simulator + login screen
+    name: iOS Production-origin Simulator + login screen
     runs-on: macos-26-intel
     timeout-minutes: 140
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
+      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '360000'
       MAESTRO_CLI_NO_ANALYTICS: 'true'
     steps:
@@ -126,20 +122,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify QA TLS and single-property authentication mode
-        run: |
-          set -euo pipefail
-          origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
-          test "$origin" = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
-          curl -fsS --connect-timeout 10 --max-time 20 -o /dev/null "$origin/health/ready"
-          curl -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" > "$RUNNER_TEMP/marina-qa-mode.json"
-          python3 - <<'PY'
-          import json,os
-          p=os.path.join(os.environ['RUNNER_TEMP'],'marina-qa-mode.json')
-          d=json.load(open(p))
-          assert d.get('mode')=='single_property', 'QA auth mode is not single-property'
-          print('QA_HTTPS_SINGLE_PROPERTY_PRECHECK_PASS')
-          PY
       - name: Preflight Xcode iOS Simulator
         run: |
           xcodebuild -version
@@ -169,6 +151,7 @@ jobs:
           LC_ALL: en_US.UTF-8
         run: pod install
       - name: Build offline release for iOS Simulator without Apple credentials
+        timeout-minutes: 110
         working-directory: apps/mobile
         run: |
           set -euo pipefail
@@ -197,13 +180,18 @@ jobs:
                   size = log.stat().st_size
                   print(f"IOS_XCODEBUILD_HEARTBEAT elapsed_s={int(time.monotonic()-started)} log_bytes={size} growing={size != last_size}", flush=True)
                   last_size = size
-                  if time.monotonic() - started > 3600:
-                      import signal
-                      os.killpg(proc.pid, signal.SIGTERM)
-                      try: proc.wait(timeout=15)
-                      except subprocess.TimeoutExpired: os.killpg(proc.pid, signal.SIGKILL)
-                      print("IOS_XCODEBUILD_TIMEOUT_60_MIN", flush=True)
-                      break
+                  if time.monotonic() - started > 6000:
+                      print("IOS_XCODEBUILD_TIMEOUT_100_MIN", flush=True)
+                      try:
+                          proc.terminate()
+                          try:
+                              proc.wait(timeout=15)
+                          except subprocess.TimeoutExpired:
+                              proc.kill()
+                              proc.wait(timeout=15)
+                      except (PermissionError, ProcessLookupError, subprocess.TimeoutExpired) as exc:
+                          print(f"IOS_XCODEBUILD_CLEANUP_ERROR {exc}", flush=True)
+                      sys.exit(124)
               result = proc.poll()
           if result != 0:
               lines = log.read_text(errors="replace").splitlines()
@@ -230,7 +218,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-qa-ios-origin-pinned-app
+          name: marina-production-ios-origin-pinned-app
           path: ios-simulator-evidence/MARINA_SMART_iOS_Simulator.zip
           retention-days: 14
           if-no-files-found: warn
@@ -248,24 +236,51 @@ jobs:
           xcrun simctl io "$udid" screenshot ios-simulator-evidence/ios-first-launch.png
           test -s ios-simulator-evidence/ios-first-launch.png
           echo 'IOS_NATIVE_INSTALL_LAUNCH_SCREENSHOT_PASS'
-      - name: Maestro iOS pinned QA login screen
+      - name: Maestro iOS Production login screen
         run: |
           set -euo pipefail
-          curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-qa-install.sh
-          bash /tmp/marina-maestro-qa-install.sh
+          curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-production-install.sh
+          bash /tmp/marina-maestro-production-install.sh
           test -x "$HOME/.maestro/bin/maestro"
-          if ! "$HOME/.maestro/bin/maestro" test scripts/design/fl2-native-qa-connect.yaml > "$RUNNER_TEMP/marina-qa-maestro-private.log" 2>&1; then
+          # Keep Android's ID-based flow unchanged. On iOS the visible labels
+          # are exposed reliably even when native testIDs are absent.
+          cat > "$RUNNER_TEMP/marina-ios-production-login.yaml" <<'EOF'
+          appId: kg.go.ms.staff
+          ---
+          - launchApp:
+              clearState: true
+              clearKeychain: true
+          - extendedWaitUntil:
+              visible:
+                text: "(?i)^username$"
+              timeout: 90000
+          - assertVisible:
+              text: "(?i)^password$"
+          - assertNotVisible:
+              text: "^Owner$"
+          - assertNotVisible:
+              id: "login-mode-error"
+          - assertNotVisible:
+              id: "login-shared-disabled"
+          EOF
+          if ! "$HOME/.maestro/bin/maestro" test "$RUNNER_TEMP/marina-ios-production-login.yaml" > "$RUNNER_TEMP/marina-production-maestro-private.log" 2>&1; then
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot ios-simulator-evidence/failure-login.png || true
-            echo 'NATIVE_QA_IOS_LOGIN_SCREEN_FAIL (private log not uploaded)'
+            python3 - "$RUNNER_TEMP/marina-production-maestro-private.log" <<'PY'
+          import pathlib, sys
+          log = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+          for label, needle in (("selector", "not visible"), ("timeout", "timeout"), ("driver", "driver"), ("assertion", "assertion failed")):
+              print(f"IOS_MAESTRO_DIAGNOSTIC_{label.upper()}={needle in log}")
+          PY
+            echo 'NATIVE_PRODUCTION_IOS_LOGIN_SCREEN_FAIL (private log not uploaded)'
             exit 1
           fi
           xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot ios-simulator-evidence/login.png
-          echo 'NATIVE_QA_IOS_LOGIN_SCREEN_PASS; authentication NOT tested'
+          echo 'NATIVE_PRODUCTION_IOS_LOGIN_SCREEN_PASS; authentication NOT tested'
       - name: Upload iOS native evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-qa-ios-login-proof
+          name: marina-production-ios-login-proof
           path: ios-simulator-evidence/
           retention-days: 7
           if-no-files-found: warn

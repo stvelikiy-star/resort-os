@@ -191,14 +191,14 @@ jobs:
           export PATH="$HOME/.maestro/bin:$PATH"
           maestro --version
           for role in owner reception cook waiter; do
-            # The actual iOS QA screenshot showed Cook/Waiter visibly rendered,
-            # yet Maestro failed to expose their testID accessibility nodes.
-            # Only the lower-row roles use the visible text selector; this is
-            # a test-only adjustment, not a change to the application itself.
+            # iOS accessibility snapshots expose the visible role label rather
+            # than the React Native testID on this simulator. Keep actual taps
+            # and the post-navigation assertion mandatory.
             case "$role" in
+              owner) selector='text: "Owner"' ;;
+              reception) selector='text: "Reception"' ;;
               cook) selector='text: "Cook"' ;;
               waiter) selector='text: "Waiter"' ;;
-              owner|reception) selector="id: \"connect-demo-$role\"" ;;
               *) echo 'UNEXPECTED_DEMO_ROLE'; exit 1 ;;
             esac
             cat > /tmp/marina-native-demo.yaml <<EOF

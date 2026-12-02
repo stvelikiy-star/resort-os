@@ -8,6 +8,7 @@ type Copy = { kg: string; kz: string; en: string };
 const STORAGE_KEY = "marina-smart-staff-locale";
 
 const COPY: Record<string, Copy> = {
+  "Устаревшая роль. Попросите владельца назначить повара или официанта в разделе Персонал.": { kg: "Эски роль. Ээсинен Кызматкерлер бөлүмүндө ашпозчу же официант ролун дайындоосун сураңыз.", kz: "Ескірген рөл. Иесінен Қызметкерлер бөлімінде аспаз немесе даяшы рөлін тағайындауын сұраңыз.", en: "Legacy role. Ask the owner to assign a cook or waiter role in Staff." },
   "Взять": { kg: "Өзүнө алуу", kz: "Өзіне алу", en: "Claim" },
   "Количество": { kg: "Саны", kz: "Саны", en: "Quantity" },
   "Записать приход": { kg: "Түшүүнү каттоо", kz: "Кірісті тіркеу", en: "Record receipt" },
