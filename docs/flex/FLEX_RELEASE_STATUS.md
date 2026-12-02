@@ -1,0 +1,136 @@
+# FLEX release status — Stage 0
+Roadmap: owner-approved MARINA_SMART_FLEX_MASTER_ROADMAP.md, edition 1.0 (2026-11-25), SHA256 04355f932ebe469e61dc17edf291b4934d182a074fccb2ddf31835a430ec8c93. This status record does not replace or revise the roadmap.
+ 
+## Accepted integration checkpoint
+- Branch qa/flex-pilot-20261124; SHA 128ba9e3d88e1a04d21d566a0e230bbfd9a1d07c.
+- PRs 611–613 MERGED. Integration workflow snapshot: 42/42 SUCCESS. Catalog/browser run 45661707237, scope/restore run 45661707513.
+- Compare against frozen PMS base 2642eedc27431fdb9eaa9f7bf306904d487f4b9c: ahead 423, behind 0, 149 added files, zero outside FLEX allowlist, zero nonadditive files.
+- Draft PR 614 on fix/flex-complete-20261126. Preparation document plus code/test commits 7f8e5a4b429d22eb9494f19519f96682ab8c47e1 and ceb4b710b3dec08fa58dbe71d2c6486672390f92. No payment/auth logic change.
+- At code commit ceb4b710, all six source/deployment module blob hashes match: control_plane fb51a812515cd6f5a1b4360010f980e001181a7e; foundation b9956452196fed398fa5492cbc9662f44863f819; partner_portal a2872b21e6341bd26a0da84df2784de31e91db50; onboarding c46b967b9ed93c24ee8e79bdb312144d7e63965e; catalog_admin 67f934518f5ae6b2efcb9c7ffb041035d24ef277; finance_simulation a3b0737a22d70d21e1618571e2bd004fbe9a1dfa.
+ 
+## FLEX PR inventory (open title search; 19 results)
+Compared each old PR HEAD to integration SHA using GitHub compare API.
+- Ancestors (ahead=0, behind>0): #574, #576, #577, #578, #579, #580, #581, #582, #583, #584, #585, #586, #587, #591 (14). Their history is included, not a guarantee that every old behavior is still correct.
+- #597 identical (ahead=0, behind=0).
+- #575 (ahead 2, behind 400): two changed files; NOINHERIT runtime guard and CI role tests' added lines present in integration.
+- #588 (ahead 2, behind 192): 11 changed files; source comparison found password mode, role and tests present or evolved. Old session/UI snippets differ from newer implementation. Do not merge stale authentication over current. Verify behavior before disposition.
+- #590 (ahead 50, behind 192): 27 changed files. Old standalone recovery helper/pages, older read-only catalog path, session renewal and UX code differ. Current Better Auth recovery and server-side session binding exist, but behavioral equivalence is NOT proven. Preserve branch; finish residual source comparison and targeted recovery/read-only/visual regression checks. Do not restore an obsolete alternate recovery endpoint or change existing authorization to satisfy history.
+- #614 active draft. No PRs closed or branches deleted.
+ 
+## Current action
+Stage 0 IN PROGRESS. Finish #590 review, validate new bundle/QA route tests on exact final #614 HEAD, check candidate files/scope, retain single integration branch. Stage 1 not started. Historical cloud QA was SHA 8562addd12267e9c153e13e024a8ab01e1a84c36, 21 registered migrations; no new cloud or database writes this iteration. Recheck those at Stage 1/2. Production NO-GO, freeze 0009, real payments/payouts/ENFORCE unchanged.
+
+## 2026-11-26 — Stage 0 verification and residual legacy review
+- Exact tested candidate dc9c72de15cb08886f16755bae259408ee5f80e3: 37/37 workflow runs SUCCESS, including scope/restore 45748453456, browser/catalog 45748453586, Console 45748453830 and partner 45748453614. Scope guard: 158 isolated additive FLEX files. Integrated base remains 128ba9e3 (42/42).
+- Prior red Console/Browser/migration checks corrected in dcde564, e35066a and dc9c72d. Migration runner validates 31 ledger records (30 APPLIED, 0009 frozen), 0 pending on repeat, disposable restore PASS. This is NOT acceptance of active Neon.
+- #588 old head c849fab and #590 old head 5de823e retained. Compared against common ancestor b0f99f3 and tested candidate. Current enrollment already short-circuits password-mode success; current identity binds commercial cookies to exact verified Better Auth session token, not merely subject. Current recovery uses canonical Better Auth with revocation, rather than old custom recovery route. Logo retained; legacy CSS differs and full UX equivalence remains for review. Legacy administrative catalog GET with write flag off is not equivalent to current explicit catalog-draft gate; do not restore alternate router or weaken grants blindly. Core read-only /v1/catalog exists. Residual catalog/UX behavior needs verification before disposition; neither old PR is closed.
+- New regression test commit d46f286118af16130ae0e7e631fd01d841f01477 extends first-login-postgres.mjs: real password sessions, distinct session tokens, stub-only mail, recovery link, invalid/short/replayed token handling, old sessions revoked and new password accepted. NOT RUN at time of commit; CI pending. No real email/cloud/database operation.
+- Required branch-protection list could not be independently fetched: available GitHub connector does not expose that read endpoint; SentinelX gh CLI reports no authentication (exit 4). Combined legacy status list empty; not evidence of absence of required checks. Do not bypass merge protection.
+- Stage 0 IN PROGRESS: confirm final candidate CI, finish residual legacy behavior review and native merge requirements before merge to qa/flex-pilot-20261124. Do not change main or current cloud QA. Production NO-GO.
+
+## 2026-11-26 — residual legacy preservation (Stage 0)
+- Candidate a875e5f2bf983debf22fbc43e8cfed612c54025f: all 6 FLEX workflows PASS; 36/37 overall, only AK BERMET browser job 139681581215 failed on disconnected-provider mapping persistence. Retried failed job via GitHub on the same SHA; no other-project files edited.
+- Console run 45751953090 proves canonical password reset, single-use token, session revocation and new bound login with stub mail; 32/32 security tests (twice). Recovery remains on canonical Better Auth, not legacy alternate endpoints. Enrollment already returns to Console before TOTP for password-only login. Current CSS retains approved design, responsive media queries, focus indicators, 44px controls, logo and theme; legacy CSS is not blindly copied. Full role/theme/locale matrix remains Stage 8.
+- Found a real #590 residual: admin catalog, version history and configuration draft history disappeared when edit mode was off. Commit 1bcfa4a9a3b75658f3f97b8697456ae2f3d00c6d restores only those three GET routes in isolated QA using existing flex_platform_admin_reader (no writer membership required). Console routes to core API when edit mode is off; editing remains explicitly gated. No migrations, live QA changes or new write permissions.
+- Added regression tests for restored read-only routing, catalog/price history UI, no edit buttons, preview-only password exception and reader role; canonical recovery RU/KG/EN and invite return. Candidate tests pending; no merge or cloud acceptance yet.
+- #588/#590 old heads remain intact. Old code not blindly merged. Stage 0 remains open pending final CI and native merge acceptance.
+
+## 2026-11-26 — Stage 0/1 accepted; Stage 2 preparation
+- PR #614 merged at `7f6055ddbb0047d84d7642530e42991a050840b0`; 42/42 workflows SUCCESS, matching deployment modules, FLEX-only scope. Stage 0 ACCEPTED.
+- Stage 1 ACCEPTED: 25/25 active registry blobs match; 0009 frozen; 46/46 live commercial tables FORCE RLS. Independent archive restore from verified backup branch br-crimson-frost-bajgmcdf on Ubuntu PostgreSQL 16.15: SHA256 05244576a8645078ba0c55218795b7ae50604c5df871e3cc73ca55e41ec279c6, 52/52 data digests, 7/8 raw metadata categories, sole raw ACL difference equivalent owner default; normalized ACLs and 594 effective privileges match. Exact 21-row rehearsal applied 0022–0025 then 0026–0031, repeat pending 0, 31 records, 30 applied, zero real payments. Integrated CLI/restore run 45756314282; owner isolation job 139695644728. Evidence PR #614 comments 7183379783 and 7183470973.
+- Stage 2 code preparation: customer acceptance now respects the existing verified password login only in FLEX QA/Vercel Preview with catalog drafts enabled. Signed token verification, live membership, hotel scope, non-inherited writer role, digest/acknowledgement checks and production MFA boundary unchanged. Source/deployment mirrors updated together. Existing CI required; no extra tests added. No active QA migration/deployment authorization inferred. Stage 2 remains IN PROGRESS; owner approval must identify accepted final SHA and Neon QA target. Production NO-GO.
+
+## 2026-11-26 — QA owner invitation candidate
+Stage 2 actual cloud account inventory: one active verified SUPER_ADMIN, two QA hotels, no owner membership/grants. Real reset mail delivered, correct canonical QA origin and RU/KG/EN, no password changed. Added operator-only owner invitation path: existing first-admin bootstrap unchanged; verified email token, preassigned subject, QA Preview password gate, one-use transaction, no commercial-schema grants to identity runtime. Operator command `scripts/marina_flex_issue_qa_owner_invite.mjs` limited to the two named QA hotel IDs and explicit exact release approval; requires existing verified SUPER_ADMIN and separately approved distinct mailbox. Existing Resend mail transport, no token logged. No live accounts or access changes made by this PR. This is test-owner provisioning, not the full production SUPER_ADMIN user management UI, which remains to be implemented. Existing first-login PostgreSQL CI extended with the new invitation path. Cloud browser acceptance remains open.
+
+## 2026-11-26 — QA invitation delivery recovery
+PR #617 integrated at `eba7ce3c1e97ebd4687df672910d2714c687c985`, 42/42 CI, matching API/Console Preview, 31 migration records and 51/51 FORCE RLS. Owner A membership and grant were preprovisioned with explicit continuation approval; account not activated. External invitation delivery was not confirmed; no repeat send through blocked external tool. Add ordinary user-initiated resend on existing enrollment page via already configured FLEX account mail. QA Preview password mode only, limited to existing operator-issued owner record, mailbox-bound, 24h recovery window, 2-minute cooldown, at most three replacement deliveries. No new registration, access grant, migration, token disclosure or credential changes. Existing CI exercises renewal of expired invite, concurrent retry, unknown email, old-link rejection and login. Cloud delivery remains unverified until mailbox owner requests invitation in the UI. Stage 2 IN PROGRESS; Production NO-GO.
+
+## 2026-11-26 — SUPER_ADMIN recovery feedback
+Cloud release `7be9d73b1a8d4b713b2faa92e2079970bd916b84`: CI 42/42, API/Console same SHA, owner invitation delivered and HOTEL_OWNER activated with a live session. SUPER_ADMIN reset submitted; reset record remained active, credential unchanged. Runtime log has no concrete rejection reason (TLS library warning only); required auth runtime privileges confirmed. Map bounded Better Auth error codes/status into RU/KG/EN feedback, allow fresh link request and record safe failure classification. No credentials logged, no changes to active password, privileges, DB or PMS. Root cause of live rejection not yet proven. Stage 2 remains open until actual SUPER_ADMIN login and commercial browser acceptance.
+
+## 2026-11-26 — Stage 2 commercial regression for the deployed login mode
+Active QA `4de7024d7c8e5b0680e726f635bcd250c40c391a`: both roles successfully authenticated by the owner; SUPER_ADMIN password recovery succeeded (credential update and fresh session confirmed). Catalog, hotel registry access observed. Existing two-hotel browser scenario passed on disposable PostgreSQL with TOTP; no live commercial offers/agreements yet. Add a second independent disposable CI run with exact preview/password gates, real email/password form submissions, role-bound sessions, same offers, customer acceptance, cross-hotel rejection and persisted synthetic journal; retain TOTP run. No active credentials, live session cookies, cloud DB or production changes. This does not substitute for actual cloud browser acceptance.
+
+## 2026-11-26 — Cloud hotel registration defect
+Owner screenshot: registration reports Failed to fetch, no new hotel in active QA. Current deployment runtime logs do not contain the request; onboarding writer membership/schema/table privileges confirmed. Root cause of network failure not established. Add bounded request timeouts, localized retry guidance and preserve the same idempotency key for retries; add a password-mode disposable browser regression for interrupted request and successful registration, explicitly enable onboarding only in that fixture. No live records created, no changes to auth or production.
+
+
+## 2026-12-01 evening — audit task stage 1 (append-only)
+
+Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHub PR #628 is already merged, not an open draft. New task forbids live Neon/Vercel access, so historical cloud observations are explicitly not fresh verification. No defect closed merely on code presence or a green workflow.
+
+Prior approved release actions: #625 merged, 0032–0037 applied to existing FLEX QA; #626/#627/#628 merged; both QA services historically confirmed READY/HTTP 200 at `cf69a68`. Prior registry observation: 4 hotels, 37 registry rows, 36 applied, 0009 frozen, zero confirmed payments; no active acceptance or synthetic journal rows. These are historical, not rechecked under this task. Latest archive statement of 21 entries is an older baseline. New audit work stops before any live access. Production NO-GO.
+
+| Workflow at audited HEAD | Run ID | Result |
+|---|---|---|
+| MARINA Shared RC3 Source Integrity CI | 46627388023 | SUCCESS |
+| n8n Resort Core Contract CI | 46627387889 | SUCCESS |
+| MARINA Two-Property Isolation and Restore CI | 46627387856 | SUCCESS |
+| MARINA FLEX Refund and Cash Reconciliation | 46627388013 | SUCCESS |
+| MARINA SMART AK BERMET CI | 46627387818 | SUCCESS |
+| MARINA FLEX Paid Renewal Guard | 46627387711 | SUCCESS |
+| MARINA FLEX Hotel Onboarding Security | 46627387680 | SUCCESS |
+| PostgreSQL Backup Restore CI | 46627387710 | SUCCESS |
+| PMS Owner Grid CI | 46627388019 | SUCCESS |
+| PMS Chessboard Mutation CI | 46627388061 | SUCCESS |
+| MARINA FLEX Pricing Contract | 46627388058 | SUCCESS |
+| Resort Core CI | 46627388073 | SUCCESS |
+| MARINA Shared Live Browser PostgreSQL CI | 46627388151 | SUCCESS |
+| MARINA FLEX Invoice and Ledger Contracts | 46627387789 | SUCCESS |
+| MARINA FLEX Agent Investor Earnings | 46627387950 | SUCCESS |
+| Hotel Business Date CI | 46627387954 | SUCCESS |
+| Database Dependency Security CI | 46627388336 | SUCCESS |
+| MARINA SMART Full Stack Synthetic Smoke | 46627387886 | SUCCESS |
+| MARINA SMART Hotel Setup CI | 46627388120 | SUCCESS |
+| Control Center Monorepo Contract CI | 46627388004 | SUCCESS |
+| Resort OS Release Gate | 46627388214 | SUCCESS |
+| MARINA FLEX Control Plane Security | 46627387990 | SUCCESS |
+| MARINA FLEX Foundation Contract | 46627387977 | SUCCESS |
+| MARINA FLEX Catalog & Drafts P0 CI | 46627387702 | SUCCESS |
+| Hotel Operations CI | 46627387804 | SUCCESS |
+| Telegram Sales CI | 46627387875 | SUCCESS |
+| Realtime PMS and Dining CI | 46627388113 | SUCCESS |
+| Unified Inbox CI | 46627387969 | SUCCESS |
+| MARINA SMART Isolated PostgreSQL API Smoke | 46627387819 | SUCCESS |
+| MARINA FLEX Integrated QA Restore and Scope | 46627387952 | SUCCESS |
+| Automation Contract CI | 46627388011 | SUCCESS |
+| Staff Voice CI | 46627388225 | SUCCESS |
+| MARINA FLEX Console Read-Only CI | 46627387664 | SUCCESS |
+| MARINA SMART API Image CI | 46627388099 | SUCCESS |
+| Three Crowns Dependency Security Inspection | 46627388144 | SUCCESS |
+| AI Sales Draft CI | 46627387956 | SUCCESS |
+| NFC Deferred Scope CI | 46627387937 | SUCCESS |
+| Management Final Acceptance CI | 46627387974 | SUCCESS |
+| Data Intake Integrity CI | 46627387844 | SUCCESS |
+| Owner Ops Corrections CI | 46627388171 | SUCCESS |
+| Three Crowns Single Server Production Package CI | 46627387936 | SUCCESS |
+| Three Crowns Full Staging Gate | 46627388253 | SUCCESS |
+| marina-flex-qr-contract-ci.yml | — | NOT RUN / no run returned |
+| marina-flex-signed-qa-settlement-ci.yml | — | NOT RUN / no run returned |
+| marina-flex-subscription-ci.yml | — | NOT RUN / no run returned |
+
+42 workflow runs returned, all success. 11 of the 14 named FLEX workflows returned; the other three NOT RUN, not PASS. Skipped-job audit for every workflow and handoff condition is stage 2, not yet complete.
+
+
+## 2026-12-01 evening — stage 2: workflow scope and SQL contract order
+
+- Exact integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`: all 42 workflow runs inspected; the only skipped job observed was `marina-smart-scope-handoff` in staging-full-gate-ci.yml, run 46627388253, job 142572575887. Its sibling job 142572573062 succeeded. The condition requires pull_request AND a head_ref prefix in marina-smart/, railway/marina-, fix/marina-, feat/marina-, prep/marina-, release/marina-, test/marina-shared-. FLEX branch `fix/flex-subscription-management-20261201` and integration branch `qa/flex-pilot-20261124` do not match. This is an intentional scope handoff, not a failure or a pass. Do not modify unrelated staging workflow.
+- Missing FLEX workflow runs are not skipped jobs: QR Provider Contract, Signed QA Settlement, Subscription State Contracts have only path-filtered pull_request and workflow_dispatch triggers. Their paths were not changed by #628. Their separate runs on this exact HEAD are NOT RUN. Do not activate payment/QR routes to manufacture coverage; integrated disposable SQL replays already exercise historical sandbox fixtures.
+- `.github/workflows/marina-flex-integration-ci.yml` lines 105–179: all 37 preview migration files (including 0009 only in disposable fixture) before seed. Nine SQL scripts in order: marina_flex_rls_isolation_contract.sql → marina_flex_restore_acceptance.sql → marina_flex_schema_contract_test.sql → marina_flex_subscription_sql_contract.sql → marina_flex_invoice_ledger_sql_contract.sql → marina_flex_refund_reconciliation_sql_contract.sql → marina_flex_catalog_draft_sql_contract.sql → marina_flex_qa_settlement_fixture.sql → marina_flex_partner_earnings_sql_contract.sql. RLS and restore acceptance on source, restore acceptance repeated on restored DB, remaining seven on restored DB. Run 46627387952 job 142572573179 SUCCESS. No missing contract. Incremental runner job 142572572277 confirms `FLEX migrations: 0 pending; 0009 remains frozen`. No CI modifications necessary for 2.1/2.3.
+
+### Stage 1 documentation HEAD `1d00de7059710a995c4afb49968ca35a980c1950` (observed snapshot)
+
+| Workflow | Run ID | Observed result |
+|---|---|---|
+| Three Crowns Single Server Production Package CI | 46629978000 | IN_PROGRESS |
+| Three Crowns Dependency Security Inspection | 46629977841 | SUCCESS |
+| Database Dependency Security CI | 46629977764 | SUCCESS |
+| MARINA FLEX Control Plane Security | 46629977757 | SUCCESS |
+| Hotel Business Date CI | 46629978133 | SUCCESS |
+| MARINA FLEX Foundation Contract | 46629977801 | SUCCESS |
+| MARINA FLEX Integrated QA Restore and Scope | 46629977751 | SUCCESS |
+| MARINA FLEX Console Read-Only CI | 46629977811 | SUCCESS |
+| MARINA FLEX Catalog & Drafts P0 CI | 46629977795 | SUCCESS |
+
+Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress items are NOT VERIFIED until complete; not PASS. New report commit will have its own CI.

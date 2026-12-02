@@ -323,3 +323,99 @@ test('shared template proxy accepts only a source package and a validated refere
  assert.equal(testRouteAllowed('/v1/platform/tariff-templates',new URLSearchParams()),'catalog_admin');
  assert.equal(testRouteAllowed('/v1/platform/tariff-templates',new URLSearchParams('hotel_id='+id)),null);
 });
+
+
+test('legacy admin catalog history remains visible with every editor disabled',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const server=readFileSync(new URL('../server.mjs',import.meta.url),'utf8');
+ const extract=(start,end)=>{
+   const a=src.indexOf(start),b=src.indexOf(end,a+1);
+   assert.ok(a>=0&&b>a);
+   return src.slice(a,b).trim();
+ };
+ const requests=[];
+ const context={
+   state:{me:{role:'SUPER_ADMIN'},status:{qa_catalog_read_only_enabled:true,qa_catalog_admin_enabled:false},priceSku:'PMS'},
+   safe:String,t:String,heading:()=>'',toolbar:()=>'',metric:()=>'',empty:()=>'',info:()=>'',money:String,
+   table:(_headers,rows)=>rows.join(''),
+   api:async path=>{
+     requests.push(path);
+     if(path==='/v1/platform/catalog')return [{sku:'PMS',name:'PMS',status:'AVAILABLE',latest_price:{monthly_price:'5000',currency:'KGS'}}];
+     if(path==='/v1/platform/catalog/skus/PMS/versions')return {versions:[{version:1,monthly_price:'5000',currency:'KGS',valid_from:'2026-11-01',valid_to:null}]};
+     throw Error('unexpected request '+path);
+   }
+ };
+ context.adminCatalogButtons=vm.runInNewContext('('+extract('function adminCatalogButtons(){','function skuForm(){')+')',context);
+ const catalog=vm.runInNewContext('('+extract('async function catalog(){','function earningsSummary(')+')',context);
+ const versions=vm.runInNewContext('('+extract('async function versionsPage(){','function dateValue(')+')',context);
+ const html=await catalog();
+ assert.match(html,/data-sku-versions="PMS"/);
+ assert.doesNotMatch(html,/data-sku-price|catalog-new/);
+ assert.match(await versions(),/5000/);
+ assert.deepEqual(requests,['/v1/platform/catalog','/v1/platform/catalog/skus/PMS/versions']);
+ assert.match(server,/qa_catalog_read_only_enabled:configured&&qaEnvironment/);
+ assert.match(server,/if\(target==='catalog_admin'&&!qaCatalogAdmin&&!readOnlyCatalog\)/);
+ assert.match(server,/target==='catalog_admin'&&qaCatalogAdmin\?catalogAdminApiOrigin:apiOrigin/);
+});
+
+test('canonical recovery retains three locales, clears URL token and first login bypasses enrollment in password mode',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const enroll=readFileSync(new URL('../public/enroll.js',import.meta.url),'utf8');
+ const match=src.match(/const recoveryCopy=(\{[^\n]+\});/);
+ assert.ok(match);
+ const copy=JSON.parse(match[1]),keys=Object.keys(copy.ru).sort();
+ for(const lang of ['ru','kg','en']){
+   assert.deepEqual(Object.keys(copy[lang]).sort(),keys);
+   for(const value of Object.values(copy[lang]))assert.ok(typeof value==='string'&&value.length>2);
+ }
+ assert.match(src,/if\(recoveryToken\)history\.replaceState\(null,'',location\.pathname\+location\.search\)/);
+ assert.match(src,/identityRequest\('reset-password'/);
+ assert.match(src,/autocomplete="new-password"/);
+ const success=enroll.indexOf('if(session.platform_session)'),totp=enroll.indexOf("post('two-factor/enable'");
+ assert.ok(success>=0&&totp>success);
+ assert.match(enroll.slice(success,totp),/location\.replace\('\/'\);return;/);
+});
+
+
+test('all local Console responses preserve the security header contract',async()=>{
+ const server=createServer(handler);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key.toLowerCase(),x.value]));
+ try{
+  for(const [path,method,status] of [
+   ['/', 'GET',200],['/app.js','GET',200],['/styles.css','GET',200],
+   ['/enroll','GET',200],['/enroll.js','GET',200],['/api/status','GET',200],
+   ['/api/session','GET',401],['/api/data/v1/hotels','GET',503],
+   ['/api/identity/get-session','GET',503],['/api/auth/logout','GET',302],
+   ['/prototype.html','GET',404],['/api/data/v1/hotels','POST',405],
+   ['/api/actions/hotels','POST',503]
+  ]){
+   const response=await fetch(base+path,{method,redirect:'manual'});
+   assert.equal(response.status,status,path);
+   for(const key of ['x-content-type-options','x-frame-options','referrer-policy','permissions-policy','cross-origin-resource-policy','content-security-policy']){
+    assert.equal(response.headers.get(key),expected[key],path+' '+key);
+   }
+   assert.ok(response.headers.get('cache-control')?.includes('no-store'),path+' no-store');
+   assert.ok(response.headers.get('cache-control')?.includes('private'),path+' private');
+   assert.equal(response.headers.get('pragma'),'no-cache',path);
+   assert.equal(response.headers.get('strict-transport-security'),null,'No HSTS for HTTP loopback');
+   await response.arrayBuffer();
+  }
+ }finally{await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));}
+});
+
+test('HTTPS header policy matches the Vercel configuration, without broadening HSTS to other domains',async()=>{
+ const {consoleSecurityHeaders}=await import('../auth/identity-gate.mjs');
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key,x.value]));
+ const actual=consoleSecurityHeaders('https://flex.example.invalid');
+ for(const [key,value] of Object.entries(expected)){
+  if(key==='Cache-Control'){
+   assert.deepEqual(actual[key].split(',').map(x=>x.trim()).sort(),value.split(',').map(x=>x.trim()).sort());
+  }else assert.equal(actual[key],value,key);
+ }
+ assert.equal(consoleSecurityHeaders('http://127.0.0.1:3407')['Strict-Transport-Security'],undefined);
+ assert.equal(actual['Strict-Transport-Security'],'max-age=31536000');
+});

@@ -19,7 +19,8 @@ SAFE_PATHS = (
     re.compile(r"^apps/flex-console/(?:README\.md|package\.json|server\.(?:mjs|js)|vercel\.json|auth/(?:identity-gate|identity-enabled|schema-config)\.mjs|public/(?:index\.html|app\.js|styles\.css)|test/(?:security|onboarding-e2e|vercel-qa|identity-gate|usage-projection)\.test\.mjs)$"),
     re.compile(r"^apps/flex-console/(?:auth/(?:first-invite|mfa-bridge)\.mjs|public/enroll\.(?:js|html)|test/first-login-postgres\.mjs)$"),
     re.compile(r"^apps/flex-console/(?:package\-lock\.json|public/marina-smart-logo\.webp)$"),
-    re.compile(r"^apps/flex-api-qa/(?:index\.py|requirements\.txt|vercel\.json|app/(?:__init__|flex_(?:control_plane|foundation|partner_portal|onboarding|catalog_admin))\.py|test/test_neon_probe\.py)$"),
+    re.compile(r"^apps/flex-api-qa/(?:index\.py|requirements\.txt|vercel\.json|app/(?:__init__|flex_(?:control_plane|foundation|partner_portal|onboarding|catalog_admin|finance_simulation))\.py|test/test_neon_probe\.py)$"),
+    re.compile(r"^apps/flex-api-qa/test/contracts/(?:conftest|_flex_contract_support|test_(?:catalog_admin|control_plane|onboarding|partner_portal|foundation|finance_simulation|guard))\.py$"),
     re.compile(r"^scripts/marina_flex_[A-Za-z0-9_.-]+$"),
     re.compile(r"^services/api/app/flex_[A-Za-z0-9_]+\.py$"),
     re.compile(r"^services/api/requirements-flex-control\.txt$"),
@@ -30,6 +31,22 @@ SAFE_PATHS = (
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, text=True,
                           capture_output=True).stdout.strip()
+
+
+def check_api_mirrors(paths: list[str]) -> None:
+    prefix = "apps/flex-api-qa/app/"
+    required = {"flex_catalog_admin.py", "flex_control_plane.py", "flex_finance_simulation.py",
+                "flex_foundation.py", "flex_onboarding.py", "flex_partner_portal.py"}
+    mirrors = {p.removeprefix(prefix) for p in paths
+               if p.startswith(prefix + "flex_") and p.endswith(".py")}
+    for name in sorted(required | mirrors):
+        source = "services/api/app/" + name
+        packaged = prefix + name
+        if source not in paths or packaged not in paths:
+            raise ValueError(f"Missing FLEX API mirror for {name}")
+        if _git("rev-parse", "HEAD:" + source) != _git("rev-parse", "HEAD:" + packaged):
+            raise ValueError(f"FLEX API mirror differs: {source} / {packaged}")
+    print(f"PASS: {len(required | mirrors)} FLEX API module pairs have identical Git blobs")
 
 
 def safe_file(path: str, status: str) -> bool:
@@ -60,12 +77,19 @@ def run() -> int:
         assert safe_file("apps/flex-api-qa/index.py", "A")
         assert safe_file("apps/flex-api-qa/app/flex_control_plane.py", "A")
         assert safe_file("apps/flex-api-qa/app/flex_catalog_admin.py", "A")
+        assert safe_file("apps/flex-api-qa/app/flex_finance_simulation.py", "A")
+        assert not safe_file("apps/flex-api-qa/app/flex_fake_finance.py", "A")
         assert safe_file("apps/flex-api-qa/vercel.json", "A")
         assert not safe_file("apps/flex-api-qa/app/pms_holds.py", "A")
         assert safe_file("apps/flex-api-qa/requirements.txt", "A")
         assert safe_file("apps/flex-api-qa/test/test_neon_probe.py", "A")
+        assert safe_file("apps/flex-api-qa/test/contracts/test_catalog_admin.py", "A")
+        assert not safe_file("apps/flex-api-qa/test/contracts/.env", "A")
+        assert not safe_file("apps/flex-api-qa/test/contracts/test_pms.py", "A")
         assert not safe_file("apps/flex-api-qa/.env", "A")
         assert not safe_file("apps/admin/app/page.tsx", "A")
+        assert not safe_file(".github/workflows/core-ci.yml", "A")
+        assert not safe_file(".github/workflows/core-ci.yml", "M")
         assert not safe_file("apps/flex-console/.env", "A")
         assert not safe_file("apps/flex-console/server.mjs", "M")
         assert safe_file("services/api/app/flex_renewal.py", "A")
@@ -98,6 +122,7 @@ def run() -> int:
             if mode != "100644":
                 raise ValueError(f"Unsafe executable/symlink file mode: {path}")
             changed.append(path)
+        check_api_mirrors(changed)
         if "docs/flex/sql/0010_flex_partner_earnings_preview.sql" not in changed:
             raise ValueError("Missing complete ten-layer commercial migration candidate")
         if "scripts/marina_flex_release_scope_guard.py" not in changed:
