@@ -88,6 +88,8 @@ def run() -> int:
         assert not safe_file("apps/flex-api-qa/test/contracts/test_pms.py", "A")
         assert not safe_file("apps/flex-api-qa/.env", "A")
         assert not safe_file("apps/admin/app/page.tsx", "A")
+        assert not safe_file(".github/workflows/core-ci.yml", "A")
+        assert not safe_file(".github/workflows/core-ci.yml", "M")
         assert not safe_file("apps/flex-console/.env", "A")
         assert not safe_file("apps/flex-console/server.mjs", "M")
         assert safe_file("services/api/app/flex_renewal.py", "A")
