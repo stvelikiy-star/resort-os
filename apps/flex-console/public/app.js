@@ -307,7 +307,7 @@ async function saveQaCatalogAction(path, body) {
  const r=await fetch('/api/actions/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',
     headers:{'Content-Type':'application/json','X-Flex-CSRF':session.csrf},body:JSON.stringify(body)});
  const data=await r.json();
- if(!r.ok)throw Error(data.detail||data.error||'Request rejected');
+ if(!r.ok){const e=new Error(data.detail||data.error||'Request rejected');e.status=r.status;throw e;}
  return data;
 }
 function adminCatalogButtons(){
@@ -1085,10 +1085,12 @@ function refreshJournalOperation(form){
  const kind=form.elements.event_kind?.value,source=form.elements.payment_id;
  if(!source||!kind)return;
  for(const option of source.options){
-  const eligible=!option.value||kind==='PAYMENT'||Number(kind==='REFUND'?option.dataset.refundable:option.dataset.credit)>0;
+  const eligible=!option.value||(kind!=='PAYMENT'&&Number(kind==='REFUND'?option.dataset.refundable:option.dataset.credit)>0);
   option.hidden=!eligible;option.disabled=!eligible;
  }
- if(source.selectedOptions[0]?.disabled)source.value='';
+ if(kind==='PAYMENT'||source.selectedOptions[0]?.disabled)source.value='';
+ source.disabled=kind==='PAYMENT';
+ const full=form.querySelector('[data-journal-full-refund]');if(full)full.disabled=kind!=='REFUND'||Number(source.selectedOptions[0]?.dataset.refundable||0)<=0;
 }
 function renderSyntheticJournal(container,r){
  const l=journalLabels(),m=simulationLabels(),jl=historicalJournalLabels();
@@ -1098,6 +1100,7 @@ function renderSyntheticJournal(container,r){
  container.innerHTML='<div class="grid two">'+kv(l.state,r.test_balance_state==='TEST_SETTLED'?l.settled:l.due)+kv(m.cash,money(r.net_simulated_cash,'KGS'))+kv(m.debt,money(r.outstanding,'KGS'))+kv(m.credit,money(r.credit,'KGS'))+kv(m.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+'<button type="button" class="outline" data-journal-export>'+safe(invoiceRegistryLabels().journal)+'</button>'+
  table([l.id,m.kind,m.amount,l.source,jl.date,jl.actor],r.events.map(e=>'<tr><td>'+safe(e.event_id)+'</td><td>'+safe(journalOperationLabel(e.kind))+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.payment_id||'—')+'</td><td>'+safe(date(e.created_at))+'</td><td>'+safe(e.created_by||'—')+'</td></tr>'))+
  (r.sequence<100?info(fl.correct,'info')+'<div class="admin-form journal-append"><input type="hidden" name="journal_agreement_id" value="'+safe(r.agreement_id)+'"><input type="hidden" name="expected_sequence" value="'+safe(r.sequence)+'"><label>'+safe(m.kind)+'<select name="event_kind"><option value="PAYMENT">'+safe(m.payment)+'</option><option value="REFUND">'+safe(m.reversal)+'</option><option value="CREDIT_APPLY">'+safe(creditApplyLabel())+'</option></select></label><label>'+safe(l.id)+'<input name="event_id" value="'+safe('event-'+(r.sequence+1))+'" maxlength="64"></label><label>'+safe(m.amount)+'<input name="event_amount" inputmode="decimal" maxlength="15"></label><label>'+safe(l.source)+'<select name="payment_id"><option value="">'+safe(jl.select)+'</option>'+payments.map(p=>{const b=(r.receipt_balances||[]).find(x=>x.payment_id===p.event_id);return '<option value="'+safe(p.event_id)+'" data-refundable="'+safe(b?.refundable||'0')+'" data-credit="'+safe(b?.credit||'0')+'">'+safe(p.event_id)+' · '+safe(fl.refundable)+': '+money(b?.refundable,'KGS')+'</option>';}).join('')+'</select></label><button type="button" class="outline" data-journal-full-refund>'+safe(fl.full)+'</button><button type="button" class="primary" data-journal-append>'+safe(l.append)+'</button></div>':info(fl.limit,'info'));
+ const form=container.closest('form');if(form)refreshJournalOperation(form);
 }
 async function openSyntheticJournal(form){
  const l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]'),hotel=form.dataset.hotel,agreement=d.get('agreement_id'),container=form.querySelector('.journal-result');
@@ -1108,7 +1111,7 @@ async function openSyntheticJournal(form){
  try{const r=await api('/v1/platform/synthetic-cash-journal?hotel_id='+hotel+'&agreement_id='+agreement);
  if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
  renderSyntheticJournal(container,r);updateContractBalance(r);status.textContent='';}
- catch(e){if(current())status.textContent=e.message;}finally{if(current())button.disabled=false;}
+ catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected&&form.dataset.journalRequest===request)button.disabled=false;}
 }
 async function appendSyntheticJournal(button){
  const form=button.closest('form'),l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel,agreement=d.get('journal_agreement_id'),selector=form.elements.agreement_id,open=form.querySelector('button[type=submit]');
@@ -1132,8 +1135,14 @@ async function appendSyntheticJournal(button){
   const r=await saveQaCatalogAction('synthetic-cash-journal',{hotel_id:hotel,agreement_id:agreement,expected_sequence:Number(d.get('expected_sequence')),event});
   if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
   renderSyntheticJournal(form.querySelector('.journal-result'),r);updateContractBalance(r);status.textContent=l.saved;
- }catch(e){if(current())status.textContent=e.message;}
- finally{form.dataset.saving='false';selector.disabled=false;open.disabled=false;button.disabled=false;}
+ }catch(e){if(current()){
+  status.textContent=e.message;
+  if(e.status===409){
+   const msg=({ru:'Журнал изменился или операция уже зарегистрирована. Откройте журнал заново, сверив историю перед повторным вводом.',kg:'Журнал өзгөрдү же операция катталган. Кайра киргизүүдөн мурда журналды ачып, тарыхты салыштырыңыз.',en:'The journal changed or the event already exists. Reopen the journal and check its history before entering the event again.'})[state.lang];
+   status.textContent=msg;const result=form.querySelector('.journal-result');result.querySelectorAll('.journal-append input,.journal-append select,.journal-append button').forEach(el=>el.disabled=true);
+  }
+ }}
+ finally{form.dataset.saving='false';selector.disabled=false;open.disabled=false;if(button.isConnected&&button.closest('.journal-append')?.querySelector('input[name=expected_sequence]')?.disabled!==true)button.disabled=false;}
 }
 async function financeReconciliationPanel(){
  const l=({ru:{title:'Финансовая сверка',amount_due:'Выставлено',net_confirmed_cash:'Получено за вычетом возвратов',net_applied_to_lines:'Зачтено',outstanding:'Задолженность',unapplied_cash_credit:'Переплата',ok:'Сверка пройдена',bad:'Расхождение',note:'Только выставленные счета с подтверждённым выпуском. Черновики не являются задолженностью.'},kg:{title:'Каржылык салыштыруу',amount_due:'Эсептелген',net_confirmed_cash:'Кайтаруулардан кийинки түшүм',net_applied_to_lines:'Эсепке алынган',outstanding:'Карыз',unapplied_cash_credit:'Ашыкча төлөм',ok:'Салыштыруу ийгиликтүү',bad:'Айырма бар',note:'Ырасталган эсептер гана. Долбоорлор карыз болуп эсептелбейт.'},en:{title:'Financial reconciliation',amount_due:'Issued total',net_confirmed_cash:'Net confirmed cash',net_applied_to_lines:'Applied',outstanding:'Outstanding',unapplied_cash_credit:'Unapplied credit',ok:'Reconciled',bad:'Discrepancy',note:'Only invoices with issuance evidence. Drafts are not receivables.'}})[state.lang];
@@ -1617,7 +1626,7 @@ main.addEventListener('change',e=>{
  if(e.target.hasAttribute('data-invoice-registry-status')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}
  const journal=e.target.closest('#synthetic-journal-open');
  if(journal&&e.target.name==='agreement_id'){openSyntheticJournal(journal);return;}
- if(journal&&e.target.name==='event_kind'){refreshJournalOperation(journal);return;}
+ if(journal&&['event_kind','payment_id'].includes(e.target.name)){refreshJournalOperation(journal);return;}
  if(e.target.id==='hotel-status'){state.hotelStatus=e.target.value;render()}
  const draft=e.target.closest('#subscription-draft-form');
  if(draft){
