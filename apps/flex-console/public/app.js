@@ -233,11 +233,11 @@ async function submitRegistration(form){
 }
 
 async function postQaLink(path,payload) {
- const sessionResponse=await fetch('/api/session',{cache:'no-store',credentials:'same-origin'});
+ const sessionResponse=await fetch('/api/session',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)});
  if(!sessionResponse.ok)throw Error('Session expired; please sign in again.');
  const session=await sessionResponse.json();
  if(!session.csrf)throw Error('Missing CSRF session');
- const res=await fetch('/api/actions/'+path,{method:'POST',cache:'no-store',credentials:'same-origin',
+ const res=await fetch('/api/actions/'+path,{method:'POST',cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000),
    headers:{'Content-Type':'application/json','X-Flex-CSRF':session.csrf},
    body:JSON.stringify(payload)});
  const data=await res.json();
@@ -301,11 +301,11 @@ async function handleLinkForm(form,kind){
 }
 
 async function saveQaCatalogAction(path, body) {
- const tokenReply=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
+ const tokenReply=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(!tokenReply.ok)throw Error('QA session expired');
  const session=await tokenReply.json();
  if(!session.csrf)throw Error('CSRF verification unavailable');
- const r=await fetch('/api/actions/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',
+ const r=await fetch('/api/actions/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),
     headers:{'Content-Type':'application/json','X-Flex-CSRF':session.csrf},body:JSON.stringify(body)});
  const data=await r.json();
  if(!r.ok){const e=new Error(data.detail||data.error||'Request rejected');e.status=r.status;throw e;}
@@ -799,11 +799,11 @@ function customerLabels(){
  return ({ru:{profile:'Контакты гостиницы',contact_name:'Контактное лицо',contact_email:'Email',contact_phone:'Телефон',responsible_name:'Ответственный',save:'Сохранить изменения',history:'История контактов',agreements:'Договоры',draft:'Создать черновик договора',preview:'Создать предварительный счёт',previews:'Предварительные счета',note:'Черновики не подписаны. Налоги не рассчитаны. Оплата и активация отключены.',offer:'Тарифное предложение'},kg:{profile:'Мейманкананын байланыштары',contact_name:'Байланыш адамы',contact_email:'Email',contact_phone:'Телефон',responsible_name:'Жооптуу адам',save:'Өзгөртүүлөрдү сактоо',history:'Байланыштардын тарыхы',agreements:'Келишимдер',draft:'Келишимдин долбоорун түзүү',preview:'Алдын ала эсеп түзүү',previews:'Алдын ала эсептер',note:'Долбоорлорго кол коюлган эмес. Салыктар эсептелген жок. Төлөм жана активдештирүү өчүрүлгөн.',offer:'Тарифтик сунуш'},en:{profile:'Hotel contacts',contact_name:'Contact person',contact_email:'Email',contact_phone:'Phone',responsible_name:'Responsible person',save:'Save changes',history:'Contact history',agreements:'Agreements',draft:'Create agreement draft',preview:'Create invoice preview',previews:'Invoice previews',note:'Drafts are unsigned. Taxes are not calculated. Payments and activation are disabled.',offer:'Tariff offer'}})[state.lang];
 }
 async function customerProfilePanel(historyOnly=false){
- const l=customerLabels(),r=await api('/v1/platform/customer-profile?hotel_id='+state.hotelId),p=r.current||{};
+ const hotelId=state.hotelId,l=customerLabels(),r=await api('/v1/platform/customer-profile?hotel_id='+hotelId),p=r.current||{};
  const fields=['contact_name','contact_email','contact_phone','responsible_name'];
  return '<section class="panel"><h2>'+safe(historyOnly?l.history:l.profile)+'</h2>'+
  (historyOnly?(r.history.length?table([t('skuVersion'),...fields.map(k=>l[k]),t('periodStart')],r.history.map(x=>'<tr><td>'+safe(x.version)+'</td>'+fields.map(k=>'<td>'+safe(x[k]||'—')+'</td>').join('')+'<td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData'))):
- '<form id="customer-profile-form" class="admin-form"><input type="hidden" name="expected_version" value="'+safe(p.version||0)+'">'+fields.map(k=>'<label>'+safe(l[k])+'<input name="'+k+'" type="'+(k==='contact_email'?'email':k==='contact_phone'?'tel':'text')+'" maxlength="'+({contact_name:180,contact_email:254,contact_phone:40,responsible_name:180}[k])+'" value="'+safe(p[k]||'')+'"></label>').join('')+'<button class="primary" type="submit">'+safe(l.save)+'</button><div role="status" aria-live="polite"></div></form>')+'</section>';
+ '<form id="customer-profile-form" class="admin-form" data-hotel-id="'+safe(hotelId)+'"><input type="hidden" name="expected_version" value="'+safe(p.version||0)+'">'+fields.map(k=>'<label>'+safe(l[k])+'<input name="'+k+'" type="'+(k==='contact_email'?'email':k==='contact_phone'?'tel':'text')+'" maxlength="'+({contact_name:180,contact_email:254,contact_phone:40,responsible_name:180}[k])+'" value="'+safe(p[k]||'')+'"></label>').join('')+'<button class="primary" type="submit">'+safe(l.save)+'</button><div role="status" aria-live="polite"></div></form>')+'</section>';
 }
 function customerAcceptanceLabels(){
  return ({ru:{title:'Подтверждение условий',accept:'Подтвердить условия',check:'Я ознакомился с указанными условиями и принимаю их. Это не юридическая подпись.',accepted:'Условия подтверждены клиентом',note:'Подтверждение не активирует подписку и не создаёт платёж.',setup:'Внедрение',modules:'Модули'},kg:{title:'Шарттарды ырастоо',accept:'Шарттарды ырастоо',check:'Көрсөтүлгөн шарттарды окуп, кабыл алдым. Бул юридикалык кол тамга эмес.',accepted:'Кардар шарттарды ырастаган',note:'Ырастоо жазылууну иштетпейт жана төлөм түзбөйт.',setup:'Орнотуу',modules:'Модулдар'},en:{title:'Confirm commercial terms',accept:'Accept terms',check:'I have reviewed and accept the displayed terms. This is not a legal signature.',accepted:'Customer accepted terms',note:'Acceptance does not activate a subscription or create a payment.',setup:'Implementation',modules:'Modules'}})[state.lang];
@@ -1018,12 +1018,17 @@ async function submitCustomerOperation(form,kind){
  const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
  button.disabled=true;
  try{
-  const payload={hotel_id:state.hotelId,...Object.fromEntries(d)};
+  const hotelId=kind==='customer-profile'?form.dataset.hotelId:state.hotelId;
+  if(!hotelId||hotelId!==state.hotelId)throw Error(t('noSelected'));
+  const payload={...Object.fromEntries(d),hotel_id:hotelId};
   if(kind==='customer-profile')payload.expected_version=Number(payload.expected_version);
   if(['agreement-internal-approvals','customer-agreement-acceptances'].includes(kind))payload.acknowledged=d.has('acknowledged');
   await saveQaCatalogAction(kind,payload);
-  await render();
- }catch(e){status.textContent=e.message;button.disabled=false;}
+  if(form.isConnected&&state.hotelId===hotelId){
+   await render();
+   if(kind==='customer-profile'&&state.hotelId===hotelId){const saved=main.querySelector('#customer-profile-form [role=status]');if(saved)saved.textContent=({ru:'Контакты сохранены',kg:'Байланыштар сакталды',en:'Contacts saved'})[state.lang]||'Contacts saved';}
+  }
+ }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
 }
 
 function simulationLabels(){
@@ -1279,11 +1284,12 @@ async function hotelDetail(){
  const id=state.hotelId;
  if(!/^[0-9a-fA-F-]{36}$/.test(id||'')) return heading(t('noSelected'))+empty(t('noSelected'));
  const tabBar=hotelCardTabs();
- const currentHotel=await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id)).catch(()=>null);
+ const currentHotel=await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id));
+ if(!currentHotel)return heading(t('noSelected'))+empty(t('noSelected'));
  const metadata=heading(t('selected'),currentHotel?currentHotel.name+' · '+currentHotel.status:id)+tabBar+toolbar()+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='subscription'&&state.status?.qa_catalog_admin_enabled?'<button type="button" class="outline" data-view="subscription-draft">'+safe(t('configure'))+'</button>':'')+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='overview'?'<button type="button" class="outline" data-link="'+safe(id)+'">'+safe(t('linkHotel'))+'</button>':'')+
-  '<button type="button" class="subtle" data-view="'+(state.me?.role==='SUPER_ADMIN'?'hotels':'subscription')+'">← '+safe(t('openBack'))+'</button>';
+  (state.me?.role==='SUPER_ADMIN'?'<button type="button" class="subtle" data-view="hotels">← '+safe(t('openBack'))+'</button>':'');
  if(state.hotelTab==='history'&&state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled)return metadata+await customerProfilePanel(true).catch(e=>info(e.message,'error'))+await agreementPanel().catch(e=>info(e.message,'error'));
  if(state.hotelTab==='relations'&&state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled)return metadata+await agentAssignmentPanel().catch(e=>info(e.message,'error'))+await agentCommissionReviewPanel().catch(e=>info(e.message,'error'));
  if(['usage','relations','history'].includes(state.hotelTab)){
