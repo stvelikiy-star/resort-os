@@ -65,7 +65,7 @@ function unseal(value) {
     return Number.isFinite(o.exp) && o.exp > Date.now() ? o : null;
   } catch { return null; }
 }
-async function commercialSession(req) {
+async function commercialSession(req,res) {
   const session = unseal(cookiesFrom(req)[cookies.session]);
   if (!session?.identityBinding) return session;
   if (!bridgeConfigured) return null;
@@ -74,6 +74,16 @@ async function commercialSession(req) {
   const identity = await currentIdentitySession(req.headers.cookie);
   if (!identity?.user?.emailVerified || identity.user.id !== session.subject ||
       !identity.session?.token || !fixedEqual(sha256(identity.session.token), session.identityBinding)) return null;
+  // Renew only a still-valid, verified, exactly bound QA session.
+  // The commercial cookie must never extend beyond the identity expiry.
+  const identityExpiry = new Date(identity.session.expiresAt).getTime();
+  const now = Date.now();
+  if (!Number.isFinite(identityExpiry) || identityExpiry <= now) return null;
+  const expiry = Math.min(identityExpiry, now + 3600000);
+  if (qaEnvironment && res && expiry > session.exp + 60000) {
+    const lifetime = Math.floor((expiry - now) / 1000);
+    res.setHeader('Set-Cookie', cookie(cookies.session, seal({...session, exp:expiry}), lifetime));
+  }
   return {...mfaSigner(session.subject, session.method), csrf:session.csrf};
 }
 function fixedEqual(a,b) { const x=Buffer.from(String(a)), y=Buffer.from(String(b)); return x.length===y.length && timingSafeEqual(x,y); }
@@ -155,7 +165,7 @@ async function registration(req,res) {
   if(!configured || !qaOnboarding)return json(res,503,{error:'QA_ONBOARDING_NOT_ENABLED'});
   if(!isSameOrigin(req))return json(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'JSON_REQUIRED'});
-  const session=await commercialSession(req);
+  const session=await commercialSession(req,res);
   if(!session)return json(res,401,{error:'LOGIN_REQUIRED'});
   if(!session.csrf || !fixedEqual(session.csrf,req.headers['x-flex-csrf']||''))return json(res,403,{error:'CSRF_INVALID'});
   const idem=req.headers['idempotency-key'];
@@ -200,7 +210,7 @@ async function hotelNameAction(req,res,url) {
   if(!configured||!qaOnboarding)return json(res,503,{error:'QA_ONBOARDING_NOT_ENABLED'});
   if(!isSameOrigin(req))return json(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return json(res,415,{error:'JSON_REQUIRED'});
-  const session=await commercialSession(req);
+  const session=await commercialSession(req,res);
   if(!session)return json(res,401,{error:'LOGIN_REQUIRED'});
   if(!session.csrf||!fixedEqual(session.csrf,req.headers['x-flex-csrf']||''))return json(res,403,{error:'CSRF_INVALID'});
   const id=url.pathname.match(hotelNameRoute)?.[1];
@@ -241,7 +251,7 @@ async function trustedLinkAction(req,res,url) {
   if(!isSameOrigin(req))return json(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))
     return json(res,415,{error:'JSON_REQUIRED'});
-  const session=await commercialSession(req);
+  const session=await commercialSession(req,res);
   if(!session)return json(res,401,{error:'LOGIN_REQUIRED'});
   if(!session.csrf||!fixedEqual(session.csrf,req.headers['x-flex-csrf']||''))return json(res,403,{error:'CSRF_INVALID'});
   const hotelMatch=url.pathname.match(linkHotelRoute);
@@ -415,7 +425,7 @@ async function catalogAdminPost(req,res,url) {
   if(!isSameOrigin(req))return json(res,403,{error:'ORIGIN_NOT_ALLOWED'});
   if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))
     return json(res,415,{error:'JSON_REQUIRED'});
-  const session=await commercialSession(req);
+  const session=await commercialSession(req,res);
   if(!session)return json(res,401,{error:'LOGIN_REQUIRED'});
   if(!session.csrf||!fixedEqual(session.csrf,req.headers['x-flex-csrf']||''))return json(res,403,{error:'CSRF_INVALID'});
   const priceMatch=url.pathname.match(catalogPriceAction);
@@ -513,7 +523,7 @@ function routeAllowed(path, search) {
 }
 async function proxy(req,res,url) {
   if(!configured) return json(res,503,{error:'QA_BACKEND_NOT_CONFIGURED'});
-  const session=await commercialSession(req);
+  const session=await commercialSession(req,res);
   if(!session) return json(res,401,{error:'LOGIN_REQUIRED'});
   const path=url.pathname.replace(/^\/api\/data/,'');
   const target=routeAllowed(path,url.searchParams);
@@ -551,7 +561,7 @@ export async function handler(req,res) {
     }:null);
     if(req.method!=='GET' && !(req.method==='POST'&&(url.pathname==='/api/actions/hotels'||hotelNameRoute.test(url.pathname)||linkHotelRoute.test(url.pathname)||linkConfirmRoute.test(url.pathname)||catalogSkuAction.test(url.pathname)||catalogPriceAction.test(url.pathname)||configurationDraftAction.test(url.pathname)||tariffPackageAction.test(url.pathname)||url.pathname===tariffTemplatePath||url.pathname===commercialPolicyPath||url.pathname===installationTrialPath||customerActions.has(url.pathname)))) return json(res,405,{error:'ACTION_NOT_ALLOWED'});
     if(url.pathname==='/api/status') return json(res,200,{build_sha:/^[0-9a-f]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA||'')?process.env.VERCEL_GIT_COMMIT_SHA:null,configured,mode:'SAFE_QA',qa_onboarding_enabled:configured&&qaOnboarding,qa_linking_enabled:configured&&qaLinking,qa_catalog_admin_enabled:configured&&qaCatalogAdmin,qa_catalog_read_only_enabled:configured&&qaEnvironment,password_login:bridgeConfigured && process.env.VERCEL_ENV==='preview' && process.env.FLEX_QA_PASSWORD_LOGIN==='true',identity_ready:identityReadiness(process.env).ready,payments_enabled:false,payouts_enabled:false});
-    if(url.pathname==='/api/session') { const s=await commercialSession(req);return s?json(res,200,{authenticated:true,csrf:s.csrf||null,qa_onboarding_enabled:qaOnboarding}):json(res,401,{error:'LOGIN_REQUIRED'}); }
+    if(url.pathname==='/api/session') { const s=await commercialSession(req,res);return s?json(res,200,{authenticated:true,csrf:s.csrf||null,qa_onboarding_enabled:qaOnboarding}):json(res,401,{error:'LOGIN_REQUIRED'}); }
     if(url.pathname==='/api/actions/hotels' && req.method==='POST')return await registration(req,res);
     if(req.method==='POST'&&hotelNameRoute.test(url.pathname))return await hotelNameAction(req,res,url);
     if(req.method==='POST'&&(linkHotelRoute.test(url.pathname)||linkConfirmRoute.test(url.pathname)))return await trustedLinkAction(req,res,url);
