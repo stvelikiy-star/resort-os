@@ -184,10 +184,10 @@ liveOnly('STORE_STAFF screen commits one PostgreSQL receipt, OWNER sees it, WAIT
     mockLive = store.live; mockUser = store.me;
     const view = await render(<ThemeProvider initial="light"><StoreWorkspace /></ThemeProvider>);
     await waitFor(() => expect(view.getByText(name + ' (KG)')).toBeTruthy());
-    fireEvent.press(view.getByText(name + ' (KG)'));
-    fireEvent.changeText(view.getByLabelText('Quantity'), '3');
+    await fireEvent.press(view.getByText(name + ' (KG)'));
+    await fireEvent.changeText(view.getByLabelText('Quantity'), '3');
     await waitFor(() => expect(view.getByTestId('stock-receipt-save')).toBeEnabled());
-    fireEvent.press(view.getByTestId('stock-receipt-save'));
+    await fireEvent.press(view.getByTestId('stock-receipt-save'));
     const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2];
     const confirm = buttons?.find(x => x.style !== 'cancel')?.onPress;
     expect(confirm).toBeDefined();
