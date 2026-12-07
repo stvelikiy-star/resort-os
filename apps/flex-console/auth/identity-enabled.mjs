@@ -15,6 +15,7 @@ async function sendAccountMail(to, subject, text) {
   if(!key||!from)throw Error('FLEX_RECOVERY_MAIL_NOT_CONFIGURED');
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    signal:AbortSignal.timeout(10000),
     body:JSON.stringify({from,to:[to],subject,text})
   });
   if(!response.ok)throw Error('FLEX_RECOVERY_MAIL_FAILED');
