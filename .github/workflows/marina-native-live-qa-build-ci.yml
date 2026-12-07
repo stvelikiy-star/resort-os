@@ -1,4 +1,4 @@
-name: MARINA Native Production Connection Build
+name: MARINA Native Pinned LIVE-QA Connection Build
 on:
   pull_request:
     paths:
@@ -7,29 +7,66 @@ on:
   workflow_dispatch:
     inputs:
       run_android:
-        description: 'Rebuild Production Android APK on the release candidate'
+        description: 'Rebuild QA Android APK on the release candidate'
         type: boolean
         required: false
         default: false
+
+env:
+  EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net:8443/core'
 
 permissions:
   contents: read
 
 concurrency:
-  group: marina-native-production-build
+  group: marina-native-live-qa-build
   cancel-in-progress: true
 
 jobs:
+  qa-preflight:
+    name: Verify isolated QA identity and app origin policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - name: Verify the pinned QA origin, readiness and authentication mode
+        run: |
+          set -euo pipefail
+          origin="$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS"
+          test "$origin" = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net:8443/core'
+          curl --proto '=https' -fsS --connect-timeout 10 --max-time 20 "$origin/health/ready" |
+            python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="ready" and d.get("service")=="marina-smart-core" and d.get("property")=="MARINA_FINAL_QA", "Unexpected QA environment"'
+          curl --proto '=https' -fsS --connect-timeout 10 --max-time 20 "$origin/api/v1/auth/mode" |
+            python3 -c 'import json,sys; assert json.load(sys.stdin).get("mode")=="single_property", "QA auth mode is not single_property"'
+      - name: Verify the app can provision the confirmed QA origin
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { provisionedHotelConnection } from './apps/mobile/src/api/hotels.ts';
+          assert.equal(
+            provisionedHotelConnection()?.baseUrl,
+            process.env.EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS,
+            'Native app origin policy does not allow the confirmed QA endpoint'
+          );
+          JS
+
   android-native:
+    needs: qa-preflight
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_android == true)
-    name: Android 35 Production-origin APK + login screen
+    name: Android 35 QA-origin APK + login screen
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22.13.1'
@@ -39,7 +76,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build Production-origin standalone Android APK (no hotel credentials)
+      - name: Build QA-origin standalone Android APK (no hotel credentials)
         working-directory: apps/mobile
         run: |
           npm ci --no-audit --no-fund
@@ -62,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-production-android-origin-pinned-apk
+          name: marina-qa-android-origin-pinned-apk
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
           if-no-files-found: warn
@@ -71,7 +108,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-marina-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Android 35 native Production login screen
+      - name: Android 35 native QA login screen
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -85,34 +122,41 @@ jobs:
           emulator-boot-timeout: 900
           script: |
             set -euo pipefail
-            test "$EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS" = 'https://app.ms.go.kg/core'
+            mkdir -p android-qa-evidence
             adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-            adb shell monkey -p kg.go.ms.staff 1
-            sleep 15
-            mkdir -p android-production-evidence
-            adb exec-out screencap -p > android-production-evidence/android-first-launch.png
-            test -s android-production-evidence/android-first-launch.png
-            echo 'PRODUCTION_ANDROID_INSTALL_LAUNCH_SCREENSHOT_PASS; authentication NOT tested'
+            curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/marina-maestro-qa-install.sh"
+            bash "$RUNNER_TEMP/marina-maestro-qa-install.sh"
+            test -x "$HOME/.maestro/bin/maestro"
+            if ! "$HOME/.maestro/bin/maestro" test scripts/design/fl2-native-qa-connect.yaml > "$RUNNER_TEMP/marina-android-maestro-private.log" 2>&1; then
+              adb exec-out screencap -p > android-qa-evidence/failure-login.png || true
+              echo 'NATIVE_QA_ANDROID_LOGIN_SCREEN_FAIL (private log not uploaded)'
+              exit 1
+            fi
+            adb exec-out screencap -p > android-qa-evidence/login.png
+            test -s android-qa-evidence/login.png
+            echo 'NATIVE_QA_ANDROID_LOGIN_SCREEN_PASS; authentication NOT tested'
       - name: Upload Android native evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-production-android-login-proof
-          path: android-production-evidence/
+          name: marina-qa-android-login-proof
+          path: android-qa-evidence/
           retention-days: 7
           if-no-files-found: warn
 
   ios-simulator:
-    name: iOS Production-origin Simulator + login screen
+    needs: qa-preflight
+    name: iOS QA-origin Simulator + login screen
     runs-on: macos-26-intel
     timeout-minutes: 140
     env:
       CI: 'true'
-      EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://app.ms.go.kg/core'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '360000'
       MAESTRO_CLI_NO_ANALYTICS: 'true'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22.13.1'
@@ -218,7 +262,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-production-ios-origin-pinned-app
+          name: marina-qa-ios-origin-pinned-app
           path: ios-simulator-evidence/MARINA_SMART_iOS_Simulator.zip
           retention-days: 14
           if-no-files-found: warn
@@ -236,15 +280,15 @@ jobs:
           xcrun simctl io "$udid" screenshot ios-simulator-evidence/ios-first-launch.png
           test -s ios-simulator-evidence/ios-first-launch.png
           echo 'IOS_NATIVE_INSTALL_LAUNCH_SCREENSHOT_PASS'
-      - name: Maestro iOS Production login screen
+      - name: Maestro iOS QA login screen
         run: |
           set -euo pipefail
-          curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-production-install.sh
-          bash /tmp/marina-maestro-production-install.sh
+          curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-qa-install.sh
+          bash /tmp/marina-maestro-qa-install.sh
           test -x "$HOME/.maestro/bin/maestro"
           # Keep Android's ID-based flow unchanged. On iOS the visible labels
           # are exposed reliably even when native testIDs are absent.
-          cat > "$RUNNER_TEMP/marina-ios-production-login.yaml" <<'EOF'
+          cat > "$RUNNER_TEMP/marina-ios-qa-login.yaml" <<'EOF'
           appId: kg.go.ms.staff
           ---
           - launchApp:
@@ -263,24 +307,25 @@ jobs:
           - assertNotVisible:
               id: "login-shared-disabled"
           EOF
-          if ! "$HOME/.maestro/bin/maestro" test "$RUNNER_TEMP/marina-ios-production-login.yaml" > "$RUNNER_TEMP/marina-production-maestro-private.log" 2>&1; then
+          if ! "$HOME/.maestro/bin/maestro" test "$RUNNER_TEMP/marina-ios-qa-login.yaml" > "$RUNNER_TEMP/marina-qa-maestro-private.log" 2>&1; then
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot ios-simulator-evidence/failure-login.png || true
-            python3 - "$RUNNER_TEMP/marina-production-maestro-private.log" <<'PY'
+            python3 - "$RUNNER_TEMP/marina-qa-maestro-private.log" <<'PY'
           import pathlib, sys
           log = pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
           for label, needle in (("selector", "not visible"), ("timeout", "timeout"), ("driver", "driver"), ("assertion", "assertion failed")):
               print(f"IOS_MAESTRO_DIAGNOSTIC_{label.upper()}={needle in log}")
           PY
-            echo 'NATIVE_PRODUCTION_IOS_LOGIN_SCREEN_FAIL (private log not uploaded)'
+            echo 'NATIVE_QA_IOS_LOGIN_SCREEN_FAIL (private log not uploaded)'
             exit 1
           fi
           xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot ios-simulator-evidence/login.png
-          echo 'NATIVE_PRODUCTION_IOS_LOGIN_SCREEN_PASS; authentication NOT tested'
+          test -s ios-simulator-evidence/login.png
+          echo 'NATIVE_QA_IOS_LOGIN_SCREEN_PASS; authentication NOT tested'
       - name: Upload iOS native evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: marina-production-ios-login-proof
+          name: marina-qa-ios-login-proof
           path: ios-simulator-evidence/
           retention-days: 7
           if-no-files-found: warn
