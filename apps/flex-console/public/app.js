@@ -69,7 +69,7 @@ async function identityRequest(endpoint,body){
 }
 async function identitySession(){
  try {
-   const response=await fetch('/api/identity/get-session',{credentials:'same-origin',cache:'no-store'});
+   const response=await fetch('/api/identity/get-session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
    return response.ok?await response.json():null;
  } catch{return null;}
 }
@@ -571,7 +571,7 @@ async function profile(){
 async function saveProfile(form){
  const button=form.querySelector('button[type="submit"]'), result=form.querySelector('[role="status"]');
  button.disabled=true;
- try{const name=form.elements.name.value.trim();if(!name)throw Error('EMPTY_NAME');await identityRequest('update-user',{name});state.identitySession=await identitySession();result.textContent=profileText('saved');}catch{result.textContent=profileText('failed');}finally{button.disabled=false;}
+ try{const name=form.elements.name.value.trim();if(!name)throw Error('EMPTY_NAME');await identityRequest('update-user',{name});const refreshed=await identitySession();if(refreshed?.user)state.identitySession=refreshed;form.elements.name.value=name;result.textContent=profileText('saved');}catch{result.textContent=profileText('failed');}finally{button.disabled=false;}
 }
 async function saveAccountSettings(form) {
  const button=form.querySelector('button');
@@ -579,7 +579,7 @@ async function saveAccountSettings(form) {
  button.disabled=true;
  try {
    if(form.id==='profile-email') {
-     await identityRequest('change-email',{newEmail:form.elements.newEmail.value.trim(),callbackURL:'/'});
+     await identityRequest('change-email',{newEmail:form.elements.newEmail.value.trim(),callbackURL:location.origin+'/'});
      form.reset();
      status.textContent=profileText('checkInbox');
    } else {
