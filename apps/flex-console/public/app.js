@@ -333,11 +333,11 @@ function futurePriceForm(){
  const sku=state.priceSku;
  if(!sku||!/^[A-Z][A-Z0-9_]{1,79}$/.test(sku))return heading(t('newPrice'))+empty(t('noSelected'));
  const future=new Date(Date.now()+3*86400000);
- const localDatetime=(new Date(future.getTime()-future.getTimezoneOffset()*60000)).toISOString().slice(0,16);
+ const localDatetime=new Date(future.getTime()+6*3600000).toISOString().slice(0,16);
  return heading(t('newPrice'),sku)+info(t('onlyFuture'),'info')+
  '<section class="panel gold"><form id="catalog-price-form" class="admin-form">'+
  '<label>'+safe(t('yearPrice'))+'<input required name="monthly_price" inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?" placeholder="10000.00"></label>'+
- '<label>'+safe(t('startPrice'))+'<input name="valid_from" required type="datetime-local" value="'+safe(localDatetime)+'"></label>'+
+ '<label>'+safe(t('startPrice'))+' (UTC+06:00)<input name="valid_from" required type="datetime-local" value="'+safe(localDatetime)+'"></label>'+
  '<div class="formbar"><button class="primary" type="submit">'+safe(t('savePrice'))+'</button><button type="button" class="outline" data-view="catalog">'+safe(t('cancel'))+'</button></div>'+
  '<div id="admin-action-status" role="status" aria-live="polite"></div></form></section>';
 }
@@ -398,8 +398,8 @@ function refreshDraftEstimate(form){
  const datesValid=validDraftPeriod(form.elements.period_start.value,form.elements.period_end.value);
  const price=datesValid?draftEstimate(state.draftPriceRows,checked,form.elements.period_start.value):null;
  output.textContent=!datesValid?t('draftDatesError'):!checked.length?t('draftSelectModules'):price===null?t('draftPriceUnavailable'):t('draftEstimate')+': '+price+' KGS · '+t('draftEstimateDisclaimer');
- button.disabled=price===null;
- if(packageButton)packageButton.disabled=price===null;
+ button.disabled=price===null||form.dataset.saving==='true';
+ if(packageButton)packageButton.disabled=price===null||form.dataset.saving==='true';
 }
 // UI-only package classification; the API still stores a versioned DRAFT title
 // and explicit verified SKU IDs, never a made-up tariff entitlement.
@@ -496,9 +496,11 @@ async function subscriptionDraftForm(){
 }
 async function submitAdminForm(form,kind){
  const button=kind==='package'?form.querySelector('[data-package-save]'):form.querySelector('[type=submit]');
- if(!button)return;
- button.disabled=true;
- const result=document.getElementById('admin-action-status');
+ if(!button||form.dataset.saving==='true'||!form.reportValidity())return;
+ form.dataset.saving='true';
+ const submitButtons=[...form.querySelectorAll('button[type=submit], [data-package-save]')];
+ for(const b of submitButtons)b.disabled=true;
+ const result=form.querySelector('#admin-action-status');
  try {
   let data;
   if(kind==='sku'){
@@ -507,7 +509,7 @@ async function submitAdminForm(form,kind){
      capability_key:form.elements.capability_key.value.trim()});
    if(data.status!=='PLANNED')throw Error('Unexpected catalog state');
   } else if(kind==='price'){
-   const dt=new Date(form.elements.valid_from.value);
+   const dt=new Date(form.elements.valid_from.value+'+06:00');
    if(!Number.isFinite(dt.getTime()))throw Error('Invalid date');
    data=await saveQaCatalogAction('catalog/skus/'+state.priceSku+'/prices',{
      monthly_price:form.elements.monthly_price.value.trim(),currency:'KGS',
@@ -551,7 +553,8 @@ async function submitAdminForm(form,kind){
   button.disabled=true;form.reset();
   const packageBtn=form.querySelector('[data-package-save]');
   if(packageBtn)packageBtn.disabled=true;
- } catch(e){result.textContent=t('adminError')+': '+e.message;button.disabled=false}
+ } catch(e){result.textContent=t('adminError')+': '+e.message;for(const b of submitButtons)b.disabled=false;}
+ finally{delete form.dataset.saving;if(form.id==='subscription-draft-form')refreshDraftEstimate(form);else button.disabled=false;}
 }
 
 function billingHold(){
