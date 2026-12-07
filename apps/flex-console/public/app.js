@@ -438,11 +438,12 @@ async function launchOfferPanel(){
  return '<section class="panel"><h2>'+safe(l.title)+'</h2><div class="grid two">'+kv(l.reserved,r.reserved+' / '+r.capacity)+kv(l.available,r.available)+'</div>'+info(l.note,'info')+(r.reservations.length?table([l.slot,l.hotel,t('packageType'),l.annual,l.setup,t('periodStart')],r.reservations.map(x=>'<tr><td>'+safe(x.slot)+'</td><td>'+safe(x.display_name)+'</td><td>'+safe(x.package_kind)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 async function commercialHotelOfferForm(){
+ const hotelId=state.hotelId;
  const r=await api('/v1/platform/commercial-policy'), p=r.policy;
  const labels={ru:{title:'Коммерческий тариф',note:'Предложение без активации подписки',extras:'Дополнительные модули'},kg:{title:'Коммерциялык тариф',note:'Жазылууну активдештирбеген сунуш',extras:'Кошумча модулдар'},en:{title:'Commercial tariff',note:'Offer without subscription activation',extras:'Additional modules'}};
  const l=labels[state.lang]||labels.ru;
  return '<section class="panel gold"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
- '<form id="hotel-commercial-offer" class="admin-form"><input type="hidden" name="policy_version" value="'+safe(r.version)+'"><label>'+safe(t('packageType'))+'<select name="package_kind">'+Object.entries(p.monthly_packages).map(([k,v])=>'<option value="'+safe(k)+'">'+safe(k)+' · '+money(v.price??v.base_price,p.currency)+'</option>').join('')+'</select></label>'+
+ '<form id="hotel-commercial-offer" class="admin-form" data-hotel-id="'+safe(hotelId)+'"><input type="hidden" name="policy_version" value="'+safe(r.version)+'"><label>'+safe(t('packageType'))+'<select name="package_kind">'+Object.entries(p.monthly_packages).map(([k,v])=>'<option value="'+safe(k)+'">'+safe(k)+' · '+money(v.price??v.base_price,p.currency)+'</option>').join('')+'</select></label>'+
  '<label>'+safe(t('periodStart'))+'<input type="date" name="period_start" required value="'+safe(dateValue(2))+'"></label>'+
  '<fieldset><legend>'+safe(l.extras)+'</legend>'+Object.entries(p.module_monthly_prices).map(([k,v])=>'<label class="check-row"><input type="checkbox" name="extras" value="'+safe(k)+'"><span>'+safe(k)+' · '+money(v,p.currency)+'</span></label>').join('')+'</fieldset>'+
  '<label>'+safe(t('packageDiscount'))+'<input name="discount_pct" type="number" min="0" max="100" step="0.01" value="0" required></label>'+'<label>'+safe(t('packageCustomPrice'))+'<input name="custom_monthly_price" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxlength="15"></label><p>'+safe(t('packagePriceOverride'))+'</p><p class="renewal-context" role="status"></p>'+
@@ -450,13 +451,16 @@ async function commercialHotelOfferForm(){
 }
 async function saveCommercialHotelOffer(form){
  const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('div[role=status]');
+ if(button.disabled||!form.reportValidity())return;
  button.disabled=true;
+ const hotelId=form.dataset.hotelId;
  try{
+ if(!hotelId||hotelId!==state.hotelId)throw Error(t('noSelected'));
  const kind=String(d.get('package_kind')),custom=String(d.get('custom_monthly_price')||'').trim();
  if(custom&&(kind!=='CUSTOM'||Number(d.get('discount_pct'))!==0||d.has('standard_term_discount')||d.has('launch_offer')))throw Error(t('packagePriceOverride'));
- await saveQaCatalogAction('tariff-packages',{hotel_id:state.hotelId,package_kind:kind,title:kind,period_start:String(d.get('period_start')),skus:d.getAll('extras'),discount_pct:String(d.get('discount_pct')),trial_days:form.dataset.renewalPrepared==='true'?0:5,custom_monthly_price:custom||null,commercial_policy_version:Number(d.get('policy_version')),term_months:Number(d.get('term_months')),launch_offer:d.has('launch_offer'),standard_term_discount:d.has('standard_term_discount'),include_implementation:d.has('include_implementation')});
- await render();
- }catch(e){status.textContent=e.message;button.disabled=false;}
+ await saveQaCatalogAction('tariff-packages',{hotel_id:hotelId,package_kind:kind,title:kind,period_start:String(d.get('period_start')),skus:d.getAll('extras'),discount_pct:String(d.get('discount_pct')),trial_days:form.dataset.renewalPrepared==='true'?0:5,custom_monthly_price:custom||null,commercial_policy_version:Number(d.get('policy_version')),term_months:Number(d.get('term_months')),launch_offer:d.has('launch_offer'),standard_term_discount:d.has('standard_term_discount'),include_implementation:d.has('include_implementation')});
+ if(form.isConnected&&state.hotelId===hotelId){await render();const result=main.querySelector('#hotel-commercial-offer');if(result?.dataset.hotelId===hotelId)result.querySelector('div[role=status]').textContent=t('packageSaved');}
+ }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
 }
 async function subscriptionDraftForm(){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_catalog_admin_enabled)
