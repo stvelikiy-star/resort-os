@@ -21,6 +21,8 @@ ALLOWED_GOVERNANCE = frozenset({
     "release/launch-evidence.example.json",
     "scripts/verify_marina_november_release_boundary.py",
     # Non-executable integration evidence, maintained throughout stage 1.
+    "AGENTS.md",
+    "docs/marina/MARINA_SMART_MASTER_PLAN.md",
     "docs/marina/PR_MAP_20261126.md",
     "docs/marina/CODEX_REPORT_PLATFORM_20261126.md",
 })
@@ -97,6 +99,8 @@ APPROVED_P0_BLOBS = {
     "scripts/verify_public_ai_rate_limit_e2e.py": "5a943a680a218dbbb8fc3b7c3aba5cf231f7ec9a",
     ".github/workflows/public-ai-abuse-protection-ci.yml": "0d17491f1b69153ce3463d4338b2d232bbb12989",
     "packages/database/prisma/migrations/zz140_marina_owner_finance_property_calendar_20261126/migration.sql": "3ba75fd803e5ae982aaafd1d75e0110664b97f35",
+    # Restored #534 MANAGER HOLD release coverage, disposable CI only.
+    "scripts/marina_shared_hold_ttl_two_hotel_ci.py": "87aa53b1900b489d053c50c5824bcd6eba35dbec",
     # Restored #553 regression coverage; exact test source only.
     "apps/mobile/__tests__/owner-expenses-refresh-i18n.test.tsx": "78de45d25fa0898ca345befd1993816ee63de759",
     "services/api/app/stays.py": "16f5a87445a9eaf9315b9b43e25d54c069bd69ce",
