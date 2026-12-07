@@ -54,6 +54,8 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "scripts/design/fl2-mobile-web-cross-client-ci.mjs": "274bbc5120520e9b128f66f299c77182c7ace5fc",
+    ".github/workflows/marina-ubuntu-upgrade-rehearsal-ci.yml": "b62093578c84408256141e2a0e72465b98826656",
     "packages/database/prisma/migrations/zz145_marina_owner_partial_package_reduction_20261201/migration.sql": "0ca24c63def0abb9f09ed210dba281a84f784e6c",
     "packages/database/prisma/migrations/zz146_marina_owner_period_review_snapshots_20261201/migration.sql": "fbad75c22ee7fb4e7de767c520c79ef872c299f5",
     "packages/database/prisma/migrations/zz147_marina_owner_ledger_period_close_20261201/migration.sql": "63765cff33ecb7d72e2a1a300f38e1d43fe1bb10",
