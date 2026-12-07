@@ -411,3 +411,30 @@ Recovery в LIVE QA выполняется только один раз при �
 [Kitchen 47911429291 / 146949630265](https://github.com/stvelikiy-star/resort-os/actions/runs/47911429291/job/146949630265) на c493211e1f01123238960c87a201270501de7572 подтвердил HTTP 201 прихода и попытку вывода успеха после ACK, но React сообщил overlapping act() и тест не увидел обновлённый экран. В реальном E2E три вызова fireEvent выполнялись без await. Они теперь выполняются последовательно. Ожидание подтверждения, дельта +3 кг, повтор, конфликт и запрет WAITER сохранены. Локально два компонентных теста прошли, PostgreSQL E2E ожидает CI. Текущий blob E2E — 127b8561c721c7a68f88521798c9e776151941bf.
 
 В корневой AGENTS.md добавлен постоянный раздел о завершении конкретного функционала и переходе только после обязательных критериев. Остальные правила сохранены. git diff --check прошёл. Локальный коммит ждёт завершения решающих Preview и offline iOS с cancel-in-progress: true. Затем проверить remote c493211e, отправить одним push и подтвердить Kitchen E2E. Этап 1 NO-GO.
+
+### 07.12.2026 — этап 1, подтверждённый push d1bad3df и открытые проверки
+
+Ветка PR #615 на `d1bad3df57fafccd5f8a83291d9dc05b84cdfb80`. Обычный push выполнен после сверки удалённого `c493211e1f01123238960c87a201270501de7572` и `cancel-in-progress: false` для единственного активного решающего LIVE workflow. Удалённый ref, HEAD PR и новый раздел корневого `AGENTS.md` проверены отдельно. Kitchen E2E по-прежнему проверяет +3 кг, идемпотентный повтор, конфликт и запрет WAITER.
+
+На `c493211e` [Preview 47911425306](https://github.com/stvelikiy-star/resort-os/actions/runs/47911425306/job/146949613027) подтвердил подписанный APK, identity и запуск на Android-эмуляторе. [LIVE 47911428718](https://github.com/stvelikiy-star/resort-os/actions/runs/47911428718) подтвердил изолированную QA identity и Android Maestro экрана входа. [Offline iOS 47911424940](https://github.com/stvelikiy-star/resort-os/actions/runs/47911424940/job/146949613365) подтвердил Maestro для Owner, Reception, Cook и Waiter. [Mobile Dependency Audit 47911425108](https://github.com/stvelikiy-star/resort-os/actions/runs/47911425108) прошёл. LIVE iOS на `c493211e` ещё выполняется. Успешный LIVE iOS подтверждён на `4b1d21671ff680fb3027330d1432e7d23c44d041` в [47897348037](https://github.com/stvelikiy-star/resort-os/actions/runs/47897348037/job/146904963771). С `c493211e` до `d1bad3df` изменились только Kitchen E2E, `AGENTS.md` и журнал. Доказательства сохраняют свои исходные SHA.
+
+Сверка дерева `d1bad3df` с действующим guard показала 10 путей без допуска и четыре несовпадения blob. Два ранее одобренных blob для HOLD и репетиции обновления с main совпадают. Ниже инвентаризация открытых версий. Решение о допуске ждёт подтверждения Kitchen E2E и сверки итогов LIVE, RC Truth и Launch Acceptance.
+
+| Путь | Blob в `d1bad3df` | Действующий pin |
+|---|---|---|
+| `.github/workflows/marina-fl2-android-emulator-ci.yml` | `c016cc13b0919ccd5231054b81bb536b4e575cfe` | Отсутствует |
+| `.github/workflows/marina-native-android-ios-maestro-ci.yml` | `f69eb80e001563aa68804e3dab419a8de4089aff` | `4fbda73e8429b1ca5596274301d7f5ef689bd9d6` |
+| `.github/workflows/marina-native-live-qa-build-ci.yml` | `c1903bc6c73dcf790308ea198ba5f845cbdabcbe` | `af7bb6d4b03c787c8889376c008dea314ddab7f0` |
+| `apps/mobile/__tests__/stock-receipt-workspace.test.tsx` | `78fdee11162dcde9380b9f9140ee387e81cb0a6e` | Отсутствует |
+| `apps/mobile/__tests__/store-real-postgres-screen.e2e.test.tsx` | `127b8561c721c7a68f88521798c9e776151941bf` | Отсутствует |
+| `apps/mobile/__tests__/trusted-hotels.test.ts` | `c636a41ffd837ae56f66e26a0dfb799422faaa1f` | Отсутствует |
+| `apps/mobile/app.config.js` | `fcfb98c0bee33a45f511caa404e2c12a641fc477` | Отсутствует |
+| `apps/mobile/package-lock.json` | `238e097edf8189791615e5a12824e0bede037252` | `c90b7d8a598b1b4c7ef5ec98067183855bac9ce0` |
+| `apps/mobile/package.json` | `739af86d1276a6ec3e0c829f02e8dcbca363aa40` | `110d430ece31d37821e5399841fef254a2fd8ae5` |
+| `apps/mobile/src/api/hotels.ts` | `919932e853637cc2442c043678d8a7a3c7503fbd` | Отсутствует |
+| `scripts/design/fl2-native-final-qa-android.sh` | `9f671deac477a7dd17d1fc2a5a6018ff5adf7a0f` | Отсутствует |
+| `scripts/design/fl2-native-ios-preflow-timeout.py` | `39625a781c2c13ca269f68f567a43ca67a8801bf` | Отсутствует |
+| `scripts/design/fl2-native-qa-gradle.sh` | `05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba` | Отсутствует |
+| `scripts/validate-motion-safety.mjs` | `68c1c1eb21d28f4d4477898e9b711b3ba82a843c` | Отсутствует |
+
+Этап 1 остаётся открытым. Следующий шаг — дождаться [Kitchen Operations 47929410381 / 147013457931](https://github.com/stvelikiy-star/resort-os/actions/runs/47929410381/job/147013457931) на `d1bad3df` и проверить итог P0 Mobile STORE_STAFF → Core → одноразовая PostgreSQL. Затем сверить [LIVE 47929412142](https://github.com/stvelikiy-star/resort-os/actions/runs/47929412142), [RC Truth 47929410369](https://github.com/stvelikiy-star/resort-os/actions/runs/47929410369) и [Launch Acceptance 47929413756](https://github.com/stvelikiy-star/resort-os/actions/runs/47929413756) перед запросом точечного допуска. Действующий pin сохраняется.
