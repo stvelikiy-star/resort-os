@@ -129,6 +129,31 @@ try {
   assert.equal((await recovered.clone().json()).platform_session,true);
   assert.equal((await readSession(cookieHeader(recovered)))?.user?.id,subject);
   console.log('PASS canonical password recovery, one-time token, prior session revocation and fresh bound login (stub mail)');
+  // Exercise the existing profile APIs against the same disposable identity store.
+  await db.query('TRUNCATE flex_auth."rateLimit"');
+  const recoveredCookie=cookieHeader(recovered);
+  const profileRequest=(path,body)=>simpleAuth.handler(new Request(origin+'/api/identity/'+path,{
+    method:'POST',headers:{origin,'content-type':'application/json',cookie:recoveredCookie},body:JSON.stringify(body)
+  }));
+  const renamed=await profileRequest('update-user',{name:'FLEX QA Profile'});
+  assert.equal(renamed.status,200);
+  assert.equal((await readSession(recoveredCookie))?.user?.name,'FLEX QA Profile');
+  const newEmail='profile-new@example.test';
+  messages.length=0;
+  const changed=await profileRequest('change-email',{newEmail,callbackURL:origin+'/'});
+  assert.equal(changed.status,200);
+  assert.equal((await readSession(recoveredCookie))?.user?.email,email,'email must not change before verification');
+  assert.equal(messages.length,1,'email change must send a verification message');
+  assert.deepEqual(messages[0].to,[newEmail]);
+  const verificationURL=messages[0].text.split('\n').find(line=>line.startsWith(origin+'/'));
+  assert.ok(verificationURL,'verification link must use the configured origin');
+  const verified=await simpleAuth.handler(new Request(verificationURL,{headers:{cookie:recoveredCookie}}));
+  assert.ok(verified.status>=200 && verified.status<400);
+  const updated=(await db.query('SELECT email,"emailVerified" FROM flex_auth."user" WHERE id=$1',[subject])).rows[0];
+  assert.equal(updated.email,newEmail);
+  assert.equal(updated.emailVerified,true);
+  console.log('PASS profile name and verified email change (stub mail)');
+
 } finally {
   globalThis.fetch=originalFetch;
   for(const [key,value] of Object.entries(mailEnv)){
