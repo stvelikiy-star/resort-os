@@ -226,7 +226,7 @@ async function submitRegistration(form){
    if(!data.hotel_id||data.status!=='PENDING'||data.billable!==false){output.innerHTML=message('server');return;}
    state.lastCreated=data.hotel_id;
    sessionStorage.removeItem(storageKey);
-   output.innerHTML=info(t('created')+': '+data.hotel_id+' — PENDING','info');
+   output.innerHTML=info(t('created')+': '+name,'info')+'<button class="primary" type="button" data-hotel="'+safe(data.hotel_id)+'">'+safe(t('open'))+' →</button>';
    form.reset();
  }catch{output.innerHTML=message('network');}
  finally{button.disabled=false;button.textContent=t('registerHotel')}
@@ -744,17 +744,24 @@ async function overview(){
  analytics+notices+info(t('warning'),'info');
 }
 function hotelTable(items){return table([t('hotel'),t('status'),t('currency'),t('actions')],items.map(h=>'<tr><td>'+safe(h.name)+'</td><td><span class="chip">'+safe(h.status)+'</span></td><td>'+safe(h.currency)+'</td><td><button class="subtle" type="button" data-hotel="'+safe(h.id)+'">'+safe(t('open'))+' →</button></td></tr>'))}
+function filterHotelRows(){
+ const rows=main.querySelectorAll('tbody tr');let count=0;
+ for(const tr of rows){tr.hidden=!String(tr.querySelector('td')?.textContent||'').toLocaleLowerCase().includes(state.search.toLocaleLowerCase());if(!tr.hidden)count++;}
+ const badge=main.querySelector('#hotel-count');if(badge)badge.textContent=count+' / '+badge.dataset.total;
+ const none=main.querySelector('#hotel-empty');if(none)none.hidden=count!==0;
+}
 async function hotelList(){
  const hotels=await api('/v1/hotels');
- const filtered=hotels.filter(h=>h.name?.toLocaleLowerCase().includes(state.search.toLocaleLowerCase())&&(!state.hotelStatus||h.status===state.hotelStatus));
+ const filtered=hotels.filter(h=>!state.hotelStatus||h.status===state.hotelStatus);
+ const visible=filtered.filter(h=>String(h.name||'').toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
  const statuses=[...new Set(hotels.map(h=>h.status))].sort();
  const searchbar='<div class="formbar"><div class="formbar"><input id="hotel-search" type="search" placeholder="'+safe(t('search'))+'" value="'+safe(state.search)+'"><select id="hotel-status"><option value="">'+safe(t('allStatuses'))+'</option>'+
- statuses.map(s=>'<option value="'+safe(s)+'" '+(state.hotelStatus===s?'selected':'')+'>'+safe(s)+'</option>').join('')+'</select></div><span class="role-mark">'+safe(filtered.length)+' / '+safe(hotels.length)+'</span></div>';
+ statuses.map(s=>'<option value="'+safe(s)+'" '+(state.hotelStatus===s?'selected':'')+'>'+safe(s)+'</option>').join('')+'</select></div><span class="role-mark" id="hotel-count" data-total="'+safe(hotels.length)+'">'+safe(visible.length)+' / '+safe(hotels.length)+'</span></div>';
  const create=state.status?.qa_onboarding_enabled?'<button class="primary" type="button" data-view="hotel-new">+ '+safe(t('addHotel'))+'</button>':
  '<button class="outline" type="button" disabled title="'+safe(t('notEnabled'))+'">+ '+safe(t('addHotel'))+'</button>';
  return heading(t('hotelList'),t('helpQa'))+'<div class="formbar">'+create+toolbar()+'</div>'+searchbar+
- (state.lastCreated?info(t('created')+': '+state.lastCreated,'info'):'')+
- '<section class="panel">'+(filtered.length?hotelTable(filtered):empty(t('noHotels')))+'</section>';
+ (state.lastCreated?'<div class="formbar">'+info(t('created'),'info')+'<button class="outline" type="button" data-hotel="'+safe(state.lastCreated)+'">'+safe(t('open'))+' →</button></div>':'')+
+ '<section class="panel">'+(filtered.length?hotelTable(filtered):'')+'<div id="hotel-empty" '+(visible.length?'hidden':'')+'>'+empty(t('noHotels'))+'</div></section>';
 }
 // Read-only hotel cards must not report outages as missing commercial data.
 // Only an explicit 404 on the subscription GET is a legitimate empty state.
@@ -1532,7 +1539,7 @@ async function render(){
  renderNav();
  if(!state.me){showLogin();return;}
  main.innerHTML='<div class="skeleton" aria-label="'+safe(t('loading'))+'"></div>';
- try{const views={overview,'finance-center':financeCenter,'billing-hold':billingHold,hotels:hotelList,catalog,'catalog-new':skuForm,'catalog-price':futurePriceForm,'catalog-versions':versionsPage,'subscription-draft':subscriptionDraftForm,obligations,hotel:hotelDetail,'hotel-new':registrationForm,'hotel-link':linkWizard,subscription,earnings,partner,profile};const html=await (views[state.view]||overview)();if(serial!==state.serial)return;main.innerHTML=html;}
+ try{const views={overview,'finance-center':financeCenter,'billing-hold':billingHold,hotels:hotelList,catalog,'catalog-new':skuForm,'catalog-price':futurePriceForm,'catalog-versions':versionsPage,'subscription-draft':subscriptionDraftForm,obligations,hotel:hotelDetail,'hotel-new':registrationForm,'hotel-link':linkWizard,subscription,earnings,partner,profile};const html=await (views[state.view]||overview)();if(serial!==state.serial)return;main.innerHTML=html;if(state.view==='hotels')filterHotelRows();}
  catch(err){if(serial===state.serial)errorPage(err);}
 }
 async function start(){
@@ -1621,7 +1628,7 @@ main.addEventListener('click',e=>{
    }).catch(()=>{state.identityError=identityText('failed');render()});
  }
 });
-main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;const rows=main.querySelectorAll('tbody tr');rows.forEach(tr=>tr.hidden=!tr.querySelector('td')?.textContent.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));}});
+main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;filterHotelRows();}});
 main.addEventListener('change',e=>{
  const lifecycle=e.target.closest('.qa-lifecycle-form');
  if(lifecycle&&e.target.name==='action'){const grace=e.target.value==='GRACE',field=lifecycle.querySelector('[data-grace-field]'),input=lifecycle.elements.grace_end_exclusive;field.hidden=!grace;input.disabled=!grace;input.required=grace;if(!grace)input.value='';return;}
