@@ -1284,8 +1284,11 @@ async function hotelDetail(){
  const id=state.hotelId;
  if(!/^[0-9a-fA-F-]{36}$/.test(id||'')) return heading(t('noSelected'))+empty(t('noSelected'));
  const tabBar=hotelCardTabs();
- const currentHotel=await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id));
- if(!currentHotel)return heading(t('noSelected'))+empty(t('noSelected'));
+ const admin=state.me?.role==='SUPER_ADMIN';
+ // The registry is administrator-only; owners receive their hotel scope from /v1/me.
+ // Keep individual subscription and invoice authorization on the API.
+ const currentHotel=admin?await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id)):null;
+ if(admin&&!currentHotel || !admin&&!(state.me?.hotels||[]).includes(id))return heading(t('noSelected'))+empty(t('noSelected'));
  const metadata=heading(t('selected'),currentHotel?currentHotel.name+' · '+currentHotel.status:id)+tabBar+toolbar()+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='subscription'&&state.status?.qa_catalog_admin_enabled?'<button type="button" class="outline" data-view="subscription-draft">'+safe(t('configure'))+'</button>':'')+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='overview'?'<button type="button" class="outline" data-link="'+safe(id)+'">'+safe(t('linkHotel'))+'</button>':'')+
