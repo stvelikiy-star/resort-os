@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/design/fl2-android-emulator-smoke.sh'
       - 'scripts/design/fl2-android-owner-reception-demo.py'
+      - 'scripts/design/fl2-native-qa-gradle.sh'
       - '.github/workflows/marina-fl2-android-emulator-ci.yml'
       - 'services/api/app/staff_control.py'
       - 'apps/mobile/**'
@@ -37,7 +38,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx expo prebuild --platform android --no-install --non-interactive
           cd android
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/design/fl2-native-qa-gradle.sh"
       - name: Verify compiled bundle and app identity
         run: |
           set -euo pipefail
