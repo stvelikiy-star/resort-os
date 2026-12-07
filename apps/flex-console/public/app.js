@@ -54,6 +54,7 @@ function identityText(key){return (identityCopy[state.lang]||identityCopy.ru)[ke
 async function identityRequest(endpoint,body){
  const response=await fetch('/api/identity/'+endpoint,{
    method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+   signal:AbortSignal.timeout(20000),
    headers:{'Content-Type':'application/json','Accept':'application/json'},
    body:JSON.stringify(body)
  });
