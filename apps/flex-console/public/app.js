@@ -585,8 +585,10 @@ async function saveAccountSettings(form) {
      await identityRequest('change-password',{currentPassword:form.elements.currentPassword.value,
        newPassword:form.elements.newPassword.value,revokeOtherSessions:true});
      form.reset();
-     await identityRequest('sign-out',{});
+     // Password change has already succeeded; do not report a logout failure as a failed change.
+     try { await identityRequest('sign-out',{}); } catch { /* commercial logout still required */ }
      location.replace('/api/auth/logout');
+     return;
    }
  } catch {
    status.textContent=profileText('accountError');
