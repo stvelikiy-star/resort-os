@@ -48,7 +48,16 @@ const noStore = consoleSecurityHeaders(publicOrigin);
 function json(res, status, body, headers={}) { res.writeHead(status, { ...noStore, 'Content-Type':'application/json; charset=utf-8', ...headers }); res.end(JSON.stringify(body)); }
 function redirect(res, location, headers={}) { res.writeHead(302, { ...noStore, Location:location, ...headers }); res.end(); }
 function cookie(name, value, maxAge=900, path='/') { return name + '=' + encodeURIComponent(value) + '; HttpOnly; SameSite=Lax; Path=' + path + '; Max-Age=' + maxAge + (secureCookie?'; Secure':''); }
-function cookiesFrom(req) { return Object.fromEntries((req.headers.cookie || '').split(';').map(x=>x.trim()).filter(Boolean).map(p=>{const i=p.indexOf('='); return [p.slice(0,i),decodeURIComponent(p.slice(i+1))]})); }
+function cookiesFrom(req) {
+  const result=Object.create(null);
+  for(const part of (req.headers.cookie || '').split(';')){
+    const p=part.trim(), i=p.indexOf('=');
+    if(i<=0)continue;
+    const name=p.slice(0,i);
+    try { result[name]=decodeURIComponent(p.slice(i+1)); } catch { /* Ignore malformed cookie values. */ }
+  }
+  return result;
+}
 function seal(obj) {
   const iv=randomBytes(12), cipher=createCipheriv('aes-256-gcm',secret,iv);
   const input=Buffer.from(JSON.stringify(obj));
