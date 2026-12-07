@@ -22,6 +22,12 @@ export function hotelConnectionId(baseUrl: string): string {
 
 /** HTTPS only, one explicitly approved API prefix and no credentials/ports tricks. */
 export function parseHotelAddress(input: string): { ok: true; baseUrl: string } | { ok: false; reason: 'secureOnly' | 'invalid' } {
+  // Expo substitutes this build-time variant in the native bundle. An address
+  // or the ordinary trusted-origin list cannot opt a build into QA.
+  if (process.env.EXPO_PUBLIC_MARINA_BUILD_VARIANT === 'marina-final-qa') {
+    const origin = 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net:8443/core';
+    return input === origin ? { ok: true, baseUrl: origin } : { ok: false, reason: 'invalid' };
+  }
   const raw = input.trim();
   if (!raw) return { ok: false, reason: 'invalid' };
   if (/^http:\/\//i.test(raw)) return { ok: false, reason: 'secureOnly' };

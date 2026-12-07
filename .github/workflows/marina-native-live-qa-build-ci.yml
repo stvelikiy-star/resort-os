@@ -13,6 +13,8 @@ on:
         default: false
 
 env:
+  EXPO_PUBLIC_MARINA_BUILD_VARIANT: 'marina-final-qa'
+  MARINA_QA_APP_ID: 'kg.go.ms.staff.finalqa'
   EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: 'https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net:8443/core'
 
 permissions:
@@ -53,6 +55,12 @@ jobs:
             process.env.EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS,
             'Native app origin policy does not allow the confirmed QA endpoint'
           );
+          delete process.env.EXPO_PUBLIC_MARINA_BUILD_VARIANT;
+          assert.equal(
+            provisionedHotelConnection(),
+            null,
+            'A standard build must reject the QA endpoint even in the trusted-origin list'
+          );
           JS
 
   android-native:
@@ -91,7 +99,7 @@ jobs:
           test -s "$apk"
           unzip -Z1 "$apk" | grep -Fx 'assets/index.android.bundle'
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
-          "$aapt" dump badging "$apk" | grep -F "package: name='kg.go.ms.staff'"
+          "$aapt" dump badging "$apk" | grep -F "package: name='$MARINA_QA_APP_ID'"
           if "$aapt" dump permissions "$apk" | grep -F 'android.permission.SYSTEM_ALERT_WINDOW'; then
             echo 'FAIL: forbidden overlay permission'; exit 1
           fi
@@ -127,7 +135,13 @@ jobs:
             curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/marina-maestro-qa-install.sh"
             bash "$RUNNER_TEMP/marina-maestro-qa-install.sh"
             test -x "$HOME/.maestro/bin/maestro"
-            if ! "$HOME/.maestro/bin/maestro" test scripts/design/fl2-native-qa-connect.yaml > "$RUNNER_TEMP/marina-android-maestro-private.log" 2>&1; then
+            flow="$RUNNER_TEMP/marina-final-qa-android.yaml"
+            test "$(head -n 1 scripts/design/fl2-native-qa-connect.yaml)" = 'appId: kg.go.ms.staff'
+            {
+              echo "appId: $MARINA_QA_APP_ID"
+              tail -n +2 scripts/design/fl2-native-qa-connect.yaml
+            } > "$flow"
+            if ! "$HOME/.maestro/bin/maestro" test "$flow" > "$RUNNER_TEMP/marina-android-maestro-private.log" 2>&1; then
               adb exec-out screencap -p > android-qa-evidence/failure-login.png || true
               echo 'NATIVE_QA_ANDROID_LOGIN_SCREEN_FAIL (private log not uploaded)'
               exit 1
@@ -173,20 +187,11 @@ jobs:
           test "${xcode_major:-0}" -ge 26 || { echo "FAIL: Expo 58 needs Xcode 26.4+"; exit 1; }
           xcrun simctl list devices available
           mkdir -p ios-simulator-evidence
-      - name: Prepare simulator-only iOS bundle identifier (no App Store signing)
+      - name: Prebuild the QA-only iOS app without App Store signing
         working-directory: apps/mobile
         run: |
           npm ci --no-audit --no-fund
           npx expo install --check
-          node - <<'NODE'
-          const fs=require('fs');
-          const f='app.json';
-          const cfg=JSON.parse(fs.readFileSync(f,'utf8'));
-          cfg.expo.ios=cfg.expo.ios||{};
-          cfg.expo.ios.bundleIdentifier='kg.go.ms.staff';
-          fs.writeFileSync(f, JSON.stringify(cfg,null,2)+'\n');
-          console.log('SIMULATOR_ONLY_BUNDLE_ID=kg.go.ms.staff; source repo unchanged');
-          NODE
           npx expo prebuild --platform ios --no-install --non-interactive
       - name: CocoaPods dependencies
         working-directory: apps/mobile/ios
@@ -247,7 +252,7 @@ jobs:
           PY
           app=$(find "$RUNNER_TEMP/MarinaDerived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -d "$app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "kg.go.ms.staff"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "$MARINA_QA_APP_ID"
           echo "IOS_APP_PATH=$app" >> "$GITHUB_ENV"
           echo 'IOS_UNSIGNED_SIMULATOR_BUILD_PASS'
       - name: Package unsigned iOS Simulator app for review
@@ -275,7 +280,7 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$IOS_APP_PATH"
-          xcrun simctl launch "$udid" kg.go.ms.staff
+          xcrun simctl launch "$udid" "$MARINA_QA_APP_ID"
           sleep 16
           xcrun simctl io "$udid" screenshot ios-simulator-evidence/ios-first-launch.png
           test -s ios-simulator-evidence/ios-first-launch.png
@@ -288,8 +293,8 @@ jobs:
           test -x "$HOME/.maestro/bin/maestro"
           # Keep Android's ID-based flow unchanged. On iOS the visible labels
           # are exposed reliably even when native testIDs are absent.
-          cat > "$RUNNER_TEMP/marina-ios-qa-login.yaml" <<'EOF'
-          appId: kg.go.ms.staff
+          cat > "$RUNNER_TEMP/marina-ios-qa-login.yaml" <<EOF
+          appId: $MARINA_QA_APP_ID
           ---
           - launchApp:
               clearState: true
