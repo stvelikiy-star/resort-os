@@ -193,6 +193,9 @@ liveOnly('STORE_STAFF screen commits one PostgreSQL receipt, OWNER sees it, WAIT
     expect(confirm).toBeDefined();
     await act(async () => { await confirm?.(); });
     await waitFor(() => expect(submissions).toHaveLength(1), { timeout: 15000 });
+    // Submission is recorded before the POST resolves. The pending card can
+    // still be absent while that write is in flight, so wait for the validated ACK.
+    await waitFor(() => expect(view.getByText('Stock receipt saved')).toBeTruthy(), { timeout: 15000 });
     await waitFor(() => expect(view.queryByTestId('stock-receipt-pending')).toBeNull());
     await view.unmount();
 
