@@ -225,6 +225,7 @@ async function submitRegistration(form){
    const data=await r.json();
    if(!data.hotel_id||data.status!=='PENDING'||data.billable!==false){output.innerHTML=message('server');return;}
    state.lastCreated=data.hotel_id;
+   state.hotelStatus='';state.search='';
    sessionStorage.removeItem(storageKey);
    output.innerHTML=info(t('created')+': '+name,'info')+'<button class="primary" type="button" data-hotel="'+safe(data.hotel_id)+'">'+safe(t('open'))+' →</button>';
    form.reset();
@@ -760,7 +761,7 @@ async function hotelList(){
  const create=state.status?.qa_onboarding_enabled?'<button class="primary" type="button" data-view="hotel-new">+ '+safe(t('addHotel'))+'</button>':
  '<button class="outline" type="button" disabled title="'+safe(t('notEnabled'))+'">+ '+safe(t('addHotel'))+'</button>';
  return heading(t('hotelList'),t('helpQa'))+'<div class="formbar">'+create+toolbar()+'</div>'+searchbar+
- (state.lastCreated?'<div class="formbar">'+info(t('created'),'info')+'<button class="outline" type="button" data-hotel="'+safe(state.lastCreated)+'">'+safe(t('open'))+' →</button></div>':'')+
+ (state.lastCreated?info(t('created'),'info'):'')+
  '<section class="panel">'+(filtered.length?hotelTable(filtered):'')+'<div id="hotel-empty" '+(visible.length?'hidden':'')+'>'+empty(t('noHotels'))+'</div></section>';
 }
 // Read-only hotel cards must not report outages as missing commercial data.
