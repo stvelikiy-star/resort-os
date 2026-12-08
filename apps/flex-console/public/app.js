@@ -1388,7 +1388,7 @@ async function saveAgentAssignment(form){
   if(!current())return;
   if(result?.hotel_id!==hotel||result.agent_id!==agent||result.revision!==revision+1||result.action!==action||result.payments_enabled!==false||result.payouts_enabled!==false)throw Error(contractBalancesLabels().scope);
   await render();
- }catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
+ }catch(e){if(current())status.textContent=e.message;}finally{if(current())b.disabled=false;}
 }
 function employmentLabels(){
  return ({ru:{title:'Статус работы агента',WORKING:'Работает',STOPPED:'Работа прекращена',UNRECORDED:'Не оформлено',start:'Начать работу',stop:'Прекратить работу',plan:'Новые закрепления за месяц (QA)',paid:'Подтверждённые продажи',unknown:'Нет подтверждённых данных',note:'Статус QA не отключает аккаунт и не создаёт зарплатные обязательства. Закрепления не равны продажам.'},kg:{title:'Агенттин иш абалы',WORKING:'Иштейт',STOPPED:'Иш токтотулду',UNRECORDED:'Каттала элек',start:'Ишти баштоо',stop:'Ишти токтотуу',plan:'Айдагы жаңы бекитүүлөр (QA)',paid:'Ырасталган сатуулар',unknown:'Ырасталган маалымат жок',note:'QA абалы аккаунтту өчүрбөйт жана эмгек акы милдеттенмесин түзбөйт. Бекитүү сатуу эмес.'},en:{title:'Agent employment',WORKING:'Working',STOPPED:'Stopped',UNRECORDED:'Not recorded',start:'Start employment',stop:'Stop employment',plan:'New monthly assignments (QA)',paid:'Verified sales',unknown:'Not verified',note:'QA status does not disable the account or create payroll liabilities. Assignments are not sales.'}})[state.lang];

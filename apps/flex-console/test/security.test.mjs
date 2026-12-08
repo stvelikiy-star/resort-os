@@ -443,15 +443,28 @@ test('SUPER_ADMIN hotel registry loads all pages and fails closed on duplicate r
 test('agent assignment is bound to its original hotel and ignores stale submits',async()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const fragment=source.slice(source.indexOf('async function saveAgentAssignment(form){'),source.indexOf('function employmentLabels(){'));
- const state={hotelId:'A',me:{role:'SUPER_ADMIN'}},button={disabled:false},status={textContent:''},requests=[];
+ const state={hotelId:'A',me:{role:'SUPER_ADMIN',subject_id:'admin-1'}},button={disabled:false},status={textContent:''},requests=[];
  const form={dataset:{hotel:'A'},isConnected:true,querySelector:s=>s==='button'?button:status};
- let renders=0;
- const context={state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class {get(k){return {agent_id:'agent',expected_revision:'1',action:'ASSIGN'}[k];}},saveQaCatalogAction:async(k,v)=>{requests.push([k,v]);state.hotelId='B';},render:async()=>{renders++;}};
+ let renders=0,mode='valid';
+ const context={state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class {get(k){return {agent_id:'agent',expected_revision:'1',action:'ASSIGN'}[k];}},saveQaCatalogAction:async(k,v)=>{
+  requests.push([k,v]);
+  const result={hotel_id:'A',agent_id:'agent',revision:2,action:'ASSIGN',payments_enabled:false,payouts_enabled:false};
+  if(mode==='foreign')result.agent_id='other';
+  if(mode==='hotel')state.hotelId='B';
+  if(mode==='subject')state.me.subject_id='admin-2';
+  return result;
+ },render:async()=>{renders++;}};
  const save=vm.runInNewContext('('+fragment.trim()+')',context);
  state.hotelId='B';await save(form);assert.equal(requests.length,0);assert.equal(status.textContent,'scope');
  state.hotelId='A';state.me.role='HOTEL_OWNER';await save(form);assert.equal(requests.length,0);
- state.me.role='SUPER_ADMIN';await save(form);assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(renders,0);
- state.hotelId='A';await save(form);assert.equal(requests.length,1);
+ state.me.role='SUPER_ADMIN';delete state.me.subject_id;await save(form);assert.equal(requests.length,0);
+ state.me.subject_id='admin-1';await save(form);assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(renders,1);
+ mode='foreign';status.textContent='';await save(form);assert.equal(requests.length,2);assert.equal(status.textContent,'scope');assert.equal(renders,1);
+ mode='hotel';await save(form);assert.equal(requests.length,3);assert.equal(renders,1);assert.equal(button.disabled,true);
+ state.hotelId='A';await save(form);assert.equal(requests.length,3);
+ // A new render replaces the old disabled form.
+ button.disabled=false;mode='subject';await save(form);assert.equal(requests.length,4);assert.equal(renders,1);assert.equal(button.disabled,true);
+ state.me.subject_id='admin-1';await save(form);assert.equal(requests.length,4);
 });
 
 test('agent portfolio retains released earnings and distinguishes no period entries',()=>{
