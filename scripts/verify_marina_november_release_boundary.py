@@ -76,6 +76,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/web/components/GuestConciergeRuntime.tsx": "3030228bf9c5b736df176903329a0e78e277c15e",
     "scripts/test_marina_staff_workspace.cjs": "c83e72efa19577e792af28f0f1ccbcfb502873aa",
     "apps/staff/components/StaffShiftV2.tsx": "cd473068eb5e7abeadfc31f988cffef20c20ad60",
     "apps/admin/components/StaffBoard.tsx": "134ca1bfacf1fbc5e9ce895b6c4d3d3740bb8f4e",
