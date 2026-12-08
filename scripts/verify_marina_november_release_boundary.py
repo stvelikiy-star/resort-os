@@ -71,6 +71,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/admin/components/StaffBoard.tsx": "134ca1bfacf1fbc5e9ce895b6c4d3d3740bb8f4e",
     "apps/admin/components/RateManagementBoard.tsx": "f93fa2de4bff150e1fbe8f37979019b4a92cfac0",
     "apps/admin/components/HotelSetupBoard.tsx": "016158ab903369205360df1c84462a59b6bf82e0",
     "apps/mobile/__tests__/stock-receipt-workspace.test.tsx": "78fdee11162dcde9380b9f9140ee387e81cb0a6e",
