@@ -31,6 +31,8 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    "apps/mobile/app/new-booking.tsx": "4d22a2cfd7aa126d30781a454d0c6c852dd9b4e5",
+    "apps/mobile/__tests__/reception-booking-access.test.tsx": "e0220e6b5a94e4d741f5d64c5abefcbdb1c9704a",
     "apps/mobile/__tests__/shared-hotel-session.test.tsx": "dc9afbef54284789aefbdf3ce29ebfa85d14b766",
     "apps/mobile/src/lib/useAsync.ts": "308b3fb89bd5fc6fe255bbfac7c77b087a391601",
     "apps/mobile/__tests__/pending-read-isolation.test.tsx": "e7822d8009a3accd5e59aa4d8c2255c395299818",
