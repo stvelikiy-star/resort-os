@@ -85,15 +85,27 @@ test('identity sign-in UI uses Better Auth TOTP but does not grant platform role
 
 test('password-only QA never loops a verified identity back to a second password form',()=>{
   const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  const begin=src.indexOf('function identityPanel(){');
+  const begin=src.indexOf('function cabinetAccessNotice(');
   const end=src.indexOf('\nfunction savedUiChoice(',begin);
-  assert.ok(begin>=0&&end>begin,'Identity panel extraction boundary');
-  const state={status:{password_login:true},identityStep:'email',identitySession:{user:{id:'qa-user'}}};
-  const panel=vm.runInNewContext('('+src.slice(begin,end)+')', {
+  assert.ok(begin>=0&&end>begin,'Identity panel and access notice extraction boundary');
+  const state={lang:'ru',status:{password_login:true},identityStep:'email',platformAccessStatus:null,identitySession:{user:{id:'qa-user'}}};
+  const panel=vm.runInNewContext(src.slice(begin,end)+'\nidentityPanel', {
     state,identityText:key=>key,recoveryText:key=>key,safe:String
   });
-  assert.match(panel(),/data-identity-logout="yes"/);
-  assert.doesNotMatch(panel(),/type="password"/);
+  for(const lang of ['ru','kg','en']){
+    state.lang=lang;
+    const messages=new Set();
+    for(const status of [null,401,403,503]){
+      state.platformAccessStatus=status;
+      const html=panel();
+      assert.match(html,/data-identity-logout="yes"/);
+      assert.match(html,/data-retry-cabinet="1"/);
+      assert.doesNotMatch(html,/type="password"/);
+      messages.add(html.match(/<p role="status">([^<]+)<\/p>/)?.[1]);
+    }
+    assert.equal(messages.size,4,'Distinct access status messages: '+lang);
+    assert.ok(!messages.has(undefined),'Readable status message: '+lang);
+  }
   state.identitySession=null;
   assert.match(panel(),/type="password"/);
   assert.match(src,/if\(state\.me\)/);
