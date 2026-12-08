@@ -135,6 +135,7 @@ export default function AdminShell() {
   const [uiPreference, setUiPreference] = useState<MarinaUiPreference>("legacy");
   const [fl2Theme, setFl2Theme] = useState<Fl2Theme>("dark");
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const sessionFetch = useRef<typeof window.fetch | null>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const navigationToggleRef = useRef<HTMLButtonElement>(null);
 
@@ -211,14 +212,16 @@ export default function AdminShell() {
     const authAwareFetch: typeof window.fetch = async (...args) => {
       const response = await nativeFetch(...args);
       const input = args[0];
-      if (response.status === 401 && coreApiRequest(input)) {
+      if (window.fetch === authAwareFetch && response.status === 401 && coreApiRequest(input)) {
         setUser(null);
       }
       return response;
     };
 
+    sessionFetch.current = nativeFetch;
     window.fetch = authAwareFetch;
     return () => {
+      sessionFetch.current = null;
       if (window.fetch === authAwareFetch) window.fetch = nativeFetch;
     };
   }, [user?.id]);
@@ -231,7 +234,10 @@ export default function AdminShell() {
     const validateSession = async () => {
       const check = ++latestCheck;
       try {
-        const response = await fetch("/core/api/v1/auth/me", { cache: "no-store" });
+        // This check handles its own 401 after verifying request order.
+        const request = sessionFetch.current;
+        if (!request) return;
+        const response = await request("/core/api/v1/auth/me", { cache: "no-store" });
         if (disposed || check !== latestCheck) return;
         if (response.status === 401 || response.status === 403) {
           setUser(null);

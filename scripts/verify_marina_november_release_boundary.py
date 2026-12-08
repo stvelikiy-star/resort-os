@@ -83,7 +83,7 @@ APPROVED_P0_BLOBS = {
     "scripts/design/fl2-profile-source-contract.mjs": "9751716c8cbab06509e84fc669b6795900a34717",
     "scripts/design/fl2-shell-contract.mjs": "68a6cd3e7b3dfe06605d951ea8132bb79330153e",
     "apps/admin/components/InboxBoard.tsx": "dc213e0ca3c6a03162090a7b9e52e8dec805760a",
-    "apps/admin/components/AdminShell.tsx": "2bac782bea9ad54eb0834a2a6ad2eefe5ff09fa3",
+    "apps/admin/components/AdminShell.tsx": "4c2632f2ad652be18f050fa419c4545e74789d34",
     "apps/admin/components/ServicePointsBoard.tsx": "b7a7206128a101b568768967cc4fe2a5819ea658",
     "apps/web/next.config.mjs": "7967fdd3f35bd7c0728f25ca186f5b5e667b0c08",
     "apps/staff/next.config.mjs": "1a8ed5202dbd87a39419255d73166b71be7c951f",
