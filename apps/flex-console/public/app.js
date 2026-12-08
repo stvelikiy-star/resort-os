@@ -1809,10 +1809,10 @@ async function start(){
  try {const r=await fetch('/api/status',{cache:'no-store'});state.status=await r.json();}catch{state.status={configured:false};}
  if(state.status.configured){try{state.me=await api('/v1/me');}catch(e){if(e.status!==401)state.error=e;}}
  if(state.status.identity_ready)state.identitySession=await identitySession();
- if(state.me){const role=state.me.role;state.view=role==='SUPER_ADMIN'?'overview':role==='HOTEL_OWNER'?'subscription':role==='BILLING'?'billing-hold':role==='PARTNER'?'partner':'earnings';}
+ if(state.me){const role=state.me.role;state.view=role==='SUPER_ADMIN'?'overview':role==='HOTEL_OWNER'?'subscription':role==='BILLING'?'billing-hold':role==='PARTNER'?'partner':'earnings';if(role==='HOTEL_OWNER')state.hotelTab='subscription';}
  render();
 }
-nav.addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b){state.view=b.dataset.view;state.hotelId=null;state.search='';render();}});
+nav.addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b){state.view=b.dataset.view;state.hotelId=null;state.search='';if(state.me?.role==='HOTEL_OWNER'&&state.view==='subscription')state.hotelTab='subscription';render();}});
 main.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-workflow-journal')){if(b.hasAttribute('data-finance-hotel'))state.hotelId=b.dataset.financeHotel;openHotelWorkflow(b,'finance');return;}
@@ -1851,7 +1851,7 @@ main.addEventListener('click',e=>{
  if(b.hasAttribute('data-open-contract-journal')){selectContractJournal(b);return;}
  if(b.hasAttribute('data-journal-append')){appendSyntheticJournal(b);return;}
  if(b.dataset.view){const target=b.dataset.view;if(!['hotel','hotel-link','subscription-draft','subscription'].includes(target))state.hotelId=null;state.view=target;render();}
- if(b.dataset.hotel){state.hotelId=b.dataset.hotel;state.hotelTab='overview';state.view=state.me.role==='SUPER_ADMIN'?'hotel':'subscription';state.linkChallenge=null;state.linkSuccess=false;render();}
+ if(b.dataset.hotel){state.hotelId=b.dataset.hotel;state.hotelTab=state.me.role==='HOTEL_OWNER'?'subscription':'overview';state.view=state.me.role==='SUPER_ADMIN'?'hotel':'subscription';state.linkChallenge=null;state.linkSuccess=false;render();}
  if(b.dataset.agreementOffer){
   state.agreementOffer={hotelId:state.hotelId,id:b.dataset.agreementOffer};
   state.hotelTab='history';
