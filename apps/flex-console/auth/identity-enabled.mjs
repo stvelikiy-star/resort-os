@@ -85,7 +85,12 @@ async function getHandler() {
       await database.end();
       throw err;
     }
-  })();
+  })().catch(err=>{
+    // A failed initialization is not a valid cached handler. Keep this
+    // request denied, but permit the next request to retry all scope checks.
+    handlerPromise=undefined;
+    throw err;
+  });
   return handlerPromise;
 }
 export async function currentIdentitySession(cookie) {

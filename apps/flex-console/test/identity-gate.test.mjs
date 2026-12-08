@@ -111,3 +111,20 @@ test('recovery feedback distinguishes safe error categories without rendering ra
  assert.equal(classify({identityCode:'arbitrary backend detail',status:400},true),'error');
  assert.equal(classify({identityCode:'INVALID_TOKEN',status:400},false),'error');
 });
+
+test('identity initialization retries transient failures without caching invalid scope or bypassing gates',async()=>{
+ const src=readFileSync(new URL('../auth/identity-enabled.mjs',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('let handlerPromise;'),src.indexOf('export async function currentIdentitySession('));
+ let opened=0,closed=0,ready=true,mode='failure';
+ const row={db:'flex_qa',role:'flex_auth_runtime',schema:'flex_auth',commercial_access:false};
+ const context={identityReadiness:()=>({ready}),process:{env:{}},pg:{Pool:class{
+  constructor(){opened++;}
+  async query(){if(mode==='failure')throw Error('temporary');return {rows:[mode==='wrong-scope'?{...row,commercial_access:true}:row]};}
+  async end(){closed++;}
+ }},createFlexAuthConfig:()=>({handler:()=>{}}),toNodeHandler:x=>x,secureIdentityResponse:x=>x};
+ const get=vm.runInNewContext(code+';getHandler',context);
+ await assert.rejects(get(),/temporary/);assert.equal(opened,1);assert.equal(closed,1);
+ mode='wrong-scope';await assert.rejects(get(),/FLEX_AUTH_DATABASE_SCOPE_INVALID/);assert.equal(opened,2);assert.equal(closed,2);
+ mode='ok';const [a,b]=await Promise.all([get(),get()]);assert.equal(a,b);assert.equal(opened,3);assert.equal(closed,2);
+ ready=false;await assert.rejects(get(),/FLEX_IDENTITY_NOT_READY/);assert.equal(opened,3);
+});
