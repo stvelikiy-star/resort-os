@@ -166,13 +166,18 @@ async function loadHotelRegistry(){
  }
  throw Error(t('error')+': '+t('hotels'));
 }
+function hotelRegistryFilter(records,status,search){
+ const query=String(search||'').trim().toLocaleLowerCase();
+ return records.filter(h=>(!status||h.status===status)&&String(h.name||'').toLocaleLowerCase().includes(query));
+}
 async function exportVisible(){
- const role=state.me?.role, view=state.view;
+ const role=state.me?.role,view=state.view,hotel=state.hotelId,period=state.period,subject=state.me?.subject_id,serial=state.serial,search=state.search,status=state.hotelStatus;
+ const current=()=>state.me?.role===role&&state.me?.subject_id===subject&&state.view===view&&state.hotelId===hotel&&state.period===period&&state.serial===serial&&state.search===search&&state.hotelStatus===status;
  let headers=[],rows=[],name='marina_flex_QA_'+view;
  if(role==='SUPER_ADMIN'&&(view==='hotels'||view==='overview')){
    const records=await loadHotelRegistry();
    headers=['ID','Hotel','Status','Currency'];
-   rows=records.map(h=>[h.id,h.name,h.status,h.currency]);
+   rows=(view==='hotels'?hotelRegistryFilter(records,status,search):records).map(h=>[h.id,h.name,h.status,h.currency]);
  }else if(['SUPER_ADMIN','HOTEL_OWNER'].includes(role)&&view==='catalog'){
    const records=await api('/v1/catalog');
    headers=['SKU','Name','Capability','Version','Monthly KGS'];
@@ -191,7 +196,7 @@ async function exportVisible(){
    headers=['QA ONLY','Period','Gross','Reversals','Net','Actual paid','Events'];
    rows=[['NOT BANK RECONCILED',r.period,r.accrued_gross_kg,r.reversed_kg,r.net_accrued_kg,r.actual_paid_kg??'',r.events]];
  }else return;
- saveCsv(name,headers,rows);
+ if(current())saveCsv(name,headers,rows);
 }
 function toolbar(canExport=true){
  return '<div class="toolbar"><button type="button" class="outline" data-refresh="1">↻ '+safe(t('refresh'))+'</button>'+
@@ -813,22 +818,22 @@ async function overview(){
    ?info(t('error')+': '+sectionNames[i]+' (HTTP '+safe(r.reason?.status||'—')+')','error'):'').join('');
  return heading(t('welcome'),t('helpQa'))+degraded+periodButtons()+'<div class="grid spacing-top">'+metric(t('activeHotels'),h?h.filter(x=>x.status==='ACTIVE').length:'—','cyan-text')+
  metric(t('activeSku'),c?.length??'—','gold-text')+metric(t('groups'),e?.groups?.length??'—')+'</div>'+
- '<div class="grid two"><section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(h?.length?hotelTable(h.slice(0,5)):empty(t('noHotels')))+
+ '<div class="grid two"><section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(h===null?info(t('error'),'error'):h.length?hotelTable(h.slice(0,5)):empty(t('noHotels')))+
  '<button class="subtle" type="button" data-view="hotels">'+safe(t('back'))+' →</button></section><section class="panel"><h2>'+safe(t('obligations'))+'</h2>'+
- (e?earningsSummary(e):empty(t('noPartners')))+'<button class="subtle" type="button" data-view="obligations">'+safe(t('go'))+' →</button></section></div>'+
+ (e?earningsSummary(e):info(t('error'),'error'))+'<button class="subtle" type="button" data-view="obligations">'+safe(t('go'))+' →</button></section></div>'+
  analytics+notices+info(t('warning'),'info');
 }
 function hotelTable(items){return table([t('hotel'),t('status'),t('currency'),t('actions')],items.map(h=>'<tr><td>'+safe(h.name)+'</td><td><span class="chip">'+safe(h.status)+'</span></td><td>'+safe(h.currency)+'</td><td><button class="subtle" type="button" data-hotel="'+safe(h.id)+'">'+safe(t('open'))+' →</button></td></tr>'))}
 function filterHotelRows(){
  const rows=main.querySelectorAll('tbody tr');let count=0;
- for(const tr of rows){tr.hidden=!String(tr.querySelector('td')?.textContent||'').toLocaleLowerCase().includes(state.search.toLocaleLowerCase());if(!tr.hidden)count++;}
+ for(const tr of rows){tr.hidden=!String(tr.querySelector('td')?.textContent||'').toLocaleLowerCase().includes(state.search.trim().toLocaleLowerCase());if(!tr.hidden)count++;}
  const badge=main.querySelector('#hotel-count');if(badge)badge.textContent=count+' / '+badge.dataset.total;
  const none=main.querySelector('#hotel-empty');if(none)none.hidden=count!==0;
 }
 async function hotelList(){
  const hotels=await loadHotelRegistry();
  const filtered=hotels.filter(h=>!state.hotelStatus||h.status===state.hotelStatus);
- const visible=filtered.filter(h=>String(h.name||'').toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
+ const visible=hotelRegistryFilter(hotels,state.hotelStatus,state.search);
  const statuses=[...new Set(hotels.map(h=>h.status))].sort();
  const searchbar='<div class="formbar"><div class="formbar"><input id="hotel-search" type="search" placeholder="'+safe(t('search'))+'" value="'+safe(state.search)+'"><select id="hotel-status"><option value="">'+safe(t('allStatuses'))+'</option>'+
  statuses.map(s=>'<option value="'+safe(s)+'" '+(state.hotelStatus===s?'selected':'')+'>'+safe(s)+'</option>').join('')+'</select></div><span class="role-mark" id="hotel-count" data-total="'+safe(hotels.length)+'">'+safe(visible.length)+' / '+safe(hotels.length)+'</span></div>';
