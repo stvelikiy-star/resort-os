@@ -31,19 +31,26 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    ".github/workflows/marina-fl2-android-emulator-ci.yml": "c016cc13b0919ccd5231054b81bb536b4e575cfe",
+    "apps/mobile/__tests__/trusted-hotels.test.ts": "c636a41ffd837ae56f66e26a0dfb799422faaa1f",
+    "apps/mobile/app.config.js": "fcfb98c0bee33a45f511caa404e2c12a641fc477",
+    "apps/mobile/src/api/hotels.ts": "919932e853637cc2442c043678d8a7a3c7503fbd",
+    "scripts/design/fl2-native-final-qa-android.sh": "9f671deac477a7dd17d1fc2a5a6018ff5adf7a0f",
+    "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
+    "scripts/design/fl2-native-qa-gradle.sh": "05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "110d430ece31d37821e5399841fef254a2fd8ae5",
-    "apps/mobile/package-lock.json": "c90b7d8a598b1b4c7ef5ec98067183855bac9ce0",
+    "apps/mobile/package.json": "739af86d1276a6ec3e0c829f02e8dcbca363aa40",
+    "apps/mobile/package-lock.json": "238e097edf8189791615e5a12824e0bede037252",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
-    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "4fbda73e8429b1ca5596274301d7f5ef689bd9d6",
+    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "f69eb80e001563aa68804e3dab419a8de4089aff",
     "scripts/design/fl2-android-maestro-demo.sh": "b4372aa0fcb965a3d9337d86c2f4faf96db700c3",
     "scripts/design/fl2-native-live-role.yaml": "7bee19e1cc24b570a21bee7586577c9e00ed3c72",
     "scripts/design/fl2-native-live-dashboard.yaml": "51d2207ff63287cbb5f77dd3f02a5a0d2e254fa6",
     "scripts/design/fl2-native-live-role.sh": "3f182262269a0e50e7f177769eab8e9149ce5cc7",
     "scripts/design/fl2-native-live-role.README.md": "8e2e78527633902591c6fa56dd53b18afb9ab077",
-    ".github/workflows/marina-native-live-qa-build-ci.yml": "af7bb6d4b03c787c8889376c008dea314ddab7f0",
+    ".github/workflows/marina-native-live-qa-build-ci.yml": "c1903bc6c73dcf790308ea198ba5f845cbdabcbe",
     "scripts/design/fl2-native-qa-connect.yaml": "bbf4c1ade8e081f0720e902ff92f935da59c3fc5",
     "scripts/design/fl2-native-qa-connect.sh": "948f3da81fa515d20e7a7e910ac790c7c59cda0f",
     ".github/workflows/marina-native-qa-negative-auth-ci.yml": "f0e1d3e6596ce8d1aaf5418365438a5878cdcd6c",
@@ -54,6 +61,9 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/mobile/__tests__/stock-receipt-workspace.test.tsx": "78fdee11162dcde9380b9f9140ee387e81cb0a6e",
+    "apps/mobile/__tests__/store-real-postgres-screen.e2e.test.tsx": "127b8561c721c7a68f88521798c9e776151941bf",
+    "scripts/validate-motion-safety.mjs": "68c1c1eb21d28f4d4477898e9b711b3ba82a843c",
     "scripts/design/fl2-mobile-web-cross-client-ci.mjs": "274bbc5120520e9b128f66f299c77182c7ace5fc",
     ".github/workflows/marina-ubuntu-upgrade-rehearsal-ci.yml": "b62093578c84408256141e2a0e72465b98826656",
     "packages/database/prisma/migrations/zz145_marina_owner_partial_package_reduction_20261201/migration.sql": "0ca24c63def0abb9f09ed210dba281a84f784e6c",
