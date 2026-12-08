@@ -166,10 +166,6 @@ async function loadHotelRegistry(){
  }
  throw Error(t('error')+': '+t('hotels'));
 }
-function hotelRegistryFilter(records,status,search){
- const query=String(search||'').trim().toLocaleLowerCase();
- return records.filter(h=>(!status||h.status===status)&&String(h.name||'').toLocaleLowerCase().includes(query));
-}
 async function exportVisible(){
  const role=state.me?.role,view=state.view,hotel=state.hotelId,period=state.period,subject=state.me?.subject_id,serial=state.serial,search=state.search,status=state.hotelStatus;
  const current=()=>state.me?.role===role&&state.me?.subject_id===subject&&state.view===view&&state.hotelId===hotel&&state.period===period&&state.serial===serial&&state.search===search&&state.hotelStatus===status;
@@ -197,6 +193,10 @@ async function exportVisible(){
    rows=[['NOT BANK RECONCILED',r.period,r.accrued_gross_kg,r.reversed_kg,r.net_accrued_kg,r.actual_paid_kg??'',r.events]];
  }else return;
  if(current())saveCsv(name,headers,rows);
+}
+function hotelRegistryFilter(records,status,search){
+ const query=String(search||'').trim().toLocaleLowerCase();
+ return records.filter(h=>(!status||h.status===status)&&String(h.name||'').toLocaleLowerCase().includes(query));
 }
 function toolbar(canExport=true){
  return '<div class="toolbar"><button type="button" class="outline" data-refresh="1">↻ '+safe(t('refresh'))+'</button>'+
