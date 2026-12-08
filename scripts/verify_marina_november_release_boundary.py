@@ -38,7 +38,7 @@ APPROVED_NATIVE_QA_BLOBS = {
     "apps/mobile/__tests__/trusted-hotels.test.ts": "c636a41ffd837ae56f66e26a0dfb799422faaa1f",
     "apps/mobile/app.config.js": "fcfb98c0bee33a45f511caa404e2c12a641fc477",
     "apps/mobile/src/api/hotels.ts": "919932e853637cc2442c043678d8a7a3c7503fbd",
-    "scripts/design/fl2-native-final-qa-android.sh": "9f671deac477a7dd17d1fc2a5a6018ff5adf7a0f",
+    "scripts/design/fl2-native-final-qa-android.sh": "41f638c47c42e854516216a176817c22bcf9015f",
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
     "scripts/design/fl2-native-qa-gradle.sh": "05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
