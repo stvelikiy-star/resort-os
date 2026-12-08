@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {createServer,request as httpRequest} from 'node:http';
+import {once} from 'node:events';
+import {toNodeHandler} from 'better-auth/node';
+import {consoleSecurityHeaders} from '../auth/identity-gate.mjs';
 import {randomBytes,createHash,createHmac,generateKeyPairSync,verify} from 'node:crypto';
 import pg from 'pg';
 import {getMigrations} from 'better-auth/db/migration';
@@ -79,12 +83,61 @@ assert.equal(live?.user?.id,subject);
 assert.equal(live?.user?.emailVerified,true);
 assert.ok(live?.session?.token);
 assert.equal(await readSession(''),null);
-const replacement=await tryPassword(password);
-assert.equal(replacement.status,200);
-const replacementCookie=cookieHeader(replacement);
+// Run the existing second-login scenario through the actual Node HTTP adapter,
+// including the same response-header copy as the deployed Console. Loopback
+// transport only; the identity store and password belong to the disposable CI.
+let transportedBinding;
+const nodeLogin=toNodeHandler(async request=>{
+  const response=await verifiedLogin(simpleAuth,request,origin,(sub,method,identityToken)=>{
+    assert.equal(sub,subject);
+    assert.equal(method,'password');
+    transportedBinding=createHash('sha256').update(identityToken).digest('base64url');
+    return 'test_session=ok; Secure; HttpOnly; SameSite=Lax; Path=/';
+  },true);
+  const headers=new Headers(response.headers);
+  for(const [key,value] of Object.entries(consoleSecurityHeaders()))headers.set(key,value);
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+});
+const nodeServer=createServer((req,res)=>{
+  Promise.resolve(nodeLogin(req,res)).catch(error=>res.destroy(error));
+});
+nodeServer.listen(0,'127.0.0.1');
+await once(nodeServer,'listening');
+let replacementCookie;
+try{
+  const body=JSON.stringify({email,password});
+  const reply=await new Promise((resolve,reject)=>{
+    const req=httpRequest({hostname:'127.0.0.1',port:nodeServer.address().port,
+      path:'/api/identity/sign-in/email',method:'POST',
+      headers:{host:new URL(origin).host,origin,'x-forwarded-proto':'https',
+        'content-type':'application/json','content-length':Buffer.byteLength(body)}},res=>{
+      const chunks=[];
+      res.on('data',chunk=>chunks.push(chunk));
+      res.on('error',reject);
+      res.on('end',()=>resolve({status:res.statusCode,cookies:res.headers['set-cookie']||[],
+        body:Buffer.concat(chunks).toString()}));
+    });
+    req.on('error',reject);
+    req.setTimeout(10000,()=>req.destroy(Error('Loopback login timeout')));
+    req.end(body);
+  });
+  assert.equal(reply.status,200);
+  assert.equal(JSON.parse(reply.body).platform_session,true);
+  assert.ok(reply.cookies.length>=2,'HTTP adapter must retain identity and commercial cookies');
+  assert.equal(reply.cookies.filter(line=>line.startsWith('test_session=ok;')).length,1);
+  assert.ok(reply.cookies.some(line=>line.startsWith('__Secure-msflex_identity.session_token=')),
+    'Identity session cookie must survive HTTP transport independently');
+  replacementCookie=reply.cookies.map(line=>line.split(';')[0]).join('; ');
+}finally{
+  await new Promise((resolve,reject)=>nodeServer.close(error=>error?reject(error):resolve()));
+}
 const replacementSession=await readSession(replacementCookie);
 assert.equal(replacementSession?.user?.id,subject);
-assert.notEqual(replacementSession?.session?.token,live.session.token,'separate login must have separate session binding');
+assert.ok(replacementSession?.session?.token);
+assert.equal(createHash('sha256').update(replacementSession.session.token).digest('base64url'),
+  transportedBinding,'Commercial binding must match the live session after Node HTTP transport');
+assert.notEqual(replacementSession.session.token,live.session.token,'separate login must have separate session binding');
+console.log('PASS Node HTTP adapter preserves separate cookies and exact live session binding');
 
 const originalFetch=globalThis.fetch;
 const mailEnv={FLEX_RESEND_API_KEY:process.env.FLEX_RESEND_API_KEY,FLEX_RECOVERY_FROM:process.env.FLEX_RECOVERY_FROM};
