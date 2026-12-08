@@ -764,6 +764,26 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         self.assertEqual(Decimal(refund["outstanding"]),Decimal("1000"))
         self.assertEqual(Decimal(refund["credit"]),Decimal("0"))
         self.assertEqual(Decimal(refund["discrepancy"]),Decimal("0"))
+        # Test the database boundary, not only the already validated HTTP path.
+        async def verify_guard():
+            con=await asyncpg.connect(os.environ["FLEX_TEST_DB_OWNER_URL"])
+            try:
+                aid,hid=uuid.UUID(contract["id"]),uuid.UUID(HOTEL_A)
+                actor=await con.fetchval("SELECT created_by FROM flex_qa_cash_events WHERE agreement_id=$1 LIMIT 1",aid)
+                for sequence,event_id,kind,amount,source,expected in (
+                    (9,"sql-gap","PAYMENT","1",None,"FLEX_QA_CASH_SEQUENCE"),
+                    (8,"sql-refund","REFUND","999999999","p3","FLEX_QA_CASH_REFUND_LIMIT"),
+                    (8,"sql-credit","CREDIT_APPLY","1","p3","FLEX_QA_CASH_CREDIT_LIMIT"),
+                    (8,"sql-source","REFUND","1","r3","FLEX_QA_CASH_ORIGINAL_RECEIPT_REQUIRED")):
+                    with self.assertRaisesRegex(asyncpg.CheckViolationError,expected):
+                        async with con.transaction():
+                            await con.execute("SELECT set_config('flex.actor_subject_id',$1,true)",actor)
+                            await con.execute("SET LOCAL ROLE flex_catalog_draft_writer")
+                            await con.execute("INSERT INTO flex_qa_cash_events(agreement_id,hotel_id,sequence,event_id,kind,amount,payment_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",aid,hid,sequence,event_id,kind,Decimal(amount),source,actor)
+                self.assertEqual(await con.fetchval("SELECT count(*) FROM flex_qa_cash_events WHERE agreement_id=$1",aid),7)
+            finally: await con.close()
+        asyncio.run(verify_guard())
+        self.assertEqual(self.get(path+"?hotel_id="+HOTEL_A+"&agreement_id="+contract["id"]).json(),refund)
 
 
 if __name__=="__main__":

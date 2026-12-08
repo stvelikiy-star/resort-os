@@ -988,6 +988,18 @@ async def create_invoice_preview(payload: InvoicePreviewRequest,request: Request
             return dict(saved)
 
 
+def issued_invoice_balance_status(row):
+    """Derived display status, never mutate the immutable invoice/receipt ledger."""
+    fields=("amount_due","net_confirmed_cash","net_applied_to_lines","outstanding","unapplied_cash_credit")
+    if (any(row[k]<0 for k in fields)
+        or row["amount_due"]!=row["net_applied_to_lines"]+row["outstanding"]
+        or row["net_confirmed_cash"]!=row["net_applied_to_lines"]+row["unapplied_cash_credit"]):
+        return "RECONCILIATION_ERROR"
+    if row["outstanding"]==0:
+        return "PAID"
+    return "PARTIALLY_PAID" if row["net_applied_to_lines"]>0 else "ISSUED"
+
+
 @app.get("/v1/platform/financial-reconciliation")
 async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1009,7 +1021,8 @@ async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(..
             return {"hotel_id":str(hotel_id),"currency":"KGS","invoice_count":len(rows),
                     "totals":{k:str(v) for k,v in totals.items()},
                     "reconciled":all(reconciled(r) for r in rows),
-                    "invoices":[{**dict(r),**{k:str(r[k]) for k in (*fields,"net_amount","tax_amount","total_amount")}} for r in rows],
+                    "invoices":[{**dict(r),"balance_status":issued_invoice_balance_status(r),
+                        **{k:str(r[k]) for k in (*fields,"net_amount","tax_amount","total_amount")}} for r in rows],
                     "payments_enabled":False,"payouts_enabled":False}
 
 
