@@ -1812,7 +1812,13 @@ async function savePartnerProposal(form){
  }catch(e){if(form.isConnected){status.textContent=e.status===409?partnerOperationLabels().stale:e.message;b.disabled=false;}}
 }
 async function partner(){
+ const subject=state.me?.subject_id;
+ if(state.me?.role!=='PARTNER'||!subject)throw Error(t('accessDenied'));
  const l=partnerProposalLabels(),r=await api('/v1/partner/me/proposals');
+ if(state.view!=='partner'||state.me?.role!=='PARTNER'||state.me?.subject_id!==subject)return '';
+ if(r.role!=='PARTNER'||r.payouts_enabled!==false||r.legal_signature_verified!==false||!Array.isArray(r.proposals)||!Array.isArray(r.contract_events)||!Array.isArray(r.financial_events)||r.proposals.some(p=>p.partner_subject_id!==subject||!p.id))throw Error(contractBalancesLabels().scope);
+ const ids=new Set(r.proposals.map(p=>p.id));
+ if(ids.size!==r.proposals.length||[...r.contract_events,...r.financial_events].some(e=>!ids.has(e.proposal_id)))throw Error(contractBalancesLabels().scope);
  return heading(l.title,t('helpQa'))+frozenFinanceBadge()+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[],false,r.contract_events||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
 }
 async function obligations(){const r=await api('/v1/platform/partner-earnings-summary?period='+state.period);return heading(t('obligations'),t('helpQa'))+frozenFinanceBadge()+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await agentEmploymentPanel().catch(e=>info(e.message,'error'))+await investorPlanAdminPanel().catch(e=>info(e.message,'error'))+await partnerProposalAdminPanel().catch(e=>info(e.message,'error')):'')+info(t('notImplemented'))}
