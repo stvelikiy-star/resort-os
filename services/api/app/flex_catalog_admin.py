@@ -2097,7 +2097,8 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
     today=datetime.now(ZoneInfo("Asia/Bishkek")).date()
     fields=("amount_due","net_confirmed_cash","net_applied_to_lines","outstanding","unapplied_cash_credit")
     zero=Decimal("0.00")
-    draft_fields=("subscription","implementation","net_simulated_cash","outstanding","credit")
+    cash_fields=("gross_simulated_receipts","total_simulated_refunds","net_simulated_cash","outstanding","credit")
+    draft_fields=("subscription","implementation",*cash_fields)
     def amounts(keys): return {k:zero for k in keys}
     def display(values): return {k:str(v) for k,v in values.items()}
     async with request.app.state.flex_pool.acquire() as conn:
@@ -2147,8 +2148,8 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                 if plan:
                     sub,setup=plan["subscription_term_total"],plan["implementation_total"]
                     journal=by_plan.get(plan["agreement_id"],[])
-                    balance=simulate_cash(sub,setup,journal) if sub+setup>zero or journal else {"net_simulated_cash":"0.00","outstanding":"0.00","credit":"0.00"}
-                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in ("net_simulated_cash","outstanding","credit")}}
+                    balance=simulate_cash(sub,setup,journal) if sub+setup>zero or journal else amounts(cash_fields)
+                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in cash_fields}}
                     for k,v in values.items(): draft_totals[k]+=v
                     item["test_plan"]={"agreement_id":plan["agreement_id"],"version":plan["version"],"package_kind":plan["package_kind"],
                         "period_start":plan["period_start"],"period_end_exclusive":plan["period_end_exclusive"],**display(values)}
@@ -2160,7 +2161,7 @@ async def commercial_center(request: Request,offset: int=Query(0,ge=0,le=1000000
                         continue
                     sub,setup=historic["subscription_term_total"],historic["implementation_total"]
                     balance=simulate_cash(sub,setup,journal)
-                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in ("net_simulated_cash","outstanding","credit")}}
+                    values={"subscription":sub,"implementation":setup,**{k:Decimal(balance[k]) for k in cash_fields}}
                     for k,v in values.items():
                         hotel_journal_totals[k]+=v
                         journal_totals[k]+=v

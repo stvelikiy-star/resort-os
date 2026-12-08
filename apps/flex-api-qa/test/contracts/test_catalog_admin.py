@@ -173,3 +173,23 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
                 self.assertEqual(await con.fetchval("SELECT count(*) FROM flex_subscriptions"),2)
             finally: await con.close()
         contract.asyncio.run(verify())
+
+    def test_21_financial_center_gross_refunds_and_net(self):
+        """Independent accounting totals for each hotel; never add the two bases."""
+        from decimal import Decimal
+        path="/v1/platform/commercial-center"
+        self.assertEqual(self.get(path,who="owner-a").status_code,403)
+        response=self.get(path)
+        self.assertEqual(response.status_code,200,response.text)
+        center=response.json()
+        self.assertFalse(center["payments_enabled"])
+        self.assertFalse(center["payouts_enabled"])
+        for key in ("test_plan_totals","test_journal_totals"):
+            values=center[key]
+            self.assertEqual(Decimal(values["gross_simulated_receipts"])-Decimal(values["total_simulated_refunds"]),Decimal(values["net_simulated_cash"]))
+            basis="test_plan" if key=="test_plan_totals" else "test_journal_totals"
+            for field in ("gross_simulated_receipts","total_simulated_refunds","net_simulated_cash","outstanding","credit"):
+                self.assertEqual(Decimal(values[field]),sum((Decimal(row[basis][field]) for row in center["rows"] if row[basis]),Decimal("0.00")))
+        hotel=next(row for row in center["rows"] if row["id"]==contract.HOTEL_A)
+        self.assertGreater(Decimal(hotel["test_journal_totals"]["gross_simulated_receipts"]),0)
+        self.assertGreater(Decimal(hotel["test_journal_totals"]["total_simulated_refunds"]),0)
