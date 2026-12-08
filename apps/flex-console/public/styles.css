@@ -16,7 +16,7 @@ button,input,select{font:inherit} button{cursor:pointer} button:disabled{cursor:
 .badge{color:var(--gold);border-color:rgba(230,189,112,.3);background:rgba(230,189,112,.1)}.chip.ok{color:var(--green);background:rgba(97,223,183,.13);border-color:transparent}.chip.warn{color:var(--gold);background:rgba(230,189,112,.14);border-color:transparent}
 select,input{background:rgba(30,41,59,.94);color:var(--text);border:1px solid var(--border);padding:9px 12px;border-radius:10px;min-height:40px}select option{background:var(--bg)}input{width:min(100%,320px)}input::placeholder{color:var(--muted)}
 button.outline,.icon-button{background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--text);border-radius:11px;padding:10px 15px;min-height:40px}.icon-button{width:40px;padding:0}
-button.primary{background:linear-gradient(135deg,var(--cyan),#0f766e);border:0;border-radius:12px;font-weight:800;padding:12px 20px;color:#0b1f2a;min-height:44px}
+button.primary{background:linear-gradient(135deg,var(--cyan),#0f9b8f);border:0;border-radius:12px;font-weight:800;padding:12px 20px;color:#0b1f2a;min-height:44px;overflow-wrap:anywhere}
 button.subtle{background:transparent;color:var(--cyan);border:0;text-align:left;padding:6px 0}
 .content{padding:clamp(18px,3vw,42px);width:100%;max-width:1590px;flex:1;margin:0 auto}
 .page-header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:18px;align-items:center;margin-bottom:26px}.eyebrow{font-size:11px;letter-spacing:.17em;color:var(--gold);font-weight:800;text-transform:uppercase}
@@ -94,7 +94,7 @@ input,select,textarea{max-width:100%}
 .identity-card form,#flex-identity-signin,#flex-identity-totp{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0}
 .identity-card label,#flex-identity-signin label,#flex-identity-totp label{display:grid;gap:8px;min-width:0;font-weight:600;color:var(--muted)}
 .identity-card input,#flex-identity-signin input,#flex-identity-totp input{display:block;width:100%;max-width:none;min-width:0;min-height:48px}
-.identity-card .primary,#flex-identity-signin .primary,#flex-identity-totp .primary{width:100%;min-height:48px;color:#fff;overflow-wrap:anywhere}
+.identity-card .primary,#flex-identity-signin .primary,#flex-identity-totp .primary{width:100%;min-height:48px;overflow-wrap:anywhere}
 .identity-card [role=alert]{margin:16px 0 0;color:var(--red)}
 .identity-card .subtle{display:block;margin:12px auto 0;text-align:center;white-space:normal}
 @media(max-width:540px){.content:has(.identity-card){min-height:0;align-content:start}.identity-card{margin:12px auto;padding:20px 16px}.topbar{flex-wrap:wrap}.top-actions{max-width:100%}}
@@ -145,3 +145,10 @@ textarea{font:inherit;background:var(--surface);color:var(--text);border:1px sol
  .period{display:flex}
  .top-actions button.outline{overflow-wrap:anywhere}
 }
+
+/* Use existing teal palette with readable foregrounds throughout each gradient. */
+body.light button.primary{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff}
+body.light .period button.active{color:#fff}
+#flex-profile-form input,#profile-email input,#profile-password input{width:100%;min-width:0}
+#flex-profile-form button,#profile-email button,#profile-password button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#flex-profile-form [role=status]:empty,#profile-email [role=status]:empty,#profile-password [role=status]:empty{display:none}

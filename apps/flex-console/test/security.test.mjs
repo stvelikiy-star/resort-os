@@ -580,3 +580,26 @@ test('subscription lifecycle uses explicit transitions and Bishkek future grace 
  values={action:'RESUME',reason:'reason'};await submit(form);assert.equal(calls.length,0);
  values={action:'SUSPEND',reason:'  required  '};await submit(form);assert.equal(calls.length,1);assert.equal(calls[0].payload.hotel_id,'h');assert.equal(calls[0].payload.reason,'required');assert.equal(calls[0].payload.grace_end_exclusive,null);assert.equal(rendered,0);
 });
+
+test('profile forms use shared responsive layout and theme controls maintain readable contrast',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('const profileCopy='),src.indexOf('async function saveProfile('));
+ const state={lang:'ru',me:{role:'HOTEL_OWNER'}};
+ const profile=vm.runInNewContext(code+';profile',{state,identitySession:async()=>({user:{name:'QA Example',email:'qa@example.invalid'}}),heading:x=>x,info:x=>x,safe:String});
+ for(const lang of ['ru','kg','en']){
+  state.lang=lang;const html=await profile();
+  assert.match(html,/id="flex-profile-form" class="admin-form"/);
+  assert.match(html,/id="profile-email" class="admin-form"/);
+  assert.match(html,/id="profile-password" class="admin-form spacing-top"/);
+  assert.equal((html.match(/class="outline" type="submit"/g)||[]).length,2);
+  assert.doesNotMatch(html,/undefined/);
+ }
+ const lum=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0);
+ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+ assert.match(css,/button\.primary\{background:linear-gradient\(135deg,var\(--cyan\),#0f9b8f\)/);
+ assert.match(css,/body\.light button\.primary\{background:linear-gradient\(135deg,#0f766e,#115e59\);color:#fff\}/);
+ assert.match(css,/body\.light \.period button\.active\{color:#fff\}/);
+ for(const [fg,bg] of [['0b1f2a','14b8a6'],['0b1f2a','0f9b8f'],['ffffff','0f766e'],['ffffff','115e59']])assert.ok(contrast(fg,bg)>=4.5,fg+'/'+bg);
+ assert.doesNotMatch(css,/\.identity-card \.primary[^{}]*\{[^}]*color:#fff/);
+});
