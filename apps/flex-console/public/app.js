@@ -1590,6 +1590,20 @@ function partnerProposalTable(rows,admin=false,events=[]){
 function partnerContractLabels(){
  return ({ru:{title:'Договорные документы',draft:'Нет оформленного документа',recorded:'Документ зарегистрирован',ended:'Действие завершено',record:'Зарегистрировать документ',end:'Завершить действие',ref:'Номер / ссылка на документ',effective:'Дата действия',history:'История документов',note:'Регистрация документа в QA не подтверждает юридическую подпись и не создаёт начислений или выплат.'},kg:{title:'Келишим документтери',draft:'Таризделген документ жок',recorded:'Документ катталды',ended:'Аракет аяктады',record:'Документти каттоо',end:'Аракетти аяктоо',ref:'Документтин номери / шилтемеси',effective:'Аракет күнү',history:'Документтердин тарыхы',note:'QA каттоо юридикалык кол коюуну ырастабайт жана төлөм түзбөйт.'},en:{title:'Contract documents',draft:'No recorded document',recorded:'Document recorded',ended:'Ended',record:'Record document',end:'End document term',ref:'Document number / reference',effective:'Effective date',history:'Document history',note:'QA document evidence is not signature verification and creates no earnings or payouts.'}})[state.lang];
 }
+function partnerContractAvailability(r,p){
+ if(!(r.partners||[]).some(x=>x.subject_id===p.partner_subject_id&&x.active===true))return 'inactive';
+ const events=r.contract_events||[],status=partnerDocumentState(events,p.id);
+ if(status==='ended')return 'ended';
+ if(status==='recorded')return 'END';
+ if((r.proposals||[]).some(x=>x.id!==p.id&&x.hotel_id===p.hotel_id&&x.partner_subject_id===p.partner_subject_id&&partnerDocumentState(events,x.id)==='recorded'))return 'existing';
+ return 'RECORD_DOCUMENT';
+}
+function partnerOperationLabels(){
+ return ({ru:{inactive:'Партнёр неактивен.',ended:'Документ завершён.',existing:'Сначала завершите действующий документ по этой гостинице.',stale:'Предложение изменилось. Обновите раздел.',invalid:'Проверьте реквизиты и дату документа.'},kg:{inactive:'Өнөктөш активдүү эмес.',ended:'Документ аяктаган.',existing:'Адегенде ушул мейманкана боюнча учурдагы документти аяктаңыз.',stale:'Сунуш өзгөрдү. Бөлүмдү жаңыртыңыз.',invalid:'Документтин реквизиттерин жана күнүн текшериңиз.'},en:{inactive:'Partner is inactive.',ended:'Document ended.',existing:'End the current document for this hotel first.',stale:'Proposal changed. Refresh the section.',invalid:'Check the document reference and date.'}})[state.lang];
+}
+function partnerProposalRevision(rows,subject,hotel){
+ return Math.max(0,...rows.filter(p=>p.partner_subject_id===subject&&p.hotel_id===hotel).map(p=>p.revision));
+}
 function partnerContractPanel(r,admin=false){
  const l=partnerContractLabels(),events=r.contract_events||[],rows=r.proposals||[];
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bishkek',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -1597,15 +1611,20 @@ function partnerContractPanel(r,admin=false){
  const items=rows.map(p=>{
   const h=events.filter(e=>e.proposal_id===p.id).sort((a,b)=>a.revision-b.revision),last=h[h.length-1],ended=last?.action==='END';
   const status=!last?l.draft:ended?l.ended:l.recorded;
-  const form=admin&&!ended?'<form class="partner-contract-form" data-proposal="'+safe(p.id)+'" data-hotel="'+safe(p.hotel_id)+'" data-revision="'+safe(last?.revision||0)+'" data-action="'+(last?'END':'RECORD_DOCUMENT')+'"><label>'+safe(l.ref)+'<input name="document_ref" maxlength="180" required></label><label>'+safe(l.effective)+'<input type="date" name="effective_on" value="'+safe(day)+'" max="'+safe(day)+'" required></label><button class="outline" type="submit">'+safe(last?l.end:l.record)+'</button><div role="status"></div></form>':'';
+  const action=admin?partnerContractAvailability(r,p):null;
+  const form=admin&&['RECORD_DOCUMENT','END'].includes(action)?'<form class="partner-contract-form" data-proposal="'+safe(p.id)+'" data-hotel="'+safe(p.hotel_id)+'" data-revision="'+safe(last?.revision||0)+'" data-action="'+safe(action)+'"><label>'+safe(l.ref)+'<input name="document_ref" maxlength="180" required></label><label>'+safe(l.effective)+'<input type="date" name="effective_on" value="'+safe(day)+'" max="'+safe(day)+'" '+(last?'min="'+safe(last.effective_on)+'" ':'')+'required></label><button class="outline" type="submit">'+safe(last?l.end:l.record)+'</button><div role="status"></div></form>':admin?'<p class="muted">'+safe(partnerOperationLabels()[action])+'</p>':'';
   return '<tr>'+(admin?'<td>'+safe(p.partner_subject_id)+'</td>':'')+'<td>'+safe(p.hotel_name_snapshot)+'</td><td>v'+safe(p.revision)+' · '+safe(p.title)+'</td><td>'+safe(status)+'</td><td>'+(h.length?'<details><summary>'+safe(l.history)+'</summary>'+h.map(e=>'<p>'+safe(e.action==='END'?l.ended:l.recorded)+' · '+safe(e.effective_on)+' · '+safe(e.document_ref)+'</p>').join('')+'</details>':'—')+'</td>'+(admin?'<td>'+form+'</td>':'')+'</tr>';
  });
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(items.length?table([...(admin?[t('role')]:[]),t('hotel'),t('skuVersion'),t('status'),l.history,...(admin?[t('actions')]:[])],items):empty(t('noData')))+'</section>';
 }
 async function savePartnerContract(form){
- const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]');b.disabled=true;
- try{await saveQaCatalogAction('partner-contract-events',{proposal_id:form.dataset.proposal,hotel_id:form.dataset.hotel,expected_revision:Number(form.dataset.revision),action:form.dataset.action,document_ref:String(d.get('document_ref')).trim(),effective_on:String(d.get('effective_on'))});await render();}
- catch(e){status.textContent=e.message;b.disabled=false;}
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]');
+ if(b.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN')return;
+ const d=new FormData(form),day=String(d.get('effective_on')),ref=String(d.get('document_ref')).trim(),field=form.elements.effective_on;
+ if(!ref||!['RECORD_DOCUMENT','END'].includes(form.dataset.action)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>field.max||(field.min&&day<field.min)){status.textContent=partnerOperationLabels().invalid;return;}
+ b.disabled=true;
+ try{await saveQaCatalogAction('partner-contract-events',{proposal_id:form.dataset.proposal,hotel_id:form.dataset.hotel,expected_revision:Number(form.dataset.revision),action:form.dataset.action,document_ref:ref,effective_on:day});if(form.isConnected)await render();}
+ catch(e){if(form.isConnected){status.textContent=e.message;b.disabled=false;}}
 }
 function partnerFinanceLabels(){
  return ({ru:{title:'Финансовый журнал партнёра',note:'Ручные операции QA по индивидуальному документу. Не являются реальными обязательствами и выплатами.',ACCRUAL:'Тестовое начисление',REVERSAL:'Сторно начисления',TEST_PAYOUT:'Тестовая выплата',basis:'Основание по договору',source:'Исходное начисление (№)',balance:'Тестовый остаток',recover:'Сумма к возврату в тесте',save:'Записать операцию'},kg:{title:'Өнөктөштүн каржы журналы',note:'Жеке документ боюнча QA операциялары. Чыныгы милдеттенме же төлөм эмес.',ACCRUAL:'Тесттик эсептөө',REVERSAL:'Эсептөөнү жокко чыгаруу',TEST_PAYOUT:'Тесттик төлөм',basis:'Келишимдин негизи',source:'Баштапкы эсептөө (№)',balance:'Тесттик калдык',recover:'Тесттик кайтаруу суммасы',save:'Операцияны жазуу'},en:{title:'Partner financial journal',note:'Manual QA events under individual documents. Not real liabilities or payouts.',ACCRUAL:'Test accrual',REVERSAL:'Accrual reversal',TEST_PAYOUT:'Test payout',basis:'Contract basis',source:'Original accrual (#)',balance:'Test balance',recover:'Test recoverable',save:'Record event'}})[state.lang];
@@ -1642,7 +1661,7 @@ function partnerFinancePanel(r,admin=false){
  const l=partnerFinanceLabels(),v=partnerFinanceValidationLabels(),events=r.financial_events||[],docs=r.contract_events||[];
  const rows=(r.proposals||[]).filter(p=>docs.some(d=>d.proposal_id===p.id&&d.action==='RECORD_DOCUMENT')).map(p=>{
   const history=events.filter(e=>e.proposal_id===p.id).sort((a,b)=>a.revision-b.revision),last=history[history.length-1];
-  const doc=docs.filter(d=>d.proposal_id===p.id).sort((a,b)=>a.revision-b.revision).at(-1),active=doc?.action==='RECORD_DOCUMENT';
+  const doc=docs.filter(d=>d.proposal_id===p.id).sort((a,b)=>a.revision-b.revision).at(-1),active=doc?.action==='RECORD_DOCUMENT'&&(!admin||(r.partners||[]).some(x=>x.subject_id===p.partner_subject_id&&x.active===true));
   const {gross,reversed,paid,balance,sources}=partnerJournalAmounts(history);
   const actions=[...(active?['ACCRUAL']:[]),...(sources.length?['REVERSAL']:[]),...(balance>0n?['TEST_PAYOUT']:[])];
   const form=admin&&actions.length&&(!last||last.revision<1000)?'<form class="partner-finance-form" data-proposal="'+safe(p.id)+'" data-hotel="'+safe(p.hotel_id)+'" data-revision="'+safe(last?.revision||0)+'" data-payout-limit="'+safe(partnerCentsText(balance>0n?balance:0n))+'"><label>'+safe(t('actions'))+'<select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select></label><label>'+safe(t('total'))+'<input name="amount" inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,11})([.][0-9]{1,2})?" maxlength="15" required></label><label>'+safe(l.basis)+'<input name="basis" maxlength="500" required></label><label>'+safe(l.source)+'<select name="source_revision"><option value="">—</option>'+sources.map(([revision,remaining])=>'<option value="'+safe(revision)+'" data-remaining="'+safe(partnerCentsText(remaining))+'">#'+safe(revision)+' · '+safe(v.remaining)+' '+safe(partnerCentsText(remaining))+' KGS</option>').join('')+'</select></label><button class="outline" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':'';
@@ -1662,17 +1681,18 @@ async function savePartnerFinance(form){
 }
 async function partnerProposalAdminPanel(){
  const l=partnerProposalLabels(),r=await api('/v1/platform/partner-proposals'),partners=r.partners.filter(p=>p.active);
- const form=partners.length&&r.hotels.length?'<form id="partner-proposal-form" class="admin-form"><label>'+safe(t('role'))+'<select name="partner_subject_id">'+partners.map(p=>'<option value="'+safe(p.subject_id)+'">'+safe(p.subject_id)+'</option>').join('')+'</select></label><label>'+safe(t('hotel'))+'<select name="hotel_id">'+r.hotels.map(h=>'<option value="'+safe(h.id)+'">'+safe(h.display_name)+'</option>').join('')+'</select></label><label>'+safe(l.name)+'<input name="title" minlength="2" maxlength="120" required></label><label>'+safe(l.terms)+'<textarea name="terms_text" minlength="2" maxlength="2000" required></textarea></label><button class="primary" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':info(partners.length?t('noHotels'):l.noPartner,'info');
+ const form=partners.length&&r.hotels.length?'<form id="partner-proposal-form" class="admin-form" data-revisions="'+safe(JSON.stringify(r.proposals.map(({partner_subject_id,hotel_id,revision})=>({partner_subject_id,hotel_id,revision}))))+'"><label>'+safe(t('role'))+'<select name="partner_subject_id">'+partners.map(p=>'<option value="'+safe(p.subject_id)+'">'+safe(p.subject_id)+'</option>').join('')+'</select></label><label>'+safe(t('hotel'))+'<select name="hotel_id">'+r.hotels.map(h=>'<option value="'+safe(h.id)+'">'+safe(h.display_name)+'</option>').join('')+'</select></label><label>'+safe(l.name)+'<input name="title" minlength="2" maxlength="120" required></label><label>'+safe(l.terms)+'<textarea name="terms_text" minlength="2" maxlength="2000" required></textarea></label><button class="primary" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':info(partners.length?t('noHotels'):l.noPartner,'info');
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+partnerProposalTable(r.proposals,true,r.contract_events||[])+'</section>'+partnerContractPanel(r,true)+partnerFinancePanel(r,true);
 }
 async function savePartnerProposal(form){
- const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=String(d.get('partner_subject_id')),hotel=String(d.get('hotel_id'));b.disabled=true;
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]');
+ if(b.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN')return;
+ const d=new FormData(form),subject=String(d.get('partner_subject_id')),hotel=String(d.get('hotel_id'));b.disabled=true;
  try{
-  const r=await api('/v1/platform/partner-proposals');
-  const revision=Math.max(0,...r.proposals.filter(p=>p.partner_subject_id===subject&&p.hotel_id===hotel).map(p=>p.revision));
+  const revision=partnerProposalRevision(JSON.parse(form.dataset.revisions),subject,hotel);
   await saveQaCatalogAction('partner-proposals',{partner_subject_id:subject,hotel_id:hotel,expected_revision:revision,title:String(d.get('title')).trim(),terms_text:String(d.get('terms_text')).trim()});
-  await render();
- }catch(e){status.textContent=e.message;b.disabled=false;}
+  if(form.isConnected)await render();
+ }catch(e){if(form.isConnected){status.textContent=e.status===409?partnerOperationLabels().stale:e.message;b.disabled=false;}}
 }
 async function partner(){
  const l=partnerProposalLabels(),r=await api('/v1/partner/me/proposals');

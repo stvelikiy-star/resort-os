@@ -534,3 +534,20 @@ test('FLEX UI retains safe preferences and consistent QA labels in all three loc
  assert.match(css,/body\.light\{color-scheme:light\}/);
  assert.match(css,/\.table td\{vertical-align:top;white-space:normal;overflow-wrap:anywhere\}/);
 });
+
+test('partner contract actions and proposal revision reflect the loaded commercial snapshot',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const status=src.slice(src.indexOf('function partnerDocumentState('),src.indexOf('function partnerProposalTable('));
+ const code=src.slice(src.indexOf('function partnerContractAvailability('),src.indexOf('function partnerContractPanel('));
+ const {available,revision}=vm.runInNewContext(status+code+';({available:partnerContractAvailability,revision:partnerProposalRevision})');
+ const a={id:'a',partner_subject_id:'p',hotel_id:'h',revision:1},b={...a,id:'b',revision:2},c={...a,id:'c',hotel_id:'other',revision:3};
+ const r={partners:[{subject_id:'p',active:true}],proposals:[a,b,c],contract_events:[{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'}]};
+ assert.equal(available(r,a),'END');assert.equal(available(r,b),'existing');assert.equal(available(r,c),'RECORD_DOCUMENT');
+ r.partners[0].active=false;assert.equal(available(r,a),'inactive');assert.equal(available(r,b),'inactive');
+ r.partners[0].active=true;r.contract_events.push({proposal_id:'a',revision:2,action:'END'});
+ assert.equal(available(r,a),'ended');assert.equal(available(r,b),'RECORD_DOCUMENT');
+ assert.equal(revision(r.proposals,'p','h'),2);assert.equal(revision(r.proposals,'p','other'),3);assert.equal(revision(r.proposals,'q','h'),0);
+ const save=src.slice(src.indexOf('async function savePartnerProposal('),src.indexOf('async function partner(){'));
+ assert.doesNotMatch(save,/await api\(/);
+ assert.match(save,/expected_revision:revision/);
+});

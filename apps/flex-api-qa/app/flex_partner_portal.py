@@ -371,7 +371,7 @@ async def own_partner_proposals(request: Request,principal: PlatformPrincipal=De
     if principal.role!="PARTNER":
         raise HTTPException(403,detail="Partner membership required")
     async with request.app.state.flex_pool.acquire() as conn:
-        async with conn.transaction(readonly=True):
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
             await conn.execute("SELECT set_config('flex.authorized_subject_id',$1,true)",principal.subject_id)
             await conn.execute("SET LOCAL ROLE flex_identity_reader")
             rows=await conn.fetch("""SELECT id,partner_subject_id,hotel_id,revision,hotel_name_snapshot,title,terms_text,state,created_at
