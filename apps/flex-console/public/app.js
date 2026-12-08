@@ -262,6 +262,19 @@ async function postQaLink(path,payload) {
  if(!res.ok)throw Error(data.code||data.error||('HTTP '+res.status));
  return data;
 }
+function linkFlowLabels(){
+ return ({ru:{expired:'Срок запроса истёк. Создайте новый запрос.',restart:'Создать новый запрос',scope:'Ответ не соответствует выбранной гостинице.'},kg:{expired:'Сурамдын мөөнөтү бүттү. Жаңы сурам түзүңүз.',restart:'Жаңы сурам түзүү',scope:'Жооп тандалган мейманканага туура келбейт.'},en:{expired:'The request has expired. Create a new request.',restart:'Create a new request',scope:'The response does not match the selected hotel.'}})[state.lang];
+}
+function linkChallengeMatches(challenge,hotel){
+ const parts=String(challenge?.signed_message||'').split('\n');
+ return challenge?.status==='AWAITING_TRUSTED_PMS_SIGNATURE'&&
+  typeof challenge.challenge_id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(challenge.challenge_id)&&
+  parts.length===7&&parts[0]==='MARINA-FLEX-PMS-LINK-V1'&&parts[1]===challenge.challenge_id&&parts[2]===hotel;
+}
+function linkChallengeExpired(challenge,now=Date.now()){
+ const expires=Date.parse(challenge?.expires_at);
+ return !Number.isFinite(expires)||expires<=now;
+}
 function linkWizard(){
  if(state.me?.role!=='SUPER_ADMIN')return heading(t('accessDenied'))+info(t('accessDenied'),'error');
  const id=state.hotelId;
@@ -278,7 +291,10 @@ function linkWizard(){
     '<button class="primary" type="submit">'+safe(t('createChallenge'))+'</button>'+
     '<div id="link-result" role="status" aria-live="polite"></div></form></section>';
  } else {
-   const x=state.linkChallenge;
+   const x=state.linkChallenge,l=linkFlowLabels();
+   const restart='<button class="outline" type="button" data-link-restart>'+safe(l.restart)+'</button>';
+   if(!linkChallengeMatches(x,id))return html+info(l.scope,'error')+restart;
+   if(linkChallengeExpired(x))return html+info(l.expired,'info')+restart;
    html+='<section class="panel"><h2>'+safe(t('challenge'))+'</h2>'+
     '<div class="muted">'+safe(t('expiresAt'))+': '+safe(x.expires_at?new Date(x.expires_at).toLocaleString(state.lang==='en'?'en-US':'ru-RU',{timeZone:'Asia/Bishkek',hour12:false}):'—')+'</div>'+
     '<pre class="signed-message" id="message-to-sign">'+safe(x.signed_message)+'</pre>'+
@@ -287,7 +303,7 @@ function linkWizard(){
     '<label for="trusted-signature">'+safe(t('signature'))+'</label>'+
     '<textarea id="trusted-signature" required name="signature_b64" minlength="64" maxlength="256" rows="3" autocomplete="off"></textarea>'+
     '<button class="primary" type="submit">'+safe(t('confirmLink'))+'</button>'+
-    '<div id="link-result" role="status" aria-live="polite"></div></form></section>';
+    '<div id="link-result" role="status" aria-live="polite"></div></form>'+restart+'</section>';
  }
  return html;
 }
@@ -295,26 +311,32 @@ async function handleLinkForm(form,kind){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_linking_enabled)return;
  const button=form.querySelector('[type=submit]');button.disabled=true;
  const output=document.getElementById('link-result');
+ const id=state.hotelId;
+ const current=()=>form.isConnected&&state.view==='hotel-link'&&state.hotelId===id&&state.me?.role==='SUPER_ADMIN';
  try{
-  const id=state.hotelId;
   let data;
   if(kind==='challenge') {
    const deployment=form.querySelector('[name=deployment_id]').value.trim();
    const property=form.querySelector('[name=property_external_id]').value.trim();
    if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{3,99}$/.test(deployment)||!property||property.length>180)throw Error('Invalid deployment or property');
    data=await postQaLink('hotels/'+id+'/challenge',{deployment_id:deployment,property_external_id:property});
+   if(!current())return;
+   if(!linkChallengeMatches(data,id))throw Error(linkFlowLabels().scope);
+   if(linkChallengeExpired(data))throw Error(linkFlowLabels().expired);
    state.linkChallenge=data;
   }else{
-   if(!state.linkChallenge)throw Error('No active challenge');
+   if(!linkChallengeMatches(state.linkChallenge,id))throw Error(linkFlowLabels().scope);
+   if(linkChallengeExpired(state.linkChallenge)){await render();return;}
    const sig=form.querySelector('[name=signature_b64]').value.trim();
    if(!/^[A-Za-z0-9_\-+/=]{64,256}$/.test(sig))throw Error(t('badSignature'));
    data=await postQaLink('challenges/'+state.linkChallenge.challenge_id+'/confirm',{signature_b64:sig});
-   if(data.link_status!=='VERIFIED'||data.subscription_activated!==false)throw Error('Unexpected link state');
+   if(!current())return;
+   if(data.hotel_id!==id||data.link_status!=='VERIFIED'||data.subscription_activated!==false)throw Error(linkFlowLabels().scope);
    state.linkSuccess=true;
    state.linkChallenge=null;
   }
   await render();
- }catch(e){if(output)output.textContent=t('linkError')+': '+e.message}
+ }catch(e){if(current()&&output)output.textContent=t('linkError')+': '+e.message}
  finally{button.disabled=false}
 }
 
@@ -1843,6 +1865,7 @@ main.addEventListener('click',e=>{
  if(b.dataset.hotelTab==='history')state.agreementOffer=null;
  if(b.dataset.hotelTab && ['overview','subscription','finance','usage','relations','history'].includes(b.dataset.hotelTab)){state.hotelTab=b.dataset.hotelTab;render();}
  if(b.dataset.link){state.hotelId=b.dataset.link;state.view='hotel-link';state.linkChallenge=null;state.linkSuccess=false;render();}
+ if(b.hasAttribute('data-link-restart')&&state.view==='hotel-link'&&state.me?.role==='SUPER_ADMIN'){state.linkChallenge=null;state.linkSuccess=false;render();return;}
  if(b.dataset.period){state.period=b.dataset.period;render();}
  if(b.dataset.skuPrice){state.priceSku=b.dataset.skuPrice;state.view='catalog-price';render();}
  if(b.dataset.skuVersions){state.priceSku=b.dataset.skuVersions;state.view='catalog-versions';render();}
