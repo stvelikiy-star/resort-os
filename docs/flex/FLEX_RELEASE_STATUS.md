@@ -159,3 +159,7 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 ## 2026-12-08 — INVESTOR operation bounds and PARTNER CI correction
 - At f647bfd: 10/11 FLEX workflows PASS; Console 48024512636 failed because the test extracted the old helper signature. Corrected extraction and verified it in Node VM. No financial contract weakened.
 - INVESTOR: show test contribution only for active investor's latest unfunded proposal; derive completed-month bounds in Asia/Bishkek, preserve partial test payout for its actual month, suppress new monthly events beyond bonus end, and validate operation/date/amount before posting. Existing server remains authoritative; no new payments, grants or DB changes. Eight targeted investor cases PASS, corrected PARTNER extraction PASS, syntax PASS. Consolidated exact-commit CI pending. Active QA remains 3f6db50.
+
+## 2026-12-08 — commercial analytics daily reconciliation
+- e7f3528: 11/11 FLEX workflows SUCCESS at this inspection. Remaining release gates must pass before QA alias changes.
+- Analytics now includes every calendar day of the selected Bishkek period, zero-activity days, receipts, refunds, net and event counts. CSV captures response period and exact rows, not mutable current UI selection. Added disposable HTTP contract for day/week/month reconciliation, hotel count reconciliation and actual-money freeze. Targeted SQL/CSV/syntax checks PASS; exact new commit CI pending.

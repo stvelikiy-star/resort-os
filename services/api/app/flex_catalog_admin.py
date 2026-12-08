@@ -2079,11 +2079,18 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds,
                 count(*) AS event_count FROM flex_qa_cash_events
                 WHERE created_at>=$1 AND created_at<=$2""",start,end)
-            trend=await conn.fetch("""SELECT (created_at AT TIME ZONE 'Asia/Bishkek')::date AS day,
+            first_day=start.astimezone(ZoneInfo("Asia/Bishkek")).date()
+            trend=await conn.fetch("""WITH totals AS (
+                SELECT (created_at AT TIME ZONE 'Asia/Bishkek')::date AS day,
                 coalesce(sum(amount) FILTER (WHERE kind='PAYMENT'),0) AS receipts,
-                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds
-                FROM flex_qa_cash_events WHERE created_at>=$1 AND created_at<=$2
-                GROUP BY 1 ORDER BY 1""",start,end)
+                coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds,
+                count(*) AS event_count
+                FROM flex_qa_cash_events WHERE created_at>=$1 AND created_at<=$2 GROUP BY 1
+                ) SELECT d.day,coalesce(t.receipts,0) AS receipts,coalesce(t.refunds,0) AS refunds,
+                coalesce(t.receipts,0)-coalesce(t.refunds,0) AS net,
+                coalesce(t.event_count,0) AS event_count
+                FROM (SELECT $3::date+n AS day FROM generate_series(0,$4::date-$3::date) AS g(n)) d
+                LEFT JOIN totals t ON t.day=d.day ORDER BY d.day""",start,end,first_day,today)
             partner=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='ACCRUAL'),0) AS accruals,
                 coalesce(sum(amount) FILTER (WHERE action='REVERSAL'),0) AS reversals,
                 coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
@@ -2094,7 +2101,7 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
             def amounts(row):
                 return {k:f"{v:.2f}" if isinstance(v,Decimal) else v for k,v in dict(row).items()}
             monthly=terms["monthly_equivalent"]
-            return {"mode":"SYNTHETIC_QA_ONLY","period":period,"as_of":today,"hotel_counts":dict(hotels),
+            return {"mode":"SYNTHETIC_QA_ONLY","period":period,"as_of":today,"period_start":first_day,"period_end":today,"hotel_counts":dict(hotels),
                 "terms":amounts(terms),"active_trials":trials,
                 "monthly_equivalent":f"{monthly:.2f}","annualized_equivalent":f"{monthly*12:.2f}",
                 "cash":{**amounts(cash),"net":f"{cash['receipts']-cash['refunds']:.2f}"},

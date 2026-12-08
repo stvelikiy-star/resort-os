@@ -193,3 +193,30 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
         hotel=next(row for row in center["rows"] if row["id"]==contract.HOTEL_A)
         self.assertGreater(Decimal(hotel["test_journal_totals"]["gross_simulated_receipts"]),0)
         self.assertGreater(Decimal(hotel["test_journal_totals"]["total_simulated_refunds"]),0)
+
+
+    def test_22_analytics_daily_reconciliation(self):
+        from decimal import Decimal
+        from datetime import date, timedelta
+        path="/v1/platform/commercial-analytics"
+        self.assertEqual(self.get(path,who="owner-a").status_code,403)
+        for period in ("day","week","month"):
+            response=self.get(path+"?period="+period)
+            self.assertEqual(response.status_code,200,response.text)
+            data=response.json()
+            self.assertEqual(data["period"],period)
+            self.assertEqual(data["mode"],"SYNTHETIC_QA_ONLY")
+            first,last=map(date.fromisoformat,(data["period_start"],data["period_end"]))
+            expected=[(first+timedelta(days=n)).isoformat() for n in range((last-first).days+1)]
+            daily=data["daily_cash"]
+            self.assertEqual([r["day"] for r in daily],expected)
+            for key in ("receipts","refunds","net"):
+                self.assertEqual(sum((Decimal(r[key]) for r in daily),Decimal("0.00")),Decimal(data["cash"][key]))
+            self.assertEqual(sum(r["event_count"] for r in daily),data["cash"]["event_count"])
+            for row in daily:
+                self.assertEqual(Decimal(row["receipts"])-Decimal(row["refunds"]),Decimal(row["net"]))
+            self.assertEqual(data["hotel_counts"]["total"],sum(data["hotel_counts"][k] for k in ("active","pending","archived")))
+            self.assertIsNone(data["actual_profit"])
+            self.assertIsNone(data["actual_revenue"])
+            self.assertFalse(data["payments_enabled"])
+            self.assertFalse(data["payouts_enabled"])
