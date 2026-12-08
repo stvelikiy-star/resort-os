@@ -141,6 +141,56 @@ jobs:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
         run: pod install
+      - name: Embed Keychain entitlement into Simulator Mach-O linker section
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/marina-qa-sim-linked.entitlements" <<'ENTITLEMENTS'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>kg.go.ms.staff</string>
+            <key>keychain-access-groups</key><array><string>kg.go.ms.staff</string></array>
+          </dict></plist>
+          ENTITLEMENTS
+          export MARINA_QA_SIM_ENTITLEMENTS="$RUNNER_TEMP/marina-qa-sim-linked.entitlements"
+          ruby - <<'RUBY'
+          require 'xcodeproj'
+          project_path = Dir.glob('ios/*.xcodeproj').fetch(0)
+          project = Xcodeproj::Project.open(project_path)
+          app_targets = project.targets.select { |t| t.respond_to?(:product_type) && t.product_type == 'com.apple.product-type.application' }
+          raise "Expected exactly one main iOS app target" unless app_targets.size == 1
+          target = app_targets.first
+          target.build_configurations.each do |cfg|
+            original = cfg.build_settings['OTHER_LDFLAGS']
+            flags = original.is_a?(Array) ? original.join(' ') : (original || '$(inherited)').to_s
+            args = %W[-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker #{ENV.fetch('MARINA_QA_SIM_ENTITLEMENTS')}]
+            cfg.build_settings['OTHER_LDFLAGS'] = flags + ' ' + args.join(' ')
+          end
+          project.save
+          puts 'IOS_SIMULATOR_LINKER_ENTITLEMENTS_CONFIGURED'
+          RUBY
+      - name: Instrument offline Simulator binding read status
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          path = Path("node_modules/expo-secure-store/ios/SecureStoreModule.swift")
+          source = path.read_text()
+          query = "    let status = SecItemCopyMatching(query as CFDictionary, &item)\n"
+          if source.count(query) != 1:
+              raise SystemExit("Expected one SecureStore Keychain read seam")
+          instrumentation = '''
+              #if targetEnvironment(simulator)
+              if key == "marina.hotels" {
+                NSLog("MARINA_OFFLINE_BINDING_OSSTATUS=%d", status)
+              }
+              #endif
+          '''
+          path.write_text("import Foundation\n" + source.replace(query, query + instrumentation, 1))
+          PYTHON
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
         run: |
@@ -153,6 +203,9 @@ jobs:
           app=$(find "$RUNNER_TEMP/MarinaDerived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "kg.go.ms.staff"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun otool -l "$app/$exe" > "$RUNNER_TEMP/marina-offline-mach-o.txt"
+          grep -F -A 4 'sectname __entitlements' "$RUNNER_TEMP/marina-offline-mach-o.txt" | grep -F 'segname __TEXT'
           echo "IOS_APP_PATH=$app" >> "$GITHUB_ENV"
           echo 'IOS_UNSIGNED_SIMULATOR_BUILD_PASS'
       - name: Package unsigned iOS Simulator app for review
@@ -227,6 +280,24 @@ jobs:
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/maestro-$role.png"
           done
           echo 'IOS_NATIVE_DEMO_4_ROLES_PASS (not live hotel E2E)'
+      - name: Report anonymized offline Keychain read status
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -z "${IOS_SIMULATOR_UDID:-}" ]; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (Simulator did not boot)'
+            exit 0
+          fi
+          if ! xcrun simctl spawn "$IOS_SIMULATOR_UDID" log show --last 3h --info --style compact \
+              --predicate 'eventMessage BEGINSWITH "MARINA_OFFLINE_BINDING_OSSTATUS="' 2>/dev/null \
+              | sed -nE 's/^.*MARINA_OFFLINE_BINDING_OSSTATUS=(-?[0-9]+)$/MARINA_OFFLINE_BINDING_OSSTATUS=\1/p' \
+              | sort -u > ios-simulator-evidence/keychain-status.txt; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read failed)'
+          elif [ ! -s ios-simulator-evidence/keychain-status.txt ]; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (no matching event)'
+          else
+            cat ios-simulator-evidence/keychain-status.txt
+          fi
       - name: Upload iOS native evidence
         if: always()
         uses: actions/upload-artifact@v4
