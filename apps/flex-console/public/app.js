@@ -278,11 +278,12 @@ async function postQaLink(path,payload) {
 function linkFlowLabels(){
  return ({ru:{expired:'Срок запроса истёк. Создайте новый запрос.',restart:'Создать новый запрос',scope:'Ответ не соответствует выбранной гостинице.'},kg:{expired:'Сурамдын мөөнөтү бүттү. Жаңы сурам түзүңүз.',restart:'Жаңы сурам түзүү',scope:'Жооп тандалган мейманканага туура келбейт.'},en:{expired:'The request has expired. Create a new request.',restart:'Create a new request',scope:'The response does not match the selected hotel.'}})[state.lang];
 }
-function linkChallengeMatches(challenge,hotel){
+function linkChallengeMatches(challenge,hotel,deployment,property){
  const parts=String(challenge?.signed_message||'').split('\n');
  return challenge?.status==='AWAITING_TRUSTED_PMS_SIGNATURE'&&
   typeof challenge.challenge_id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(challenge.challenge_id)&&
-  parts.length===7&&parts[0]==='MARINA-FLEX-PMS-LINK-V1'&&parts[1]===challenge.challenge_id&&parts[2]===hotel;
+  parts.length===7&&parts[0]==='MARINA-FLEX-PMS-LINK-V1'&&parts[1]===challenge.challenge_id&&parts[2]===hotel&&
+  (deployment===undefined||parts[3]===deployment)&&(property===undefined||parts[4]===property);
 }
 function linkChallengeExpired(challenge,now=Date.now()){
  const expires=Date.parse(challenge?.expires_at);
@@ -296,7 +297,7 @@ function linkWizard(){
    '<button class="outline" type="button" data-view="hotel">'+safe(t('openBack'))+'</button>';
  let html=heading(t('linkTitle'),id)+
    '<button class="subtle" type="button" data-view="hotel">← '+safe(t('openBack'))+'</button>'+info(t('linkHelp'),'info');
- if(state.linkSuccess)return html+info(t('linked'),'info');
+ if(state.linkSuccess?.subject===state.me?.subject_id&&state.linkSuccess?.hotel===id)return html+info(t('linked'),'info');
  if(!state.linkChallenge) {
    html+='<section class="panel gold"><form id="link-challenge-form">'+
     '<label for="deployment-id">'+safe(t('deployment'))+'</label><input id="deployment-id" name="deployment_id" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9_.-]{3,99}">'+
@@ -306,7 +307,7 @@ function linkWizard(){
  } else {
    const x=state.linkChallenge,l=linkFlowLabels();
    const restart='<button class="outline" type="button" data-link-restart>'+safe(l.restart)+'</button>';
-   if(!linkChallengeMatches(x,id))return html+info(l.scope,'error')+restart;
+   if(x.scope?.subject!==state.me?.subject_id||!linkChallengeMatches(x,id,x.scope?.deployment,x.scope?.property))return html+info(l.scope,'error')+restart;
    if(linkChallengeExpired(x))return html+info(l.expired,'info')+restart;
    html+='<section class="panel"><h2>'+safe(t('challenge'))+'</h2>'+
     '<div class="muted">'+safe(t('expiresAt'))+': '+safe(x.expires_at?new Date(x.expires_at).toLocaleString(state.lang==='en'?'en-US':'ru-RU',{timeZone:'Asia/Bishkek',hour12:false}):'—')+'</div>'+
@@ -322,10 +323,11 @@ function linkWizard(){
 }
 async function handleLinkForm(form,kind){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_linking_enabled)return;
- const button=form.querySelector('[type=submit]');button.disabled=true;
+ const button=form.querySelector('[type=submit]');if(!button||button.disabled)return;
+ const id=state.hotelId,subject=state.me?.subject_id;if(!subject)return;
+ button.disabled=true;
  const output=document.getElementById('link-result');
- const id=state.hotelId;
- const current=()=>form.isConnected&&state.view==='hotel-link'&&state.hotelId===id&&state.me?.role==='SUPER_ADMIN';
+ const current=()=>form.isConnected&&state.view==='hotel-link'&&state.hotelId===id&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.status?.qa_linking_enabled===true;
  try{
   let data;
   if(kind==='challenge') {
@@ -334,18 +336,19 @@ async function handleLinkForm(form,kind){
    if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{3,99}$/.test(deployment)||!property||property.length>180)throw Error('Invalid deployment or property');
    data=await postQaLink('hotels/'+id+'/challenge',{deployment_id:deployment,property_external_id:property});
    if(!current())return;
-   if(!linkChallengeMatches(data,id))throw Error(linkFlowLabels().scope);
+   if(!linkChallengeMatches(data,id,deployment,property))throw Error(linkFlowLabels().scope);
    if(linkChallengeExpired(data))throw Error(linkFlowLabels().expired);
-   state.linkChallenge=data;
+   state.linkChallenge={...data,scope:{subject,deployment,property}};
   }else{
-   if(!linkChallengeMatches(state.linkChallenge,id))throw Error(linkFlowLabels().scope);
-   if(linkChallengeExpired(state.linkChallenge)){await render();return;}
+   const challenge=state.linkChallenge,scope=challenge?.scope;
+   if(scope?.subject!==subject||!linkChallengeMatches(challenge,id,scope.deployment,scope.property))throw Error(linkFlowLabels().scope);
+   if(linkChallengeExpired(challenge)){await render();return;}
    const sig=form.querySelector('[name=signature_b64]').value.trim();
    if(!/^[A-Za-z0-9_\-+/=]{64,256}$/.test(sig))throw Error(t('badSignature'));
-   data=await postQaLink('challenges/'+state.linkChallenge.challenge_id+'/confirm',{signature_b64:sig});
-   if(!current())return;
-   if(data.hotel_id!==id||data.link_status!=='VERIFIED'||data.subscription_activated!==false)throw Error(linkFlowLabels().scope);
-   state.linkSuccess=true;
+   data=await postQaLink('challenges/'+challenge.challenge_id+'/confirm',{signature_b64:sig});
+   if(!current()||state.linkChallenge!==challenge)return;
+   if(data.hotel_id!==id||data.deployment_id!==scope.deployment||data.property_external_id!==scope.property||data.link_status!=='VERIFIED'||data.subscription_activated!==false)throw Error(linkFlowLabels().scope);
+   state.linkSuccess={subject,hotel:id};
    state.linkChallenge=null;
   }
   await render();
