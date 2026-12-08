@@ -1483,7 +1483,7 @@ function investorPlanLabels(){
 }
 function investorPlanTable(plans,investors=[]){
  const l=investorPlanLabels();
- return plans.length?table([t('investor'),t('skuVersion'),l.capital,l.share,l.bonus,l.hotels,t('status')],plans.map(p=>'<tr><td>'+safe(investors.find(i=>i.id===p.investor_id)?.platform_subject_id||p.investor_id)+'</td><td>'+safe(p.revision)+'</td><td>'+money(p.principal,'KGS')+'</td><td>'+safe(p.share_bps/100)+'%</td><td>'+safe(p.bonus_months)+'</td><td>'+safe((p.hotels||[]).map(h=>h.hotel_name_snapshot).join(', '))+'</td><td>'+safe(l.draft)+'</td></tr>')):empty(t('noData'));
+ return plans.length?table([t('investor'),t('skuVersion'),l.capital,l.share,l.bonus,l.hotels,t('status')],plans.map(p=>'<tr><td>'+safe(investors.find(i=>i.id===p.investor_id)?.platform_subject_id||p.investor_id)+'</td><td>'+safe(p.revision)+'</td><td>'+money(p.principal,'KGS')+'</td><td>'+safe(p.share_bps/100)+'%</td><td>'+safe(p.bonus_months)+'</td><td>'+safe((p.hotels||[]).map(h=>h.hotel_name_snapshot).join(', '))+'</td><td>'+safe(Number(p.test_journal?.received)>0?investorPlanControlLabels().funded:l.draft)+'</td></tr>')):empty(t('noData'));
 }
 function investorJournalLabels(){
  return ({ru:{title:'Инвестиционный журнал QA',note:'Только тестовые операции. Месячная выручка вводится вручную за завершённый месяц, без налогов, внедрения и возвратов. Реальные выплаты не выполняются.',TEST_CONTRIBUTION:'Тестовый взнос',MONTHLY_REVENUE:'Тестовая подписочная выручка',TEST_PAYOUT:'Тестовая выплата',ref:'Основание / номер документа',month:'Месяц',save:'Сохранить операцию',limit:'Лимит выплаты',available:'Доступно в тесте',remaining:'Остаток вклада',bonus:'Бонусные выплаты',bonusPeriod:'Бонусный период',noFunds:'Тестовый взнос не зарегистрирован'},kg:{title:'Инвестициялык QA журналы',note:'Тесттик операциялар гана. Аяктаган айдын жазылуу кирешеси кол менен киргизилет; салыктар, орнотуу жана кайтаруулар кошулбайт. Чыныгы төлөм жүргүзүлбөйт.',TEST_CONTRIBUTION:'Тесттик салым',MONTHLY_REVENUE:'Тесттик жазылуу кирешеси',TEST_PAYOUT:'Тесттик төлөм',ref:'Документтин негизи / номери',month:'Ай',save:'Операцияны сактоо',limit:'Төлөм чеги',available:'Тестте жеткиликтүү',remaining:'Салымдын калдыгы',bonus:'Бонус төлөмдөрү',bonusPeriod:'Бонус мөөнөтү',noFunds:'Тесттик салым катталган жок'},en:{title:'QA investment journal',note:'Synthetic events only. Manually enter completed-month net subscription revenue excluding taxes, setup and refunds. No actual payout is executed.',TEST_CONTRIBUTION:'Test contribution',MONTHLY_REVENUE:'Test subscription revenue',TEST_PAYOUT:'Test payout',ref:'Evidence / document reference',month:'Month',save:'Save event',limit:'Payout limit',available:'Test amount available',remaining:'Principal remaining',bonus:'Bonus payouts',bonusPeriod:'Bonus term',noFunds:'No test contribution recorded'}})[state.lang];
@@ -1535,16 +1535,42 @@ async function saveInvestorFinance(form){
  try{await saveQaCatalogAction('investor-financial-events',{plan_id:form.dataset.plan,expected_revision:Number(form.dataset.revision),action,amount,month_start:action==='TEST_CONTRIBUTION'?null:month+'-01',reference:String(d.get('reference')).trim()});if(form.isConnected)await render();}
  catch(e){if(form.isConnected){status.textContent=e.message;b.disabled=false;}}
 }
+function investorPlanChoices(r){
+ const latest=new Map(),funded=new Set();
+ for(const p of r.plans){
+  if(Number(p.test_journal?.received)>0)funded.add(p.investor_id);
+  if(!latest.has(p.investor_id)||latest.get(p.investor_id).revision<p.revision)latest.set(p.investor_id,p);
+ }
+ const reserved=new Map();
+ for(const [id,p] of latest)for(const h of p.hotels||[])reserved.set(h.hotel_id,id);
+ return {eligible:r.investors.filter(i=>i.status==='ACTIVE'&&!funded.has(i.id)).map(i=>({...i,revision:latest.get(i.id)?.revision||0})),reserved};
+}
+function investorPlanControlLabels(){
+ return ({ru:{unavailable:'Нет активных инвесторов без зарегистрированного тестового вклада или доступных гостиниц.',reserved:'Закреплена за другим инвестором',invalid:'Выберите доступного инвестора и от 1 до 50 незакреплённых за другими инвесторами гостиниц.',funded:'Тестовый вклад зарегистрирован — замена предложения недоступна'},kg:{unavailable:'Тесттик салымы катталбаган активдүү инвесторлор же жеткиликтүү мейманканалар жок.',reserved:'Башка инвесторго бекитилген',invalid:'Жеткиликтүү инвесторду жана башка инвесторго бекитилбеген 1–50 мейманкананы тандаңыз.',funded:'Тесттик салым катталган — сунушту алмаштыруу мүмкүн эмес'},en:{unavailable:'No active investors without a recorded test contribution, or no available hotels.',reserved:'Assigned to another investor',invalid:'Select an eligible investor and 1–50 hotels not assigned to other investors.',funded:'Test contribution recorded — proposal replacement unavailable'}})[state.lang];
+}
+function refreshInvestorPlanHotels(form){
+ const id=form.elements.investor_id.value;
+ for(const box of form.querySelectorAll('input[name=hotel_ids]')){
+  box.disabled=Boolean(box.dataset.reservedBy&&box.dataset.reservedBy!==id);
+  if(box.disabled)box.checked=false;
+  const label=box.closest('label');
+  if(label)label.title=box.disabled?investorPlanControlLabels().reserved:'';
+ }
+}
 async function investorPlanAdminPanel(){
- const l=investorPlanLabels(),r=await api('/v1/platform/investor-plans'),active=r.investors.filter(i=>i.status==='ACTIVE');
- const form=active.length&&r.hotels.length?'<form id="investor-plan-form" class="admin-form"><label>'+safe(t('investor'))+'<select name="investor_id">'+active.map(i=>'<option value="'+safe(i.id)+'" data-revision="'+safe(Math.max(0,...r.plans.filter(p=>p.investor_id===i.id).map(p=>p.revision)))+'">'+safe(i.platform_subject_id)+'</option>').join('')+'</select></label><label>'+safe(l.capital)+'<select name="principal_kg">'+[[150000,25],[250000,35],[400000,50]].map(([v,share])=>'<option value="'+v+'">'+money(v,'KGS')+' · '+share+'%</option>').join('')+'</select></label><fieldset><legend>'+safe(l.hotels)+'</legend>'+r.hotels.map(h=>'<label class="check-row"><input type="checkbox" name="hotel_ids" value="'+safe(h.id)+'">'+safe(h.display_name)+'</label>').join('')+'</fieldset><button type="submit" class="primary">'+safe(l.create)+'</button><div role="status"></div></form>':'';
+ const l=investorPlanLabels(),r=await api('/v1/platform/investor-plans'),{eligible:active,reserved}=investorPlanChoices(r);
+ const first=active[0]?.id;
+ const form=active.length&&r.hotels.length?'<form id="investor-plan-form" class="admin-form"><label>'+safe(t('investor'))+'<select name="investor_id">'+active.map(i=>'<option value="'+safe(i.id)+'" data-revision="'+safe(i.revision)+'">'+safe(i.platform_subject_id)+'</option>').join('')+'</select></label><label>'+safe(l.capital)+'<select name="principal_kg">'+[[150000,25],[250000,35],[400000,50]].map(([v,share])=>'<option value="'+v+'">'+money(v,'KGS')+' · '+share+'%</option>').join('')+'</select></label><fieldset><legend>'+safe(l.hotels)+'</legend>'+r.hotels.map(h=>{const owner=reserved.get(h.id)||'',blocked=Boolean(owner&&owner!==first);return '<label class="check-row"'+(blocked?' title="'+safe(investorPlanControlLabels().reserved)+'"':'')+'><input type="checkbox" name="hotel_ids" value="'+safe(h.id)+'" data-reserved-by="'+safe(owner)+'"'+(blocked?' disabled':'')+'>'+safe(h.display_name)+'</label>';}).join('')+'</fieldset><button type="submit" class="primary">'+safe(l.create)+'</button><div role="status"></div></form>':info(investorPlanControlLabels().unavailable,'info');
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+investorPlanTable(r.plans,r.investors)+'</section>'+investmentProjectionPanel(r.plans,true)+investorJournalPanel(r.plans,true,r.investors);
 }
 async function saveInvestorPlan(form){
- const l=investorPlanLabels(),d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),hotel_ids=d.getAll('hotel_ids');
- if(!hotel_ids.length||hotel_ids.length>50){status.textContent=l.choose;return;}
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]');
+ if(b.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN')return;
+ const d=new FormData(form),id=String(d.get('investor_id')),hotel_ids=d.getAll('hotel_ids'),option=form.elements.investor_id.selectedOptions[0],revision=Number(option?.dataset.revision),principal=Number(d.get('principal_kg'));
+ const allowed=new Set([...form.querySelectorAll('input[name=hotel_ids]')].filter(x=>!x.disabled&&(!x.dataset.reservedBy||x.dataset.reservedBy===id)).map(x=>x.value));
+ if(!option||option.value!==id||!Number.isInteger(revision)||revision<0||revision>2147483646||![150000,250000,400000].includes(principal)||!hotel_ids.length||hotel_ids.length>50||new Set(hotel_ids).size!==hotel_ids.length||hotel_ids.some(h=>!allowed.has(h))){status.textContent=investorPlanControlLabels().invalid;return;}
  b.disabled=true;
- try{await saveQaCatalogAction('investor-plans',{investor_id:String(d.get('investor_id')),expected_revision:Number(form.elements.investor_id.selectedOptions[0].dataset.revision),principal_kg:Number(d.get('principal_kg')),hotel_ids});await render();}catch(e){status.textContent=e.message;b.disabled=false;}
+ try{await saveQaCatalogAction('investor-plans',{investor_id:id,expected_revision:revision,principal_kg:principal,hotel_ids});if(form.isConnected)await render();}catch(e){if(form.isConnected){status.textContent=e.message;b.disabled=false;}}
 }
 function projectionLabels(){
  return ({ru:{title:'Прогноз возврата инвестиции',note:'Сценарий: постоянная ежемесячная выручка закреплённых гостиниц без налогов и возвратов, выплаты в конце месяца. Не подтверждённые выплаты. Горизонт 120 месяцев.',revenue:'Подписочная выручка в месяц (сом)',start:'Месяц начала сценария',elapsed:'Месяцев прошло',calculate:'Рассчитать',monthly:'Доля в месяц',repaid:'Прогноз возврата',remaining:'Прогноз остатка вклада',bonus:'Прогноз бонусного дохода',total:'Всего по сценарию',date:'Предполагаемый возврат вклада',bonusPeriod:'Бонусный период (конец не включён)',RETURN:'Возврат вклада',BONUS:'Бонусный период',ENDED:'Сценарий завершён',unknown:'За пределами горизонта / не определено'},kg:{title:'Инвестицияны кайтаруу болжолу',note:'Сценарий: бекитилген мейманканалардын туруктуу айлык кирешеси, салыктарсыз жана кайтарууларсыз, айдын аягында төлөм. Ырасталган төлөм эмес. 120 ай.',revenue:'Айлык жазылуу кирешеси (сом)',start:'Сценарий башталган ай',elapsed:'Өткөн айлар',calculate:'Эсептөө',monthly:'Айлык үлүш',repaid:'Кайтаруу болжолу',remaining:'Салымдын калган суммасы',bonus:'Бонус кирешесинин болжолу',total:'Сценарий боюнча жалпы сумма',date:'Салым кайтарылуучу болжолдуу күн',bonusPeriod:'Бонус мөөнөтү (аягы кирбейт)',RETURN:'Салымды кайтаруу',BONUS:'Бонус мөөнөтү',ENDED:'Сценарий аяктады',unknown:'Мөөнөттөн тышкары / белгисиз'},en:{title:'Investment repayment forecast',note:'Scenario: constant monthly assigned-hotel subscription revenue excluding taxes and refunds, paid at month end. No verified payouts. 120-month horizon.',revenue:'Monthly subscription revenue (KGS)',start:'Scenario start month',elapsed:'Months elapsed',calculate:'Calculate',monthly:'Monthly share',repaid:'Projected principal repaid',remaining:'Projected principal remaining',bonus:'Projected bonus income',total:'Scenario total',date:'Estimated repayment date',bonusPeriod:'Bonus term (end exclusive)',RETURN:'Principal repayment',BONUS:'Bonus period',ENDED:'Scenario ended',unknown:'Outside horizon / unknown'}})[state.lang];
@@ -1816,6 +1842,8 @@ main.addEventListener('click',e=>{
 });
 main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;filterHotelRows();}});
 main.addEventListener('change',e=>{
+ const investorForm=e.target.closest('#investor-plan-form');
+ if(investorForm&&e.target.name==='investor_id'){refreshInvestorPlanHotels(investorForm);return;}
  const lifecycle=e.target.closest('.qa-lifecycle-form');
  if(lifecycle&&e.target.name==='action'){const grace=e.target.value==='GRACE',field=lifecycle.querySelector('[data-grace-field]'),input=lifecycle.elements.grace_end_exclusive;field.hidden=!grace;input.disabled=!grace;input.required=grace;if(!grace)input.value='';return;}
  if(e.target.hasAttribute('data-invoice-registry-hotel')){state.invoiceRegistryHotel=e.target.value;render();return;}

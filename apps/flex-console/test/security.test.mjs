@@ -551,3 +551,14 @@ test('partner contract actions and proposal revision reflect the loaded commerci
  assert.doesNotMatch(save,/await api\(/);
  assert.match(save,/expected_revision:revision/);
 });
+
+test('investor plan choices preserve funded history and reserve hotels only from current versions',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function investorPlanChoices('),src.indexOf('async function investorPlanAdminPanel('));
+ const {choices,refresh}=vm.runInNewContext(code+';({choices:investorPlanChoices,refresh:refreshInvestorPlanHotels})',{state:{lang:'en'}});
+ const plan=(id,revision,hotels,received=0)=>({investor_id:id,revision,hotels:hotels.map(h=>({hotel_id:h})),test_journal:{received}});
+ const r={investors:[{id:'A',status:'ACTIVE'},{id:'B',status:'ACTIVE'},{id:'C',status:'INACTIVE'},{id:'D',status:'ACTIVE'}],plans:[plan('A',1,['old'],150000),plan('A',2,['one']),plan('B',1,['two']),plan('B',2,['three']),plan('C',1,['four'])]};
+ const x=choices(r);assert.equal(x.eligible.map(i=>i.id+':'+i.revision).join(','),'B:2,D:0');assert.equal(x.reserved.get('one'),'A');assert.equal(x.reserved.get('three'),'B');assert.equal(x.reserved.get('four'),'C');assert.equal(x.reserved.has('old'),false);assert.equal(x.reserved.has('two'),false);
+ const boxes=[{value:'one',dataset:{reservedBy:'A'},checked:true},{value:'three',dataset:{reservedBy:'B'},checked:true},{value:'free',dataset:{reservedBy:''},checked:true}].map(x=>({...x,closest:()=>({})}));
+ const form={elements:{investor_id:{value:'B'}},querySelectorAll:()=>boxes};refresh(form);assert.equal(boxes[0].disabled,true);assert.equal(boxes[0].checked,false);assert.equal(boxes[1].disabled,false);assert.equal(boxes[2].disabled,false);form.elements.investor_id.value='D';refresh(form);assert.equal(boxes[1].disabled,true);assert.equal(boxes[1].checked,false);assert.equal(boxes[2].checked,true);
+});
