@@ -245,16 +245,6 @@ jobs:
           export PATH="$HOME/.maestro/bin:$PATH"
           maestro --version
           for role in owner reception cook waiter; do
-            # iOS accessibility snapshots expose the visible role label rather
-            # than the React Native testID on this simulator. Keep actual taps
-            # and the post-navigation assertion mandatory.
-            case "$role" in
-              owner) selector='text: "Owner"' ;;
-              reception) selector='text: "Reception"' ;;
-              cook) selector='text: "Cook"' ;;
-              waiter) selector='text: "Waiter"' ;;
-              *) echo 'UNEXPECTED_DEMO_ROLE'; exit 1 ;;
-            esac
             cat > /tmp/marina-native-demo.yaml <<EOF
           appId: kg.go.ms.staff
           ---
@@ -263,12 +253,12 @@ jobs:
               clearKeychain: true
           - scrollUntilVisible:
               element:
-                $selector
+                id: "connect-demo-$role"
               direction: DOWN
               timeout: 60000
               visibilityPercentage: 30
           - tapOn:
-              $selector
+              id: "connect-demo-$role"
           - extendedWaitUntil:
               visible: ".*DEMO.*"
               timeout: 30000

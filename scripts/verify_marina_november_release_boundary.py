@@ -59,7 +59,7 @@ APPROVED_NATIVE_QA_BLOBS = {
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
-    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "d32256d16d151ee3bcda1ec9808f51e90119dce9",
+    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "fa53bbcadfa2f536eda8af598210de8832263cad",
     "scripts/design/fl2-android-maestro-demo.sh": "b4372aa0fcb965a3d9337d86c2f4faf96db700c3",
     "scripts/design/fl2-native-live-role.yaml": "7bee19e1cc24b570a21bee7586577c9e00ed3c72",
     "scripts/design/fl2-native-live-dashboard.yaml": "51d2207ff63287cbb5f77dd3f02a5a0d2e254fa6",
@@ -76,6 +76,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    ".github/workflows/management-final-acceptance-ci.yml": "08704ae7cae334ed1abeb790c3d14240df239cdb",
     "apps/web/components/GuestConciergeRuntime.tsx": "3030228bf9c5b736df176903329a0e78e277c15e",
     "scripts/test_marina_staff_workspace.cjs": "c83e72efa19577e792af28f0f1ccbcfb502873aa",
     "apps/staff/components/StaffShiftV2.tsx": "cd473068eb5e7abeadfc31f988cffef20c20ad60",
