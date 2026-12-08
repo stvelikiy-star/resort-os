@@ -16,7 +16,7 @@ jest.mock('../src/lib/storage', () => ({
   removeDurableItem: async (key: string) => { mockRecords.delete(key); },
 }));
 
-const grid = { rooms: [{ id: 'room-1', code: 'M-101', operational_state: 'READY', blocks: [] }] };
+const grid = { rooms: [{ id: 'room-1', code: 'M-101', operational_state: 'READY', blocks: [] as { start: string; end: string; reservation_id: string }[] }] };
 const preview = {
   room: { id: 'room-1', code: 'M-101' }, check_in: '2026-11-07', check_out: '2026-11-08', nights: 1, can_commit: true, conflicts: [],
   pricing: { source: 'CORE_RATE', sellable: true, total_kgs: 5000, discount_percent: null },
@@ -98,6 +98,25 @@ describe('RECEPTION booking access', () => {
       expect(payload).not.toHaveProperty(forbidden);
     }
     await waitFor(() => view.getByText(/B-1/));
+  });
+
+  it('refreshes same-date availability when creating another booking', async () => {
+    const alert = confirmAlert();
+    const view = await render(screen());
+    await fillAndPreview(view);
+    await fireEvent.press(view.getByTestId('booking-commit'));
+    await alert.press();
+
+    const occupied = { ...grid.rooms[0], blocks: [
+      { start: preview.check_in, end: preview.check_out, reservation_id: 'res-1' },
+    ] };
+    mockModules.pmsGrid.mockImplementation(async () => ({
+      rooms: [occupied, { ...grid.rooms[0], id: 'room-2', code: 'M-102' }],
+    }));
+    await fireEvent.press(await view.findByTestId('booking-create-another'));
+    await waitFor(() => expect(view.getByTestId('booking-room-room-2')).toBeEnabled());
+    expect(view.getByTestId('booking-room-room-1')).toBeDisabled();
+    expect(mockModules.pmsGrid).toHaveBeenLastCalledWith(preview.check_in, preview.check_out);
   });
 
   it('does not create a second booking when commit is pressed twice', async () => {
