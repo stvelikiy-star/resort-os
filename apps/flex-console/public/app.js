@@ -1162,7 +1162,10 @@ function contractBalancesLabels(){
  return ({ru:{title:'Расчёты по договорам · QA',note:'Остатки по каждому подтверждённому договору, включая предыдущие периоды. Это не реальные обязательства к оплате. Суммы разных договоров не зачитываются автоматически.',open:'Открыть журнал',loading:'Загрузка журнала…',saved:'Операция сохранена',scope:'Журнал не соответствует выбранному договору. Откройте его заново.',busy:'Дождитесь завершения текущей операции.'},kg:{title:'Келишимдер боюнча эсептешүүлөр · QA',note:'Ар бир ырасталган келишимдин, анын ичинде мурунку мөөнөттөрдүн калдыктары. Бул чыныгы төлөм милдеттенмелери эмес. Ар башка келишимдердин суммалары автоматтык эсепке алынбайт.',open:'Журналды ачуу',loading:'Журнал жүктөлүүдө…',saved:'Операция сакталды',scope:'Журнал тандалган келишимге туура келбейт. Кайра ачыңыз.',busy:'Учурдагы операциянын аякташын күтүңүз.'},en:{title:'Agreement balances · QA',note:'Balances for each accepted agreement, including previous terms. These are not real amounts payable. Balances are not automatically transferred across agreements.',open:'Open journal',loading:'Loading journal…',saved:'Operation saved',scope:'Journal does not match the selected agreement. Reopen it.',busy:'Finish the current operation first.'}})[state.lang];
 }
 async function contractBalancesPanel(hotel){
- const l=contractBalancesLabels(),m=simulationLabels(),f=financeBreakdownLabels(),rows=(await api('/v1/platform/subscription-plans?hotel_id='+hotel)).filter(x=>x.hotel_id===hotel&&x.customer_acceptance_state==='ACCEPTED'&&x.test_finance);
+ const l=contractBalancesLabels(),m=simulationLabels(),f=financeBreakdownLabels(),data=await api('/v1/platform/subscription-plans?hotel_id='+hotel);
+ if(state.hotelId!==hotel)return '';
+ if(!Array.isArray(data)||data.some(x=>x.hotel_id!==hotel))throw Error(l.scope);
+ const rows=data.filter(x=>x.customer_acceptance_state==='ACCEPTED'&&x.test_finance);
  const amounts=['net_simulated_cash','outstanding','credit'];
  return '<section class="panel" data-contract-balances-hotel="'+safe(hotel)+'"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.length?table([t('packageType'),t('period'),f.subscription,f.implementation,m.cash,m.debt,m.credit,t('actions')],rows.map(x=>'<tr data-contract-balance-agreement="'+safe(x.agreement_id)+'"><td>'+safe(packageKindLabel(x.package_kind))+' · v'+safe(x.version)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td>'+amounts.map(k=>'<td data-contract-balance="'+k+'">'+money(x.test_finance[k],'KGS')+'</td>').join('')+'<td><button type="button" class="outline" data-open-contract-journal="'+safe(x.agreement_id)+'">'+safe(l.open)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
@@ -1176,7 +1179,9 @@ function updateContractBalance(snapshot){
 }
 async function selectContractJournal(button){
  const form=main.querySelector('#synthetic-journal-open'),agreement=button.dataset.openContractJournal;
- if(!form||form.dataset.hotel!==state.hotelId||form.dataset.saving==='true'||![...form.elements.agreement_id.options].some(x=>x.value===agreement))return;
+ if(!form||form.dataset.hotel!==state.hotelId)return;
+ if(form.dataset.saving==='true'){form.querySelector('[role=status]').textContent=contractBalancesLabels().busy;return;}
+ if(![...form.elements.agreement_id.options].some(x=>x.value===agreement)){form.querySelector('[role=status]').textContent=contractBalancesLabels().scope;return;}
  form.elements.agreement_id.value=agreement;await openSyntheticJournal(form);
  if(form.isConnected&&form.elements.agreement_id.value===agreement)form.scrollIntoView({block:'start',behavior:'smooth'});
 }
@@ -1217,7 +1222,7 @@ function refreshJournalOperation(form){
 function renderSyntheticJournal(container,r){
  const l=journalLabels(),m=simulationLabels(),jl=historicalJournalLabels();
  const payments=r.events.filter(e=>e.kind==='PAYMENT'),fl=financeBreakdownLabels();
- container.dataset.journalExport=JSON.stringify({agreement:r.agreement_id,events:r.events});
+ container.dataset.journalExport=JSON.stringify({hotel:r.hotel_id,agreement:r.agreement_id,events:r.events});
  container.dataset.outstanding=String(r.outstanding);
  container.innerHTML='<div class="grid two">'+kv(l.state,r.test_balance_state==='TEST_SETTLED'?l.settled:l.due)+kv(m.cash,money(r.net_simulated_cash,'KGS'))+kv(m.debt,money(r.outstanding,'KGS'))+kv(m.credit,money(r.credit,'KGS'))+kv(m.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+'<button type="button" class="outline" data-journal-export>'+safe(invoiceRegistryLabels().journal)+'</button>'+
  table([l.id,m.kind,m.amount,l.source,jl.date,jl.actor],r.events.map(e=>'<tr><td>'+safe(e.event_id)+'</td><td>'+safe(journalOperationLabel(e.kind))+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.payment_id||'—')+'</td><td>'+safe(date(e.created_at))+'</td><td>'+safe(e.created_by||'—')+'</td></tr>'))+
@@ -1396,6 +1401,8 @@ async function hotelWorkflowPanel(hotelId){
 }
 async function openHotelWorkflow(button,tab){
  const hotel=state.hotelId,agreement=tab==='finance'?button.dataset.workflowJournal:button.dataset.workflowPlan;
+ const pending=main.querySelector('#synthetic-journal-open');
+ if(pending?.dataset.saving==='true'){pending.querySelector('[role=status]').textContent=contractBalancesLabels().busy;return;}
  state.hotelTab=tab;state.view='hotel';state.agreementOffer=null;
  await render();
  if(state.hotelId!==hotel||state.hotelTab!==tab)return;
@@ -1838,7 +1845,10 @@ main.addEventListener('click',e=>{
  }
  if(b.hasAttribute('data-invoice-registry-export')){exportInvoiceRegistry(b.closest('.invoice-registry'));return;}
  if(b.hasAttribute('data-journal-export')){
-  const block=b.closest('.journal-result'),data=JSON.parse(block.dataset.journalExport),jl=historicalJournalLabels(),l=journalLabels(),m=simulationLabels();
+  const block=b.closest('.journal-result'),form=b.closest('#synthetic-journal-open');
+  if(!form||!block?.dataset.journalExport||form.dataset.hotel!==state.hotelId)return;
+  const data=JSON.parse(block.dataset.journalExport),jl=historicalJournalLabels(),l=journalLabels(),m=simulationLabels();
+  if(data.hotel!==state.hotelId||data.agreement!==form.elements.agreement_id.value||form.dataset.saving==='true'){form.querySelector('[role=status]').textContent=form.dataset.saving==='true'?contractBalancesLabels().busy:contractBalancesLabels().scope;return;}
   saveCsv('FLEX-QA-journal-'+data.agreement,['Sequence',l.id,m.kind,m.amount,l.source,jl.date,jl.actor],data.events.map(e=>[e.sequence,e.event_id,journalOperationLabel(e.kind),e.amount,e.payment_id,e.created_at,e.created_by]));return;
  }
  if(b.hasAttribute('data-agreement-document')){downloadAgreementTerms(b);return;}
