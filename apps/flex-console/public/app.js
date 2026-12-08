@@ -817,12 +817,14 @@ function customerAcceptanceLabels(){
  return ({ru:{title:'Подтверждение условий',accept:'Подтвердить условия',check:'Я ознакомился с указанными условиями и принимаю их. Это не юридическая подпись.',accepted:'Условия подтверждены клиентом',note:'Подтверждение не активирует подписку и не создаёт платёж.',setup:'Внедрение',modules:'Модули'},kg:{title:'Шарттарды ырастоо',accept:'Шарттарды ырастоо',check:'Көрсөтүлгөн шарттарды окуп, кабыл алдым. Бул юридикалык кол тамга эмес.',accepted:'Кардар шарттарды ырастаган',note:'Ырастоо жазылууну иштетпейт жана төлөм түзбөйт.',setup:'Орнотуу',modules:'Модулдар'},en:{title:'Confirm commercial terms',accept:'Accept terms',check:'I have reviewed and accept the displayed terms. This is not a legal signature.',accepted:'Customer accepted terms',note:'Acceptance does not activate a subscription or create a payment.',setup:'Implementation',modules:'Modules'}})[state.lang];
 }
 async function customerAcceptancePanel(){
- const l=customerAcceptanceLabels(),rows=await api('/v1/platform/customer-agreement-acceptances?hotel_id='+state.hotelId);
+ const hotelId=state.hotelId,l=customerAcceptanceLabels(),rows=await api('/v1/platform/customer-agreement-acceptances?hotel_id='+hotelId);
+ if(state.hotelId!==hotelId)return '';
+ if(rows.some(a=>a.hotel_id!==hotelId))throw Error(contractBalancesLabels().scope);
  const details=({ru:{term:'Срок, месяцев',monthly:'Цена в месяц',tax:'Налоги',taxPending:'Не рассчитаны',waiting:'Нет согласованных предложений для подтверждения. Обратитесь к администратору FLEX.'},kg:{term:'Мөөнөт, ай',monthly:'Айлык баа',tax:'Салыктар',taxPending:'Эсептелген эмес',waiting:'Ырастоо үчүн макулдашылган сунуштар жок. FLEX администраторуна кайрылыңыз.'},en:{term:'Term, months',monthly:'Monthly price',tax:'Taxes',taxPending:'Not calculated',waiting:'No internally approved offers to accept. Contact your FLEX administrator.'}})[state.lang];
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(rows.length?rows.map(a=>{
  const p=a.terms||{};
  return '<section class="panel"><h3>'+safe(p.package_kind)+' · v'+safe(a.version)+'</h3><div class="grid two">'+kv(t('period'),p.period_start+' — '+p.period_end_exclusive)+kv(t('total'),money(p.subscription_term_total,'KGS'))+kv(l.setup,money(p.implementation_total,'KGS'))+kv(t('packageDiscount'),String(p.discount_pct)+'%')+kv(details.term,String(p.term_months??'—'))+kv(details.tax,p.tax_status==='NOT_CALCULATED'?details.taxPending:String(p.tax_status??'—'))+'</div><h4>'+safe(l.modules)+'</h4>'+((p.items||[]).length?table([l.modules,details.monthly],p.items.map(x=>'<tr><td>'+safe(x.sku)+'</td><td>'+money(x.monthly_price,x.currency||p.currency||'KGS')+'</td></tr>')):empty(t('noData')))+
- (a.accepted_at?'<p>'+safe(l.accepted)+' · '+safe(date(a.accepted_at))+'</p>':'<form class="customer-acceptance-form"><input type="hidden" name="agreement_id" value="'+safe(a.agreement_id)+'"><input type="hidden" name="terms_digest" value="'+safe(a.terms_digest)+'"><label class="check-row"><input type="checkbox" name="acknowledged" required>'+safe(l.check)+'</label><button type="submit" class="primary">'+safe(l.accept)+'</button><div role="status"></div></form>')+'</section>';
+ (a.accepted_at?'<p>'+safe(l.accepted)+' · '+safe(date(a.accepted_at))+'</p>':'<form class="customer-acceptance-form" data-hotel-id="'+safe(hotelId)+'"><input type="hidden" name="agreement_id" value="'+safe(a.agreement_id)+'"><input type="hidden" name="terms_digest" value="'+safe(a.terms_digest)+'"><label class="check-row"><input type="checkbox" name="acknowledged" required>'+safe(l.check)+'</label><button type="submit" class="primary">'+safe(l.accept)+'</button><div role="status"></div></form>')+'</section>';
  }).join(''):empty(details.waiting))+'</section>';
 }
 function approvalLabels(){
@@ -1026,8 +1028,8 @@ async function submitCustomerOperation(form,kind){
  const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
  button.disabled=true;
  try{
-  const hotelId=kind==='customer-profile'?form.dataset.hotelId:state.hotelId;
-  if(!hotelId||hotelId!==state.hotelId)throw Error(t('noSelected'));
+  const hotelId=['customer-profile','customer-agreement-acceptances'].includes(kind)?form.dataset.hotelId:state.hotelId;
+  if(!form.isConnected||!hotelId||hotelId!==state.hotelId)throw Error(t('noSelected'));
   const payload={...Object.fromEntries(d),hotel_id:hotelId};
   if(kind==='customer-profile')payload.expected_version=Number(payload.expected_version);
   if(['agreement-internal-approvals','customer-agreement-acceptances'].includes(kind))payload.acknowledged=d.has('acknowledged');
@@ -1110,6 +1112,7 @@ function refreshJournalOperation(form){
  for(const option of source.options){
   const eligible=!option.value||(kind!=='PAYMENT'&&Number(kind==='REFUND'?option.dataset.refundable:option.dataset.credit)>0);
   option.hidden=!eligible;option.disabled=!eligible;
+  if(option.value){const l=financeBreakdownLabels(),credit=kind==='CREDIT_APPLY';option.textContent=option.value+' · '+(credit?l.credit:l.refundable)+': '+money(credit?option.dataset.credit:option.dataset.refundable,'KGS');}
  }
  if(kind==='PAYMENT'||source.selectedOptions[0]?.disabled)source.value='';
  source.disabled=kind==='PAYMENT';
