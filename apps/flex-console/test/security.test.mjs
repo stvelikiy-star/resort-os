@@ -439,3 +439,17 @@ test('SUPER_ADMIN hotel registry loads all pages and fails closed on duplicate r
  context.api=async()=>records.slice(0,100);
  await assert.rejects(load(),/error/);
 });
+
+test('agent assignment is bound to its original hotel and ignores stale submits',async()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const fragment=source.slice(source.indexOf('async function saveAgentAssignment(form){'),source.indexOf('function employmentLabels(){'));
+ const state={hotelId:'A',me:{role:'SUPER_ADMIN'}},button={disabled:false},status={textContent:''},requests=[];
+ const form={dataset:{hotel:'A'},isConnected:true,querySelector:s=>s==='button'?button:status};
+ let renders=0;
+ const context={state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class {get(k){return {agent_id:'agent',expected_revision:'1',action:'ASSIGN'}[k];}},saveQaCatalogAction:async(k,v)=>{requests.push([k,v]);state.hotelId='B';},render:async()=>{renders++;}};
+ const save=vm.runInNewContext('('+fragment.trim()+')',context);
+ state.hotelId='B';await save(form);assert.equal(requests.length,0);assert.equal(status.textContent,'scope');
+ state.hotelId='A';state.me.role='HOTEL_OWNER';await save(form);assert.equal(requests.length,0);
+ state.me.role='SUPER_ADMIN';await save(form);assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(renders,0);
+ state.hotelId='A';await save(form);assert.equal(requests.length,1);
+});
