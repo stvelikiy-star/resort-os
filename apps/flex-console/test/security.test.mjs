@@ -603,3 +603,24 @@ test('profile forms use shared responsive layout and theme controls maintain rea
  for(const [fg,bg] of [['0b1f2a','14b8a6'],['0b1f2a','0f9b8f'],['ffffff','0f766e'],['ffffff','115e59']])assert.ok(contrast(fg,bg)>=4.5,fg+'/'+bg);
  assert.doesNotMatch(css,/\.identity-card \.primary[^{}]*\{[^}]*color:#fff/);
 });
+
+test('financial QA freeze and provenance are explicit and localized in every financial cabinet',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const state={lang:'ru'};
+ const code=src.slice(src.indexOf('function frozenFinanceBadge('),src.indexOf('function billingHold('));
+ const {badge,provenance}=vm.runInNewContext(code+';({badge:frozenFinanceBadge,provenance:qaFinancialProvenance})',{state,safe:String,t:k=>({ru:{frozen:'Заморожено',footerFrozen:'Платежи отключены'},kg:{frozen:'Тоңдурулган',footerFrozen:'Төлөмдөр өчүрүлгөн'},en:{frozen:'Frozen',footerFrozen:'Payments disabled'}})[state.lang][k]});
+ const translations=new Set();
+ for(const lang of ['ru','kg','en']){
+  state.lang=lang;assert.match(badge(),/class="financial-freeze"/);assert.match(badge(),/class="frozen-badge"/);assert.doesNotMatch(badge(),/undefined/);
+  const message=provenance('QA_ONLY_NOT_BANK_RECONCILED');translations.add(message);
+  assert.doesNotMatch(message,/QA_ONLY_NOT_BANK_RECONCILED/);
+  assert.notEqual(provenance('QA_ONLY'),message);
+  assert.notEqual(provenance('unknown'),message);
+ }
+ assert.equal(translations.size,3);
+ for(const name of ['billingHold','obligations','earnings','partner']){
+  const i=src.indexOf('function '+name+'(');assert.ok(i>=0,name);
+  assert.match(src.slice(i,i+950),/frozenFinanceBadge\(\)/,name);
+ }
+ assert.match(src,/const invoicesInfo=[^\n]*frozenFinanceBadge\(\)/);
+});

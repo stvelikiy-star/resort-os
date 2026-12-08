@@ -584,8 +584,15 @@ async function submitAdminForm(form,kind){
  finally{delete form.dataset.saving;if(form.id==='subscription-draft-form')refreshDraftEstimate(form);else button.disabled=false;}
 }
 
+function frozenFinanceBadge(){
+ return '<p class="financial-freeze"><span class="frozen-badge">'+safe(t('frozen'))+'</span> '+safe(t('footerFrozen'))+'</p>';
+}
+function qaFinancialProvenance(code='QA_ONLY'){
+ const l=({ru:{qa:'Данные тестовой среды QA.',unreconciled:'Данные QA не сверены с банковскими операциями.',unknown:'Источник финансовых данных не подтверждён.'},kg:{qa:'QA сыноо чөйрөсүнүн маалыматтары.',unreconciled:'QA маалыматтары банк операциялары менен салыштырылган жок.',unknown:'Каржы маалыматтарынын булагы ырасталган жок.'},en:{qa:'QA test environment data.',unreconciled:'QA data has not been reconciled with bank transactions.',unknown:'Financial data source is unverified.'}})[state.lang];
+ return code==='QA_ONLY_NOT_BANK_RECONCILED'?l.unreconciled:code==='QA_ONLY'?l.qa:l.unknown;
+}
 function billingHold(){
- return heading('BILLING',t('billingHold'))+info(t('billingHold'),'info');
+ return heading('BILLING',t('billingHold'))+frozenFinanceBadge()+info(t('billingHold'),'info');
 }
 const profileCopy={
  ru:{title:'Мой профиль',name:'Имя и фамилия',email:'Электронная почта',role:'Роль',save:'Сохранить имя',saved:'Имя сохранено',failed:'Не удалось сохранить имя',unavailable:'Сессия недоступна. Войдите снова.',security:'Безопасность аккаунта',"newEmail": "Новая почта", "changeEmail": "Изменить почту", "checkInbox": "Проверьте новый почтовый ящик для подтверждения.", "currentPassword": "Текущий пароль", "newPassword": "Новый пароль", "changePassword": "Изменить пароль", "accountError": "Не удалось сохранить изменение. Проверьте данные."},
@@ -1444,7 +1451,7 @@ async function hotelDetail(){
   (subscription?'<div class="grid three">'+kv(t('periodStart'),date(subscription.period_start))+
   kv(t('periodEnd'),date(subscription.period_end))+kv(t('grace'),date(subscription.grace_until))+
   '</div>':empty(t('noSubscription')))+'</section>';
- const invoicesInfo='<section class="panel"><h2>'+safe(t('invoices'))+'</h2>'+
+ const invoicesInfo='<section class="panel"><h2>'+safe(t('invoices'))+'</h2>'+frozenFinanceBadge()+
   (invoices?.length?table([t('invoice'),t('status'),t('total'),t('due')],invoices.map(i=>
    '<tr><td>'+safe(i.number||i.id)+'</td><td><span class="chip">'+safe(i.status)+
    '</span></td><td>'+money(i.total,i.currency)+'</td><td>'+safe(date(i.due_at))+'</td></tr>')):
@@ -1491,7 +1498,7 @@ async function catalog(){
  return heading(t('features'),t('helpQa'))+toolbar()+'<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+metric(t('currency'),'KGS')+'</div>'+
  '<section class="panel">'+(items.length?table([t('sku'),t('features'),t('price'),t('status')],items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td><td>'+money(i.monthly_list_price,i.currency)+'</td><td><span class="chip">v'+safe(i.price_version)+'</span></td></tr>')):empty(t('noCatalog')))+'</section>';
 }
-function earningsSummary(o){return (o.groups?.length?table([t('groups'),t('gross'),t('refunds'),t('net')],o.groups.map(g=>'<tr><td>'+safe(g.role)+'</td><td>'+money(g.accrued_gross_kg)+'</td><td>'+money(g.reversed_kg)+'</td><td>'+money(g.net_accrued_kg)+'</td></tr>')):empty(t('noPartners')))+info('QA_ONLY_NOT_BANK_RECONCILED','info')}
+function earningsSummary(o){return (o.groups?.length?table([t('groups'),t('gross'),t('refunds'),t('net')],o.groups.map(g=>'<tr><td>'+safe(g.role)+'</td><td>'+money(g.accrued_gross_kg)+'</td><td>'+money(g.reversed_kg)+'</td><td>'+money(g.net_accrued_kg)+'</td></tr>')):empty(t('noPartners')))+info(qaFinancialProvenance('QA_ONLY_NOT_BANK_RECONCILED'),'info')}
 function investorPlanLabels(){
  return ({ru:{title:'Инвестиционные предложения',create:'Сохранить новую версию',capital:'Сумма вклада по предложению',share:'Доля подписочной выручки',bonus:'Дополнительный срок после возврата (мес.)',hotels:'Гостиницы по предложению',note:'Черновик условий, не подписанный договор. Проценты только от подписочной выручки закреплённых гостиниц. Получение вклада и возврат средств не подтверждены.',received:'Получение вклада',repaid:'Возврат вклада',unknown:'Не подтверждено',choose:'Выберите гостиницы',draft:'Черновик'},kg:{title:'Инвестициялык сунуштар',create:'Жаңы версияны сактоо',capital:'Сунуштагы салымдын суммасы',share:'Жазылуу кирешесинин үлүшү',bonus:'Салым кайтарылгандан кийинки кошумча мөөнөт (ай)',hotels:'Сунуштагы мейманканалар',note:'Бул шарттардын долбоору, кол коюлган келишим эмес. Үлүш бекитилген мейманканалардын жазылуу кирешесинен гана. Салым жана кайтарым ырасталган жок.',received:'Салымдын түшүшү',repaid:'Салымды кайтаруу',unknown:'Ырасталган жок',choose:'Мейманканаларды тандаңыз',draft:'Долбоор'},en:{title:'Investment proposals',create:'Save new version',capital:'Proposed principal',share:'Share of subscription revenue',bonus:'Additional term after repayment (months)',hotels:'Hotels in proposal',note:'Draft terms, not a signed contract. Share applies only to subscription revenue from assigned hotels. Principal receipt and repayment are unverified.',received:'Principal received',repaid:'Principal repaid',unknown:'Not verified',choose:'Select hotels',draft:'Draft'}})[state.lang];
 }
@@ -1736,9 +1743,9 @@ async function savePartnerProposal(form){
 }
 async function partner(){
  const l=partnerProposalLabels(),r=await api('/v1/partner/me/proposals');
- return heading(l.title,t('helpQa'))+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[],false,r.contract_events||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
+ return heading(l.title,t('helpQa'))+frozenFinanceBadge()+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[],false,r.contract_events||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
 }
-async function obligations(){const r=await api('/v1/platform/partner-earnings-summary?period='+state.period);return heading(t('obligations'),t('helpQa'))+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await agentEmploymentPanel().catch(e=>info(e.message,'error'))+await investorPlanAdminPanel().catch(e=>info(e.message,'error'))+await partnerProposalAdminPanel().catch(e=>info(e.message,'error')):'')+info(t('notImplemented'))}
+async function obligations(){const r=await api('/v1/platform/partner-earnings-summary?period='+state.period);return heading(t('obligations'),t('helpQa'))+frozenFinanceBadge()+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await agentEmploymentPanel().catch(e=>info(e.message,'error'))+await investorPlanAdminPanel().catch(e=>info(e.message,'error'))+await partnerProposalAdminPanel().catch(e=>info(e.message,'error')):'')+info(t('notImplemented'))}
 function participantDetails(r){
  const l=({ru:{hotels:'История коммерческой атрибуции',modules:'Закреплённые модули',contracts:'Версии инвестиционных договоров',capital:'Вклад по договору',share:'Доля (%)',history:'История начислений',date:'Дата',accrual:'Начисление',reversal:'Сторно',more:'Показаны последние 100 операций за период.',unverified:'Фактические выплаты и остаток обязательств пока не подтверждаются банковскими данными.'},kg:{hotels:'Коммерциялык байланыш тарыхы',modules:'Бекитилген модулдар',contracts:'Инвестициялык келишимдердин версиялары',capital:'Келишим боюнча салым',share:'Үлүш (%)',history:'Эсептөөлөрдүн тарыхы',date:'Күн',accrual:'Эсептөө',reversal:'Жокко чыгаруу',more:'Мезгилдин акыркы 100 операциясы көрсөтүлдү.',unverified:'Чыныгы төлөмдөр жана милдеттенмелер банк маалыматы менен ырастала элек.'},en:{hotels:'Commercial attribution history',modules:'Attributed modules',contracts:'Investment contract versions',capital:'Contract principal',share:'Share (%)',history:'Earnings history',date:'Date',accrual:'Accrual',reversal:'Reversal',more:'Latest 100 entries in the period.',unverified:'Actual payouts and outstanding obligations are not yet bank-verified.'}})[state.lang];
  const h=r.assigned_hotels||[],c=r.contracts||[],e=r.history||[];
@@ -1747,10 +1754,10 @@ function participantDetails(r){
 }
 async function earnings(){
  const r=await api('/v1/partner/me/earnings?period='+state.period);
- return heading(state.me.role==='INVESTOR'?t('investor'):t('agent'),t('helpQa'))+toolbar()+periodButtons()+'<div class="grid spacing-top">'+
+ return heading(state.me.role==='INVESTOR'?t('investor'):t('agent'),t('helpQa'))+frozenFinanceBadge()+toolbar()+periodButtons()+'<div class="grid spacing-top">'+
  metric(t('gross'),money(r.accrued_gross_kg),'cyan-text')+metric(t('refunds'),money(r.reversed_kg))+
  metric(t('net'),money(r.net_accrued_kg),'gold-text')+metric(t('paid'),money(r.actual_paid_kg))+'</div>'+
- '<section class="panel"><h2>'+safe(t('earnings'))+'</h2><div class="grid two">'+kv(t('events'),r.events)+kv(t('role'),r.role)+'</div></section>'+agentTermsPanel(r)+agentStatementPanel(r)+ownInvestorPlans(r)+participantDetails(r)+info(t('notImplemented'))+info(safe(r.data_provenance||'QA_ONLY'),'info');
+ '<section class="panel"><h2>'+safe(t('earnings'))+'</h2><div class="grid two">'+kv(t('events'),r.events)+kv(t('role'),r.role)+'</div></section>'+agentTermsPanel(r)+agentStatementPanel(r)+ownInvestorPlans(r)+participantDetails(r)+info(t('notImplemented'))+info(qaFinancialProvenance(r.data_provenance||'QA_ONLY'),'info');
 }
 async function subscription(){
  const hotels=state.me?.hotels||[];
