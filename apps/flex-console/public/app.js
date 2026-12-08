@@ -749,10 +749,10 @@ function financeReportLabels(){
 }
 function financeReportData(r){
  const l=financeCenterLabels(),x=financeReportLabels(),f=financeBreakdownLabels();
- return {columns:['QA ONLY',x.scope,'Hotel ID',t('hotel'),t('status'),'Currency',x.agreement,l.subscription,l.setup,l.drafts+' · '+f.gross,l.drafts+' · '+f.refunded,x.planCash,x.planDebt,x.planCredit,historicalJournalLabels().journal+' · '+f.gross,historicalJournalLabels().journal+' · '+f.refunded,x.historyCash,x.historyDebt,x.historyCredit,t('invoices'),l.invoiceCash,l.invoiceDebt,x.ledgerCredit,l.reconcile,x.basis],rows:r.rows.map(h=>['QA_ONLY',String(r.offset+1)+'–'+String(r.offset+r.page_count)+' / '+String(r.hotel_count),h.id,h.display_name,h.status,r.currency,h.test_plan?.agreement_id??'',h.test_plan?.subscription??'',h.test_plan?.implementation??'',h.test_plan?.gross_simulated_receipts??'',h.test_plan?.total_simulated_refunds??'',h.test_plan?.net_simulated_cash??'',h.test_plan?.outstanding??'',h.test_plan?.credit??'',h.test_journal_totals?.gross_simulated_receipts??'',h.test_journal_totals?.total_simulated_refunds??'',h.test_journal_totals?.net_simulated_cash??'',h.test_journal_totals?.outstanding??'',h.test_journal_totals?.credit??'',h.ledger.invoice_count,h.ledger.net_confirmed_cash,h.ledger.outstanding,h.ledger.unapplied_cash_credit,h.ledger.reconciled?l.ok:l.bad,x.basis])};
+ return {subject:state.me?.subject_id,offset:r.offset,columns:['QA ONLY',x.scope,'Hotel ID',t('hotel'),t('status'),'Currency',x.agreement,l.subscription,l.setup,l.drafts+' · '+f.gross,l.drafts+' · '+f.refunded,x.planCash,x.planDebt,x.planCredit,historicalJournalLabels().journal+' · '+f.gross,historicalJournalLabels().journal+' · '+f.refunded,x.historyCash,x.historyDebt,x.historyCredit,t('invoices'),l.invoiceCash,l.invoiceDebt,x.ledgerCredit,l.reconcile,x.basis],rows:r.rows.map(h=>['QA_ONLY',String(r.offset+1)+'–'+String(r.offset+r.page_count)+' / '+String(r.hotel_count),h.id,h.display_name,h.status,r.currency,h.test_plan?.agreement_id??'',h.test_plan?.subscription??'',h.test_plan?.implementation??'',h.test_plan?.gross_simulated_receipts??'',h.test_plan?.total_simulated_refunds??'',h.test_plan?.net_simulated_cash??'',h.test_plan?.outstanding??'',h.test_plan?.credit??'',h.test_journal_totals?.gross_simulated_receipts??'',h.test_journal_totals?.total_simulated_refunds??'',h.test_journal_totals?.net_simulated_cash??'',h.test_journal_totals?.outstanding??'',h.test_journal_totals?.credit??'',h.ledger.invoice_count,h.ledger.net_confirmed_cash,h.ledger.outstanding,h.ledger.unapplied_cash_credit,h.ledger.reconciled?l.ok:l.bad,x.basis])};
 }
 async function exportAllHotelFinance(button){
- if(button.disabled||state.me?.role!=='SUPER_ADMIN')return;
+ if(button.disabled||!button.isConnected||state.view!=='finance-center'||state.me?.role!=='SUPER_ADMIN')return;
  button.disabled=true;
  const lang=state.lang,view=state.view,subject=state.me?.subject_id;
  const current=()=>button.isConnected&&state.lang===lang&&state.view===view&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
@@ -777,10 +777,16 @@ async function exportAllHotelFinance(button){
  finally{if(button.isConnected)button.disabled=false;}
 }
 async function financeCenter(){
- const l=financeCenterLabels(),offset=state.financeOffset||0,r=await api('/v1/platform/commercial-center?offset='+offset);
+ const l=financeCenterLabels(),offset=state.financeOffset||0,subject=state.me?.subject_id,serial=state.serial;
+ if(state.me?.role!=='SUPER_ADMIN')throw Error(t('accessDenied'));
+ const current=()=>state.view==='finance-center'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.serial===serial&&(state.financeOffset||0)===offset;
+ const r=await api('/v1/platform/commercial-center?offset='+offset);
+ if(!current())return '';
+ if(r.offset!==offset||r.currency!=='KGS'||!Array.isArray(r.rows)||r.page_count!==r.rows.length||new Set(r.rows.map(h=>h.id)).size!==r.rows.length)throw Error(contractBalancesLabels().scope);
  const d=r.test_plan_totals,g=r.ledger_totals,c=r.participant_counts,j=r.test_journal_totals,jl=historicalJournalLabels(),f=financeBreakdownLabels();
  const chosen=r.rows.find(h=>h.id===state.invoiceRegistryHotel)?.id||r.rows[0]?.id;
  const registry=chosen?await invoiceRegistryPanel(chosen,r.rows).catch(e=>info(e.message,'error')):'';
+ if(!current())return '';
  return heading(t('financeCenter'),t('helpQa'))+toolbar(false)+info(l.note,'info')+(r.rows.length?'<div class="formbar"><button type="button" class="outline" data-finance-report="'+safe(JSON.stringify(financeReportData(r)))+'">'+safe(financeReportLabels().export)+'</button><button type="button" class="outline" data-finance-report-all>'+safe(({ru:'Отчёт по всем гостиницам',kg:'Бардык мейманканалар боюнча отчёт',en:'Report for all hotels'})[state.lang])+'</button></div>':'')+
  '<div class="grid spacing-top">'+metric(l.all,r.hotel_count)+metric(l.agents,c.active_agents)+metric(l.investors,c.active_investors)+metric(l.partners,c.active_partners)+'</div>'+
  '<section class="panel"><h2>'+safe(l.drafts)+'</h2><div class="grid two">'+kv(l.subscription,money(d.subscription))+kv(l.setup,money(d.implementation))+kv(f.gross,money(d.gross_simulated_receipts))+kv(f.refunded,money(d.total_simulated_refunds))+kv(l.cash,money(d.net_simulated_cash))+kv(l.debt,money(d.outstanding))+kv(l.credit,money(d.credit))+kv(l.preview,r.preview_count_on_page)+kv(l.trial,r.trial_active_on_page)+'</div></section>'+
@@ -1690,22 +1696,24 @@ function investmentProjectionPanel(plans,admin=false){
 function investorScheduleLabels(){
  return ({ru:{title:'Помесячный график · прогноз',month:'Месяц',share:'Расчётная доля',principal:'Возврат вклада',bonus:'Бонус',remaining:'Остаток вклада',cumulative:'Всего по сценарию',passed:'В пределах выбранного периода',future:'Будущий прогноз',export:'Экспорт графика CSV',note:'Это сценарий на постоянной выручке, а не история выплат. В месяце покрытия возврат ограничен остатком вклада; затем три полных бонусных месяца.'},kg:{title:'Айлык график · болжол',month:'Ай',share:'Эсептик үлүш',principal:'Салымды кайтаруу',bonus:'Бонус',remaining:'Салымдын калдыгы',cumulative:'Сценарий боюнча жалпы сумма',passed:'Тандалган мөөнөттө',future:'Келечектеги болжол',export:'CSV графигин экспорттоо',note:'Бул туруктуу киреше сценарийи, төлөм тарыхы эмес. Салымды жабуу айында калдык менен чектелет, андан кийин үч толук бонус айы.'},en:{title:'Monthly forecast schedule',month:'Month',share:'Calculated share',principal:'Principal repayment',bonus:'Bonus',remaining:'Principal remaining',cumulative:'Scenario cumulative total',passed:'Within selected elapsed period',future:'Future projection',export:'Export schedule CSV',note:'Constant-revenue scenario, not payment history. The final principal payment is capped at the balance; three full bonus months follow.'}})[state.lang];
 }
-function investorSchedule(r){
+function investorSchedule(r,scenario){
  const l=investorScheduleLabels(),p=projectionLabels(),rows=r.schedule||[];
  if(!rows.length)return '';
- return '<section class="panel"><h3>'+safe(l.title)+'</h3>'+info(l.note,'info')+'<button type="button" class="outline" data-investor-schedule-export="'+safe(JSON.stringify(rows))+'">'+safe(l.export)+'</button><details><summary>'+safe(l.title)+' ('+rows.length+')</summary>'+table([l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>'<tr><td>'+safe(x.month)+'</td><td>'+safe(p[x.stage])+' · '+safe(x.within_elapsed_scenario?l.passed:l.future)+'</td>'+['share_before_cap','principal_payment','bonus_payment','principal_remaining','cumulative_received'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>'))+'</details></section>';
+ return '<section class="panel"><h3>'+safe(l.title)+'</h3>'+info(l.note,'info')+'<button type="button" class="outline" data-investor-schedule-export="'+safe(JSON.stringify({subject:state.me?.subject_id,role:state.me?.role,view:state.view,period:state.period,scenario,rows}))+'">'+safe(l.export)+'</button><details><summary>'+safe(l.title)+' ('+rows.length+')</summary>'+table([l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>'<tr><td>'+safe(x.month)+'</td><td>'+safe(p[x.stage])+' · '+safe(x.within_elapsed_scenario?l.passed:l.future)+'</td>'+['share_before_cap','principal_payment','bonus_payment','principal_remaining','cumulative_received'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>'))+'</details></section>';
 }
 async function runInvestmentProjection(form){
  const l=projectionLabels(),d=new FormData(form),b=form.querySelector('button'),out=form.querySelector('[role=status]'),admin=form.dataset.admin==='1',role=admin?'SUPER_ADMIN':'INVESTOR',subject=state.me?.subject_id,view=admin?'obligations':'earnings';
- const current=()=>form.isConnected&&state.view===view&&state.me?.role===role&&state.me?.subject_id===subject;
+ const fields=['plan_id','monthly_revenue','start_month','elapsed_months'],scenario=Object.fromEntries(fields.map(k=>[k,String(d.get(k))])),period=state.period;
+ const current=()=>form.isConnected&&state.view===view&&state.me?.role===role&&state.me?.subject_id===subject&&state.period===period;
+ const scenarioMatches=()=>fields.every(k=>String(form.elements[k].value)===scenario[k]);
  if(b.disabled||!current()||!form.reportValidity())return;
  b.disabled=true;out.textContent='';
  try{
-  const params=new URLSearchParams({plan_id:String(d.get('plan_id')),monthly_revenue:String(d.get('monthly_revenue')),start_month:String(d.get('start_month'))+'-01',elapsed_months:String(d.get('elapsed_months'))});
+  const params=new URLSearchParams({...scenario,start_month:scenario.start_month+'-01'});
   const r=await api((form.dataset.admin==='1'?'/v1/platform':'/v1/partner/me')+'/investment-projection?'+params.toString());
-  if(!current())return;
-  if(r.mode!=='FORECAST_ONLY'||r.payouts_enabled!==false||r.actual_principal_repaid!==null||r.plan_id!==d.get('plan_id'))throw Error(t('error'));
-  out.innerHTML='<div class="grid two">'+kv(t('status'),l[r.stage])+kv(l.monthly,money(r.monthly_share,'KGS'))+kv(l.repaid,money(r.projected_principal_repaid,'KGS'))+kv(l.remaining,money(r.projected_principal_remaining,'KGS'))+kv(l.bonus,money(r.projected_bonus_paid,'KGS'))+kv(l.total,money(r.projected_total_received,'KGS'))+kv(l.date,r.projected_repayment_date||l.unknown)+kv(l.bonusPeriod,r.bonus_start?r.bonus_start+' — '+r.bonus_end_exclusive:l.unknown)+'</div>'+investorSchedule(r);
+  if(!current()||!scenarioMatches())return;
+  if(r.mode!=='FORECAST_ONLY'||r.currency!=='KGS'||r.payouts_enabled!==false||r.actual_principal_repaid!==null||r.plan_id!==scenario.plan_id||!Array.isArray(r.schedule))throw Error(contractBalancesLabels().scope);
+  out.innerHTML='<div class="grid two">'+kv(t('status'),l[r.stage])+kv(l.monthly,money(r.monthly_share,'KGS'))+kv(l.repaid,money(r.projected_principal_repaid,'KGS'))+kv(l.remaining,money(r.projected_principal_remaining,'KGS'))+kv(l.bonus,money(r.projected_bonus_paid,'KGS'))+kv(l.total,money(r.projected_total_received,'KGS'))+kv(l.date,r.projected_repayment_date||l.unknown)+kv(l.bonusPeriod,r.bonus_start?r.bonus_start+' — '+r.bonus_end_exclusive:l.unknown)+'</div>'+investorSchedule(r,scenario);
  }catch(e){if(current())out.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
 }
 function ownInvestorPlans(r){
@@ -1905,7 +1913,12 @@ main.addEventListener('click',e=>{
  if(b.hasAttribute('data-issued-invoice')){openIssuedInvoice(b);return;}
  if(b.hasAttribute('data-finance-hotel')){state.hotelId=b.dataset.financeHotel;state.hotelTab='finance';state.view='hotel';render();return;}
  if(b.hasAttribute('data-finance-report-all')){exportAllHotelFinance(b);return;}
- if(b.hasAttribute('data-finance-report')){const report=JSON.parse(b.dataset.financeReport);saveCsv('FLEX-QA-hotel-finance-'+String(state.financeOffset||0),report.columns,report.rows);return;}
+ if(b.hasAttribute('data-finance-report')){
+  if(!b.isConnected||state.view!=='finance-center'||state.me?.role!=='SUPER_ADMIN')return;
+  const report=JSON.parse(b.dataset.financeReport);
+  if(report.subject!==state.me?.subject_id||report.offset!==(state.financeOffset||0)||!Array.isArray(report.columns)||!Array.isArray(report.rows))return;
+  saveCsv('FLEX-QA-hotel-finance-'+String(report.offset),report.columns,report.rows);return;
+ }
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
  if(b.hasAttribute('data-analytics-export')){
   if(!b.isConnected||state.me?.role!=='SUPER_ADMIN'||state.view!=='overview')return;
@@ -1914,7 +1927,11 @@ main.addEventListener('click',e=>{
   saveCsv('FLEX-QA-cash-'+report.period+'-'+report.start+'-'+report.end,report.columns,report.rows);return;
  }
  if(b.hasAttribute('data-investor-schedule-export')){
-  const rows=JSON.parse(b.dataset.investorScheduleExport),l=investorScheduleLabels();
+  const form=b.closest('.investment-projection-form');
+  if(!b.isConnected||!form?.isConnected)return;
+  const report=JSON.parse(b.dataset.investorScheduleExport),role=form.dataset.admin==='1'?'SUPER_ADMIN':'INVESTOR',view=role==='SUPER_ADMIN'?'obligations':'earnings';
+  if(state.me?.role!==role||state.view!==view||report.role!==role||report.view!==view||report.subject!==state.me?.subject_id||report.period!==state.period||!Array.isArray(report.rows)||!report.scenario||!['plan_id','monthly_revenue','start_month','elapsed_months'].every(k=>String(form.elements[k].value)===report.scenario[k]))return;
+  const rows=report.rows,l=investorScheduleLabels();
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
  }
  if(b.hasAttribute('data-agent-statement-export')){
