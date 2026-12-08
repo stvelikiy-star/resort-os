@@ -71,7 +71,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/db.py": "19a21564227efd0b8d95e59ba6dc4ff63ba04379",
     "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
     "scripts/test_marina_staff_legacy_dining_preservation.py": "2dfb96d026684d879585fb046bb31820c8081d9e",
-    "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
+    "apps/staff/components/StaffLocaleRuntime.tsx": "7e509bfe756c20a2b8e5581684fd1021c95a8b00",
     "scripts/verify_marina_qr_origin_guard.py": "98a510130c9d468764ce6417e6955cd245dfd76b",
     "services/api/app/service_points.py": "311d3bc435b0a187718c0ce150ef9934dcd4442f",
     "services/api/app/guest_os.py": "90e735ac0339c942c28d56db0c987aab01382130",

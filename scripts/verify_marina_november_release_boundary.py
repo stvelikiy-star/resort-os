@@ -109,7 +109,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/main.py": "067767ead608c88a92767b9ff53fa67ead671251",
     "services/api/app/db.py": "19a21564227efd0b8d95e59ba6dc4ff63ba04379",
     "apps/admin/components/PMSUniversalBoard.tsx": "be9707fac42139c8f1b830fb697afde665f0b6c2",
-    "apps/staff/components/StaffLocaleRuntime.tsx": "4ce2583a74ce687758729b6dbd1308c5a65e9389",
+    "apps/staff/components/StaffLocaleRuntime.tsx": "7e509bfe756c20a2b8e5581684fd1021c95a8b00",
     "scripts/verify_marina_qr_origin_guard.py": "98a510130c9d468764ce6417e6955cd245dfd76b",
     "services/api/app/service_points.py": "311d3bc435b0a187718c0ce150ef9934dcd4442f",
     "services/api/app/guest_os.py": "90e735ac0339c942c28d56db0c987aab01382130",
@@ -141,7 +141,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "eed7189d4d3081738e2dc113030005fa6446aaa1",
+    "scripts/marina_rc3_additive_gate.py": "66cbf8da86c6b7b0884cafe096f58c1bb2acb188",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
