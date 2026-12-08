@@ -453,3 +453,15 @@ test('agent assignment is bound to its original hotel and ignores stale submits'
  state.me.role='SUPER_ADMIN';await save(form);assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(renders,0);
  state.hotelId='A';await save(form);assert.equal(requests.length,1);
 });
+
+test('agent portfolio retains released earnings and distinguishes no period entries',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('function agentPortfolioRows(r){'),source.indexOf('function agentPortfolioLabels(){'));
+ const rows=vm.runInNewContext('('+code.trim()+')')({qa_assignments:[{hotel_id:'A',display_name:'Alpha',status:'ACTIVE',assigned_at:'2026-12-01'},{hotel_id:'B',display_name:'Beta',status:'PENDING'}],agent_hotel_earnings:[{hotel_id:'A',display_name:'Alpha',gross:'10.00',reversed:'2.00',net:'8.00',events:2},{hotel_id:'C',display_name:'Gamma',gross:'5.00',reversed:'5.00',net:'0.00',events:2}]});
+ assert.equal(rows.length,3);
+ assert.equal(rows[0].hotel_id,'A');assert.equal(rows[0].net,'8.00');assert.equal(rows[0].current,true);
+ assert.equal(rows[1].hotel_id,'B');assert.equal(rows[1].net,null);assert.equal(rows[1].events,0);
+ assert.equal(rows[2].hotel_id,'C');assert.equal(rows[2].net,'0.00');assert.equal(rows[2].current,false);
+ assert.match(source,/report\.period,x\.hotel_id/);
+ assert.match(source,/x\.net\?\?''/);
+});
