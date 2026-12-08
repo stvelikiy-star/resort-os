@@ -20,3 +20,15 @@ class TestControlPlane(contract.RealHTTPIsolation):
                 self.assertEqual(first.status_code, 200, first.text)
                 self.assertEqual(self.get(path, "owner-a").json(), first.json())
                 self.assertEqual(self.get(path, "owner-b").status_code, 404)
+
+    def test_hotel_registry_offset_is_admin_only(self):
+        path = "/v1/hotels"
+        first = self.get(path, "administrator", mfa=True)
+        self.assertEqual(first.status_code, 200, first.text)
+        page = self.get(path+"?offset=1", "administrator", mfa=True)
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertEqual(page.json(), first.json()[1:])
+        self.assertEqual(self.get(path+"?offset=100", "administrator", mfa=True).json(), [])
+        for offset in ("-1", "1000001", "invalid"):
+            self.assertEqual(self.get(path+"?offset="+offset, "administrator", mfa=True).status_code, 422)
+        self.assertEqual(self.get(path+"?offset=1", "owner-a").status_code, 403)

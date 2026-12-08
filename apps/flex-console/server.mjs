@@ -501,6 +501,7 @@ async function catalogAdminPost(req,res,url) {
 }
 
 function routeAllowed(path, search) {
+  if(path==='/v1/hotels'&&search.size)return search.size===1&&/^(0|[1-9][0-9]{0,6})$/.test(search.get('offset')||'')&&Number(search.get('offset'))<=1000000?'core':null;
   if(path==='/v1/platform/commercial-analytics')return search.size===1&&['day','week','month'].includes(search.get('period'))?'catalog_admin':null;
   if(path==='/v1/platform/agent-commission-review')return search.size===1&&flexUuidRe.test(search.get('hotel_id')||'')?'catalog_admin':null;
   if(path==='/v1/platform/subscription-notices')return !search.size?'catalog_admin':null;

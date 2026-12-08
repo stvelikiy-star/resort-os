@@ -149,11 +149,25 @@ function saveCsv(filename,columns,rows){
  const a=document.createElement('a');a.href=url;a.download=filename.replace(/[^a-zA-Z0-9_.-]/g,'_')+'.csv';
  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
+// Keep the established 100-row API response; never silently truncate the registry.
+async function loadHotelRegistry(){
+ const records=[],seen=new Set(),limit=100;
+ for(let offset=0;offset<=1000000;offset+=limit){
+  const page=await api('/v1/hotels'+(offset?'?offset='+offset:''));
+  if(!Array.isArray(page)||page.length>limit)throw Error(t('error')+': '+t('hotels'));
+  for(const hotel of page){
+   if(!hotel?.id||seen.has(hotel.id))throw Error(t('error')+': '+t('hotels'));
+   seen.add(hotel.id);records.push(hotel);
+  }
+  if(page.length<limit)return records;
+ }
+ throw Error(t('error')+': '+t('hotels'));
+}
 async function exportVisible(){
  const role=state.me?.role, view=state.view;
  let headers=[],rows=[],name='marina_flex_QA_'+view;
  if(role==='SUPER_ADMIN'&&(view==='hotels'||view==='overview')){
-   const records=await api('/v1/hotels');
+   const records=await loadHotelRegistry();
    headers=['ID','Hotel','Status','Currency'];
    rows=records.map(h=>[h.id,h.name,h.status,h.currency]);
  }else if(['SUPER_ADMIN','HOTEL_OWNER'].includes(role)&&view==='catalog'){
@@ -741,7 +755,7 @@ async function commercialAnalyticsPanel(){
  '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<h2>'+safe(l.investors)+'</h2>'+cards([['contributions',m(i.contributions)],['payouts',m(i.payouts)]])+'<button class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>';
 }
 async function overview(){
- const results=await Promise.allSettled([api('/v1/hotels'),api('/v1/catalog'),api('/v1/platform/partner-earnings-summary?period='+state.period)]);
+ const results=await Promise.allSettled([loadHotelRegistry(),api('/v1/catalog'),api('/v1/platform/partner-earnings-summary?period='+state.period)]);
  const h=results[0].status==='fulfilled'?results[0].value:null;
  const c=results[1].status==='fulfilled'?results[1].value:null;
  const e=results[2].status==='fulfilled'?results[2].value:null;
@@ -751,7 +765,7 @@ async function overview(){
  const sectionNames=[t('hotels'),t('features'),t('obligations')];
  const degraded=results.map((r,i)=>r.status==='rejected'
    ?info(t('error')+': '+sectionNames[i]+' (HTTP '+safe(r.reason?.status||'—')+')','error'):'').join('');
- return heading(t('welcome'),t('helpQa'))+degraded+periodButtons()+'<div class="grid spacing-top">'+metric(t('activeHotels'),h?.length??'—','cyan-text')+
+ return heading(t('welcome'),t('helpQa'))+degraded+periodButtons()+'<div class="grid spacing-top">'+metric(t('activeHotels'),h?h.filter(x=>x.status==='ACTIVE').length:'—','cyan-text')+
  metric(t('activeSku'),c?.length??'—','gold-text')+metric(t('groups'),e?.groups?.length??'—')+'</div>'+
  '<div class="grid two"><section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(h?.length?hotelTable(h.slice(0,5)):empty(t('noHotels')))+
  '<button class="subtle" type="button" data-view="hotels">'+safe(t('back'))+' →</button></section><section class="panel"><h2>'+safe(t('obligations'))+'</h2>'+
@@ -766,7 +780,7 @@ function filterHotelRows(){
  const none=main.querySelector('#hotel-empty');if(none)none.hidden=count!==0;
 }
 async function hotelList(){
- const hotels=await api('/v1/hotels');
+ const hotels=await loadHotelRegistry();
  const filtered=hotels.filter(h=>!state.hotelStatus||h.status===state.hotelStatus);
  const visible=filtered.filter(h=>String(h.name||'').toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
  const statuses=[...new Set(hotels.map(h=>h.status))].sort();
@@ -791,7 +805,7 @@ function hotelEditText(key){
 }
 async function hotelNameForm(id,knownHotel=null){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_onboarding_enabled)return '';
- const hotel=knownHotel||await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id));
+ const hotel=knownHotel||await loadHotelRegistry().then(rows=>rows.find(h=>h.id===id));
  if(!hotel||!['PENDING','ACTIVE'].includes(hotel.status))return '';
  return '<section class="panel spacing-top"><h2>'+safe(hotelEditText('edit'))+'</h2><form id="hotel-name-form" data-id="'+safe(id)+'">'+
  '<label for="hotel-edit-name">'+safe(t('name'))+'</label><br><input id="hotel-edit-name" name="display_name" required minlength="2" maxlength="180" value="'+safe(hotel.name)+'">'+
@@ -1278,6 +1292,8 @@ async function hotelWorkflowPanel(hotelId){
   api('/v1/platform/tariff-packages?hotel_id='+hotelId),
   api('/v1/platform/agreement-drafts?hotel_id='+hotelId),
   api('/v1/platform/subscription-plans?hotel_id='+hotelId)]);
+ if(state.hotelId!==hotelId)return '';
+ if([offers,r.agreements,r.approvals||[],r.acceptances||[],r.previews||[],plans].some(rows=>!Array.isArray(rows)||rows.some(x=>x.hotel_id!==hotelId)))throw Error(contractBalancesLabels().scope);
  const ordered=offers.filter(x=>x.commercial_policy_version&&x.term_months).sort((a,b)=>b.version-a.version);
  const button=(attribute,value,label)=>'<button type="button" class="outline" '+attribute+'="'+safe(value)+'">'+safe(label)+'</button>';
  const steps=(label,done)=>'<p><strong>'+safe(label)+'</strong> · '+safe(done?l.done:l.pending)+'</p>';
@@ -1321,7 +1337,7 @@ async function hotelDetail(){
  const admin=state.me?.role==='SUPER_ADMIN';
  // The registry is administrator-only; owners receive their hotel scope from /v1/me.
  // Keep individual subscription and invoice authorization on the API.
- const currentHotel=admin?await api('/v1/hotels').then(rows=>rows.find(h=>h.id===id)):null;
+ const currentHotel=admin?await loadHotelRegistry().then(rows=>rows.find(h=>h.id===id)):null;
  if(admin&&!currentHotel || !admin&&!(state.me?.hotels||[]).includes(id))return heading(t('noSelected'))+empty(t('noSelected'));
  const metadata=heading(t('selected'),currentHotel?currentHotel.name+' · '+currentHotel.status:id)+tabBar+toolbar()+
   (state.me?.role==='SUPER_ADMIN'&&state.hotelTab==='subscription'&&state.status?.qa_catalog_admin_enabled?'<button type="button" class="outline" data-view="subscription-draft">'+safe(t('configure'))+'</button>':'')+

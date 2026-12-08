@@ -9,6 +9,9 @@ test('GET allowlist is narrowly scoped to read-only FLEX routes',()=>{
  const empty=new URLSearchParams();
  assert.equal(testRouteAllowed('/v1/me',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels',empty),'core');
+ assert.equal(testRouteAllowed('/v1/hotels',new URLSearchParams('offset=100')),'core');
+ for(const q of ['offset=-1','offset=1000001','offset=1&offset=2','offset=1&hotel_id=any'])
+   assert.equal(testRouteAllowed('/v1/hotels',new URLSearchParams(q)),null);
  assert.equal(testRouteAllowed('/v1/catalog',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels/123e4567-e89b-12d3-a456-426614174000/subscription',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels/123e4567-e89b-12d3-a456-426614174000/invoices',empty),'core');
@@ -420,4 +423,19 @@ test('HTTPS header policy matches the Vercel configuration, without broadening H
  }
  assert.equal(consoleSecurityHeaders('http://127.0.0.1:3407')['Strict-Transport-Security'],undefined);
  assert.equal(actual['Strict-Transport-Security'],'max-age=31536000');
+});
+
+test('SUPER_ADMIN hotel registry loads all pages and fails closed on duplicate rows',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('async function loadHotelRegistry(){'),src.indexOf('async function exportVisible(){'));
+ const records=Array.from({length:205},(_,i)=>({id:String(i),status:i%2?'ACTIVE':'PENDING'}));
+ const requests=[];
+ const context={t:String,api:async path=>{requests.push(path);const offset=Number(path.split('offset=')[1]||0);return records.slice(offset,offset+100);}};
+ const load=vm.runInNewContext('('+code.trim()+')',context);
+ const result=await load();
+ assert.equal(result.length,205);
+ assert.equal(result[204].id,'204');
+ assert.deepEqual(requests,['/v1/hotels','/v1/hotels?offset=100','/v1/hotels?offset=200']);
+ context.api=async()=>records.slice(0,100);
+ await assert.rejects(load(),/error/);
 });

@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import asyncpg
 import jwt
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from jwt.exceptions import PyJWTError
 
 from .flex_foundation import PlatformPrincipal, platform_action_allowed
@@ -237,6 +237,7 @@ async def me(principal: PlatformPrincipal = Depends(resolve_platform_principal))
 @app.get("/v1/hotels")
 async def hotels(
     request: Request, principal: PlatformPrincipal = Depends(resolve_platform_principal),
+    offset: int = Query(0, ge=0, le=1000000),
 ):
     if principal.role != "SUPER_ADMIN" or not (principal.mfa_verified or qa_password_reads()):
         raise HTTPException(403, detail="Admin with MFA required")
@@ -245,7 +246,7 @@ async def hotels(
             await _switch_to_reader(conn, "flex_platform_admin_reader", "flex.unused", "1")
             rows = await conn.fetch(
                 "SELECT id,display_name,status,billing_currency FROM flex_hotels "
-                "ORDER BY created_at DESC,id DESC LIMIT 100"
+                "ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET $1", offset
             )
             return [
                 dict(id=str(r["id"]), name=r["display_name"], status=r["status"],
