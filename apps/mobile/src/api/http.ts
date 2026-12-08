@@ -29,7 +29,7 @@ export function createHotelHttpClient(baseUrl: string, transport: Transport = fe
   const parsed = parseHotelAddress(baseUrl);
   if (!parsed.ok) throw new Error('Invalid hotel API address');
   const root = parsed.baseUrl;
-  async function request<T>(method: HttpMethod, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+  async function request<T>(method: HttpMethod, path: string, body?: unknown, idempotencyKey?: string, responseType?: 'refund-image'): Promise<T> {
     if (idempotencyKey !== undefined && (method !== 'POST' || !/^[A-Za-z0-9._:-]{8,160}$/.test(idempotencyKey))) {
       throw new ApiError('BAD_REQUEST', 'Invalid mutation idempotency key');
     }
@@ -65,7 +65,7 @@ export function createHotelHttpClient(baseUrl: string, transport: Transport = fe
       try {
         response = await transport(expectedUrl, {
           method, credentials: 'include', redirect: 'error', signal: controller.signal,
-          headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+          headers: { Accept: responseType === 'refund-image' ? 'image/png, image/jpeg' : 'application/json', ...(responseType ? { 'Cache-Control': 'no-store' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       } catch {
@@ -99,7 +99,22 @@ export function createHotelHttpClient(baseUrl: string, transport: Transport = fe
       requireSameSession();
       if (response.status === 204) return undefined as T;
       let value: T;
-      try { value = await response.json() as T; }
+      try {
+        if (responseType === 'refund-image') {
+          const type = response.headers.get('content-type');
+          if (type !== 'image/png' && type !== 'image/jpeg') throw new Error('Unsupported image');
+          const blob = await response.blob();
+          if (!blob.size || blob.size > 2 * 1024 * 1024) throw new Error('Invalid image size');
+          value = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = reject;
+            reader.onabort = reject;
+            reader.onload = () => typeof reader.result === 'string' &&
+              reader.result.startsWith('data:' + type + ';base64,') ? resolve(reader.result) : reject();
+            reader.readAsDataURL(blob);
+          }) as T;
+        } else value = await response.json() as T;
+      }
       catch { throw new ApiError('UNKNOWN', 'Invalid hotel API response'); }
       requireSameSession();
       return value;

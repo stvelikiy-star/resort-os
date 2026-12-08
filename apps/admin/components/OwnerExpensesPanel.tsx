@@ -41,7 +41,8 @@ function validLedger(value:unknown):value is Ledger {
    data.truth!=="POSTED_OBLIGATION_NOT_AUTOMATIC_PAYMENT_OR_PROFIT"||
    !UUID.test(String(data.new_expense_id))||!UUID.test(String(data.new_settlement_id))||
    !Array.isArray(items)||!data.totals)return false;
- return items.every(item=>UUID.test(item.id)&&Number.isSafeInteger(item.amount_kgs)&&
+ return items.every(item=>UUID.test(item.id)&&(item.status==="POSTED"||item.status==="VOID")&&
+  Number.isSafeInteger(item.amount_kgs)&&
   Number.isSafeInteger(item.settled_kgs)&&Number.isSafeInteger(item.outstanding_kgs)&&
   item.amount_kgs>0&&item.outstanding_kgs>=0&&item.settled_kgs>=0&&
   item.amount_kgs===item.settled_kgs+item.outstanding_kgs);
@@ -150,14 +151,15 @@ export default function OwnerExpensesPanel({fromDate,toDate,onRecorded}:{fromDat
      <div className="transaction-table-wrap">
        <table className="transaction-table">
          <thead><tr><th>Дата</th><th>Категория / расход</th><th>Сумма</th>
-           <th>Оплачено</th><th>Осталось</th><th>Ручная оплата</th></tr></thead>
-         <tbody>{ledger.items.length===0?<tr><td colSpan={6}>За период расходов нет.</td></tr>:
+           <th>Оплачено</th><th>Осталось</th><th>Статус</th><th>Ручная оплата</th></tr></thead>
+         <tbody>{ledger.items.length===0?<tr><td colSpan={7}>За период расходов нет.</td></tr>:
           ledger.items.map(item=><tr key={item.id}>
            <td>{item.expense_date}</td>
            <td>{item.category}<small>{item.title}</small>
              <small>{item.supplier_name||"—"}</small></td>
            <td>{money(item.amount_kgs)}</td><td>{money(item.settled_kgs)}</td>
-           <td>{money(item.outstanding_kgs)}</td>
+           <td>{item.status==="VOID"?"—":money(item.outstanding_kgs)}</td>
+           <td>{item.status==="VOID"?"Аннулирован":"Начислен"}</td>
            <td>{item.status==="POSTED"&&item.outstanding_kgs>0&&!unknown?<>
              <button type="button" className="btn" disabled={busy||loading}
                onClick={()=>setSettlementId(settlementId===item.id?"":item.id)}>

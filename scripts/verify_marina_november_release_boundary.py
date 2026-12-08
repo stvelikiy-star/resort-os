@@ -76,6 +76,9 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/mobile/src/components/OwnerRefundReview.tsx": "369e3da5179977372f009a9717756cac2a549273",
+    "apps/mobile/src/api/http.ts": "3b64dfab509845632d5f4ab698527175f9621f25",
+    "apps/admin/components/ReservationFolioPanel.tsx": "61b5e7b993e68bc3cacb33a681ae538a5fb4c616",
     ".github/workflows/management-final-acceptance-ci.yml": "08704ae7cae334ed1abeb790c3d14240df239cdb",
     "apps/web/components/GuestConciergeRuntime.tsx": "3030228bf9c5b736df176903329a0e78e277c15e",
     "scripts/test_marina_staff_workspace.cjs": "c83e72efa19577e792af28f0f1ccbcfb502873aa",
@@ -115,7 +118,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/service_points.py": "311d3bc435b0a187718c0ce150ef9934dcd4442f",
     "services/api/app/guest_os.py": "90e735ac0339c942c28d56db0c987aab01382130",
     # Restore reviewed historical #512 OWNER-only operating expense UI.
-    "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
+    "apps/admin/components/OwnerExpensesPanel.tsx": "a3f5f83b8d5b6591eebb7da2bded5599b638e18f",
     # Merged PR #622: 37 successful checks, 35 successful workflows.
     # One enrolled WhatsApp instance; retain all tenant, credential and staging guards.
     ".github/workflows/marina-shared-green-rc7-webhook-ci.yml": "3710edf4b153685f100c37fb648b9adb2271f180",
@@ -142,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "66cbf8da86c6b7b0884cafe096f58c1bb2acb188",
+    "scripts/marina_rc3_additive_gate.py": "24ec1366f0549d86a5336db4defd0a9d1a554c55",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -177,14 +180,14 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "a91e2bdb4101bc822c02877817e16ac0b562a125",
-    "services/api/app/hotel_finance.py": "6e3acc8906c15574691f127e9ef56f7af830ff78",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
+    "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
     "apps/mobile/scripts/verify-backend-contract.mjs": "aaefb6a6fab6f374a864f69f58be5baffc87e011",
-    "apps/mobile/app/finance.tsx": "4434075da2ed4f891d7d238d606e03783dd9b1dc",
-    "apps/mobile/src/api/liveModules.ts": "3b953a3a9caafb85397fe2ea5d8425bc737e9b86",
-    "apps/mobile/src/api/contractValidation.ts": "bb4b0325bac08c6a362181e6e58a4306fd4d7dfc",
-    "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "70f981613d914bf8b9c433ce2b2cbfd771d88059",
-    "apps/admin/components/HotelFinanceBoard.tsx": "2a3a20928fe22e832e6c914679ed0bb2286fd258",
+    "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
+    "apps/mobile/src/api/liveModules.ts": "c2bcaec21a01c4ea3bc6e15f970b37c554288d52",
+    "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",
+    "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3",
+    "apps/admin/components/HotelFinanceBoard.tsx": "3718814e1152f7216d445c88c788e34c3aa5eee8",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
@@ -203,7 +206,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "9099a5e676f384917e163edc826965ebcfb63461",
+    "services/api/app/owner_accounting_postings.py": "c3f9cf4c88e7b5bcda887e2a7aa4c349a8adfb28",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",

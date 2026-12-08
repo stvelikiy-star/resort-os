@@ -243,7 +243,15 @@ export interface OwnerLedgerCoverage {
   recognized_profit_kgs:null;
   currency:'KGS';
 }
+export interface OwnerLedgerClosedPeriod {
+  from_date:string;to_date:string;
+  status:'POSTED_LEDGER_CLOSED';period_sealed:true;scope:'POSTED_LEDGER_ONLY';currency:'KGS';
+  closed_ledger_revenue_kgs:string;closed_ledger_expenses_kgs:string;closed_ledger_profit_kgs:string;
+  recognized_profit_kgs:null;
+}
 export interface FinanceSummary {
+  owner_partial_refund_review_enabled?: true;
+  owner_ledger_closed_period?:OwnerLedgerClosedPeriod;
   owner_ledger_period_coverage?:OwnerLedgerCoverage;
   owner_accrual_readiness_snapshot?:OwnerAccrualReadiness;
   kitchen_stock_cost?: {real_production_cost_kgs: string; sample_production_cost_kgs: string;
@@ -548,6 +556,19 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
     }
   };
   return {
+    ownerRefundImage: async (documentId: string) =>
+      http.request<string>('GET', p + '/admin/finance/owner/revenue-evidence/' + safeRouteId(documentId) + '/content',
+        undefined, undefined, 'refund-image'),
+    ownerReviewPartialRefund: async (packet: {
+      id: string; reservation_id: string; payment_id: string; evidence_document_id: string;
+      amount_kgs: number; refunded_at: string; reason: string; external_refund_already_completed: true;
+    }) => {
+      const result = objectResponse(await request<unknown>('POST', p + '/admin/finance/owner/accounting-journal/partial-refunds', packet), 'partial refund');
+      if (result.id !== packet.id || result.payment_id !== packet.payment_id || result.refund_executed_by_platform !== false ||
+          typeof result.remaining_received_kgs !== 'number' || !Number.isSafeInteger(result.remaining_received_kgs) || result.remaining_received_kgs < 0)
+        throw new ApiError('UNKNOWN', 'Invalid partial refund record');
+      return result.remaining_received_kgs;
+    },
     dashboard: async () => dashboardResponse(await request<unknown>('GET', p + '/admin/dashboard')),
     financeSummary: async (from: string, to: string): Promise<FinanceSummary> => {
       // Server OWNER/MANAGER + FINANCE permission guards remain authoritative;

@@ -1258,6 +1258,10 @@ class PartialRefundReview(PostingAction):
         return v.astimezone(timezone.utc)
 
 
+def partial_refund_review_enabled():
+    return posting_enabled() and os.getenv("MARINA_PARTIAL_REFUND_REVIEW_QA_ENABLED")=="true"
+
+
 def partial_refund_review_guard():
     posting_guard()
     if os.getenv("MARINA_PARTIAL_REFUND_REVIEW_QA_ENABLED")!="true":

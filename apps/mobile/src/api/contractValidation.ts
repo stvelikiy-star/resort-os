@@ -260,9 +260,22 @@ export function financeSummaryResponse(v:unknown):FinanceSummary {
   });
   if(x.owner_accrual_readiness_snapshot!==undefined)
     verifyOwnerAccrualReadiness(x.owner_accrual_readiness_snapshot);
+  if(x.owner_partial_refund_review_enabled!==undefined &&
+     (x.owner_partial_refund_review_enabled!==true || x.owner_ledger_period_coverage===undefined))
+    invalid('owner.partial_refund_review_scope');
   if(x.owner_ledger_period_coverage!==undefined){
     if(x.owner_accrual_readiness_snapshot===undefined) invalid('owner.ledger.owner_scope');
     verifyOwnerLedgerCoverage(x.owner_ledger_period_coverage,range.from,range.to);
+  }
+  if(x.owner_ledger_closed_period!==undefined){
+    const closed=obj(x.owner_ledger_closed_period,'owner.ledger.closed');
+    if(x.owner_ledger_period_coverage===undefined || closed.status!=='POSTED_LEDGER_CLOSED' ||
+       closed.period_sealed!==true || closed.scope!=='POSTED_LEDGER_ONLY' || closed.currency!=='KGS' ||
+       closed.from_date!==range.from || closed.to_date!==range.to || closed.recognized_profit_kgs!==null)
+      invalid('owner.ledger.closed.scope');
+    for(const key of ['closed_ledger_revenue_kgs','closed_ledger_expenses_kgs','closed_ledger_profit_kgs'])
+      if(!/^-?\d+(?:\.\d{1,4})?$/.test(str(closed[key],'owner.ledger.closed.'+key)))
+        invalid('owner.ledger.closed.'+key);
   }
   return v as FinanceSummary;
 }

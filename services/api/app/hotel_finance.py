@@ -9,7 +9,7 @@ from .auth import require_roles, trusted_property_id
 from .payment_refund_read_model import refund_compatible_sql
 from .owner_kitchen_reconciliation import owner_inventory_reconciliation
 from .owner_accrual_readiness import accrual_source_snapshot
-from .owner_accounting_postings import posting_enabled, period_coverage, period_close_view
+from .owner_accounting_postings import posting_enabled, period_coverage, period_close_view, partial_refund_review_enabled
 
 router = APIRouter(prefix="/api/v1/admin/finance", tags=["admin-hotel-finance"])
 manager_access = require_roles("OWNER", "MANAGER")
@@ -513,6 +513,8 @@ async def finance_summary(
         **({"owner_expense_snapshot": owner_expense_snapshot} if owner_expense_snapshot is not None else {}),
         **({"owner_supplier_stock_snapshot": owner_supplier_stock_snapshot} if owner_supplier_stock_snapshot is not None else {}),
         **({"owner_accrual_readiness_snapshot": owner_accrual_readiness_snapshot} if owner_supplier_stock_snapshot is not None else {}),
+        **({"owner_partial_refund_review_enabled": True}
+           if user["role"] == "OWNER" and partial_refund_review_enabled() else {}),
         **({"owner_ledger_period_coverage": owner_ledger_period_coverage} if owner_ledger_period_coverage is not None else {}),
         **({"owner_ledger_closed_period": owner_ledger_closed_period} if owner_ledger_closed_period is not None else {}),
         "period_payments": dict(period),

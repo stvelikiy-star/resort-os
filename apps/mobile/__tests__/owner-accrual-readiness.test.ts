@@ -184,3 +184,22 @@ test('mobile rejects stale period, fabricated final profit and impossible covera
  const {owner_accrual_readiness_snapshot:_,...manager}=summary;
  expect(()=>financeSummaryResponse({...manager,owner_ledger_period_coverage:ledger})).toThrow();
 });
+
+test('mobile accepts a sealed ledger result without promoting it to recognized profit',()=>{
+ const closed={
+  status:'POSTED_LEDGER_CLOSED',period_sealed:true,scope:'POSTED_LEDGER_ONLY',currency:'KGS',
+  from_date:summary.range.from,to_date:summary.range.to,recognized_profit_kgs:null,
+  closed_ledger_revenue_kgs:'550.0000',closed_ledger_expenses_kgs:'700.0000',closed_ledger_profit_kgs:'-150.0000',
+ };
+ const input={...summary,owner_ledger_period_coverage:ledger,owner_ledger_closed_period:closed};
+ const actual=financeSummaryResponse(input).owner_ledger_closed_period;
+ expect(actual?.closed_ledger_profit_kgs).toBe('-150.0000');
+ expect(actual?.recognized_profit_kgs).toBeNull();
+ for(const invalid of [
+  {...closed,recognized_profit_kgs:'0.0000'},
+  {...closed,from_date:'2020-01-01'},
+  {...closed,period_sealed:false},
+  {...closed,closed_ledger_profit_kgs:'NaN'},
+ ]) expect(()=>financeSummaryResponse({...input,owner_ledger_closed_period:invalid})).toThrow();
+ expect(()=>financeSummaryResponse({...input,owner_ledger_period_coverage:undefined})).toThrow();
+});

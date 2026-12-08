@@ -11,6 +11,7 @@ import { useMobileCopy } from '../src/i18n/mobileCopy';
 import { OWNER_FINANCE_COPY } from '../src/i18n/extendedOperations';
 import { useAsync } from '../src/lib/useAsync';
 import { useTheme } from '../src/theme/ThemeProvider';
+import { OwnerRefundReview } from '../src/components/OwnerRefundReview';
 import { OwnerExpenses } from '../src/components/OwnerExpenses';
 import { font, space } from '../src/theme/tokens';
 
@@ -58,10 +59,10 @@ const KITCHEN_REPORT_COPY={
 } as const;
 
 const LEDGER_COPY={
- ru:{title:'OWNER · бухгалтерский журнал',revenue:'Проведённая выручка',expenses:'Проведённые расходы и себестоимость',result:'Промежуточный результат',notice:'Период не закрыт. Итоговая прибыль не подтверждена.',coverage:'Проверено / ожидается',lodging:'Проживание',dining:'Ресторан',other_service:'Дополнительные услуги',expense:'Расходы',cogs:'Себестоимость',refund_payment:'Возвраты',packages:'Права на включённое питание',undated:'Возвраты без даты'},
- kg:{title:'ЭЭСИ · бухгалтердик журнал',revenue:'Катталган киреше',expenses:'Катталган чыгашалар жана өздүк нарк',result:'Аралык жыйынтык',notice:'Мезгил жабылган жок. Жыйынтык пайда тастыкталган эмес.',coverage:'Текшерилди / күтүлөт',lodging:'Жашоо',dining:'Ресторан',other_service:'Кошумча кызматтар',expense:'Чыгашалар',cogs:'Өздүк нарк',refund_payment:'Кайтаруулар',packages:'Камтылган тамактануу укуктары',undated:'Датасы жок кайтаруулар'},
- en:{title:'OWNER · accounting journal',revenue:'Posted revenue',expenses:'Posted expenses and cost of sales',result:'Interim ledger result',notice:'Period not closed. Final profit is unverified.',coverage:'Verified / expected',lodging:'Accommodation',dining:'Dining',other_service:'Additional services',expense:'Expenses',cogs:'Cost of sales',refund_payment:'Refunds',packages:'Included meal entitlements',undated:'Undated refunds'},
- kz:{title:'ИЕСІ · бухгалтерлік журнал',revenue:'Тіркелген түсім',expenses:'Тіркелген шығындар және өзіндік құн',result:'Аралық нәтиже',notice:'Кезең жабылған жоқ. Қорытынды пайда расталмаған.',coverage:'Тексерілді / күтіледі',lodging:'Тұру',dining:'Мейрамхана',other_service:'Қосымша қызметтер',expense:'Шығындар',cogs:'Өзіндік құн',refund_payment:'Қайтарымдар',packages:'Қамтылған тамақтану құқықтары',undated:'Күні жоқ қайтарымдар'},
+ ru:{closedTitle:'Закрытый бухгалтерский журнал',closedResult:'Результат закрытого журнала',title:'OWNER · бухгалтерский журнал',revenue:'Проведённая выручка',expenses:'Проведённые расходы и себестоимость',result:'Промежуточный результат',notice:'Итоговая прибыль не подтверждена.',coverage:'Проверено / ожидается',lodging:'Проживание',dining:'Ресторан',other_service:'Дополнительные услуги',expense:'Расходы',cogs:'Себестоимость',refund_payment:'Возвраты',packages:'Права на включённое питание',undated:'Возвраты без даты'},
+ kg:{closedTitle:'Жабылган бухгалтердик журнал',closedResult:'Жабылган журналдын жыйынтыгы',title:'ЭЭСИ · бухгалтердик журнал',revenue:'Катталган киреше',expenses:'Катталган чыгашалар жана өздүк нарк',result:'Аралык жыйынтык',notice:'Жыйынтык пайда тастыкталган эмес.',coverage:'Текшерилди / күтүлөт',lodging:'Жашоо',dining:'Ресторан',other_service:'Кошумча кызматтар',expense:'Чыгашалар',cogs:'Өздүк нарк',refund_payment:'Кайтаруулар',packages:'Камтылган тамактануу укуктары',undated:'Датасы жок кайтаруулар'},
+ en:{closedTitle:'Closed accounting ledger',closedResult:'Closed ledger result',title:'OWNER · accounting journal',revenue:'Posted revenue',expenses:'Posted expenses and cost of sales',result:'Interim ledger result',notice:'Final profit is unverified.',coverage:'Verified / expected',lodging:'Accommodation',dining:'Dining',other_service:'Additional services',expense:'Expenses',cogs:'Cost of sales',refund_payment:'Refunds',packages:'Included meal entitlements',undated:'Undated refunds'},
+ kz:{closedTitle:'Жабылған бухгалтерлік журнал',closedResult:'Жабылған журналдың нәтижесі',title:'ИЕСІ · бухгалтерлік журнал',revenue:'Тіркелген түсім',expenses:'Тіркелген шығындар және өзіндік құн',result:'Аралық нәтиже',notice:'Қорытынды пайда расталмаған.',coverage:'Тексерілді / күтіледі',lodging:'Тұру',dining:'Мейрамхана',other_service:'Қосымша қызметтер',expense:'Шығындар',cogs:'Өзіндік құн',refund_payment:'Қайтарымдар',packages:'Қамтылған тамақтану құқықтары',undated:'Күні жоқ қайтарымдар'},
 } as const;
 
 const ACCRUAL_READINESS_COPY={
@@ -180,6 +181,7 @@ export default function Finance() {
   }, [refreshFinancialSnapshots]));
   if (!allowed) return <FutureScreen><Empty text={copy.denied}/></FutureScreen>;
   const ledger = user?.role==='OWNER' && data?.owner_ledger_period_coverage?.period.from===from && data.owner_ledger_period_coverage.period.to===to ? data.owner_ledger_period_coverage : null;
+  const closedLedger = ledger ? data?.owner_ledger_closed_period : undefined;
   const money = (v: number) => Number(v).toLocaleString('ru-RU') + ' ' + (data?.range.currency || 'KGS');
   const line = (label: string, amount: string, caption?: string) =>
     <View key={label} style={{ flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingVertical:8,
@@ -303,12 +305,14 @@ export default function Finance() {
           </Text>
         </GlassCard>:null}
       </>:null}
+      {ledger && !loading && !error && data.owner_partial_refund_review_enabled === true && modules
+        ? <OwnerRefundReview key={hotel?.id + ':' + user?.id} modules={modules}/> : null}
       {ledger ? <>
-        <SectionLabel>{ledgerCopy.title}</SectionLabel>
+        <SectionLabel>{closedLedger ? ledgerCopy.closedTitle : ledgerCopy.title}</SectionLabel>
         <GlassCard style={{gap:space.sm}}>
-          {line(ledgerCopy.revenue,ledger.posted_ledger_subtotals.revenue_kgs+' KGS')}
-          {line(ledgerCopy.expenses,ledger.posted_ledger_subtotals.expense_cogs_kgs+' KGS')}
-          {line(ledgerCopy.result,ledger.posted_ledger_subtotals.contribution_kgs+' KGS')}
+          {line(ledgerCopy.revenue,(closedLedger?.closed_ledger_revenue_kgs ?? ledger.posted_ledger_subtotals.revenue_kgs)+' KGS')}
+          {line(ledgerCopy.expenses,(closedLedger?.closed_ledger_expenses_kgs ?? ledger.posted_ledger_subtotals.expense_cogs_kgs)+' KGS')}
+          {line(closedLedger ? ledgerCopy.closedResult : ledgerCopy.result,(closedLedger?.closed_ledger_profit_kgs ?? ledger.posted_ledger_subtotals.contribution_kgs)+' KGS')}
           <Text style={[font.small,{color:c.textMuted}]}>{ledgerCopy.notice}</Text>
         </GlassCard>
         <SectionLabel>{ledgerCopy.coverage}</SectionLabel>

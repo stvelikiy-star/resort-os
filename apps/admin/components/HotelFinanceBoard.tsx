@@ -22,6 +22,7 @@ type ReservationLedgerItem = {
 };
 
 type FinanceResponse = {
+  owner_partial_refund_review_enabled?: true;
   scope: {
     internal_only: boolean;
     payment_collection: string;
@@ -284,10 +285,20 @@ type LedgerCoverage = {
 
 
 /** QA-only document handoff. The server independently authorizes each OWNER. */
-function PartialRefundPanel({payments, onRecorded, clearRecorded}: {
-  payments: FinanceResponse["recent_payments"]; onRecorded: (message: string) => void; clearRecorded: () => void;
+async function readFinanceSummary(from: string, to: string): Promise<FinanceResponse> {
+  const params = new URLSearchParams({ from_date: from, to_date: to });
+  const response = await fetch(`/core/api/v1/admin/finance/summary?${params}`, { cache: "no-store" });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось загрузить внутренние финансы");
+  if (body.range?.from !== from || body.range?.to !== to) throw new Error("Не удалось загрузить внутренние финансы");
+  return body;
+}
+
+function PartialRefundPanel({payments, onRecorded, clearRecorded, readSummary}: {
+  payments: FinanceResponse["recent_payments"]; onRecorded: (message: string) => void; clearRecorded: () => void; readSummary: () => Promise<FinanceResponse>;
 }) {
-  const receipts = payments.filter(p => p.status === "RECEIVED" && p.provider === "MANAGER_MANUAL" && p.reservation_id);
+  const [refreshedPayments, setRefreshedPayments] = useState<FinanceResponse["recent_payments"] | null>(null);
+  const receipts = (refreshedPayments ?? payments).filter(p => p.status === "RECEIVED" && p.provider === "MANAGER_MANUAL" && p.reservation_id);
   const eligible = receipts.filter(p => typeof p.remaining_received_kgs === "number" && p.remaining_received_kgs > 0);
   const [paymentId, setPaymentId] = useState("");
   const [amount, setAmount] = useState("");
@@ -382,7 +393,34 @@ function PartialRefundPanel({payments, onRecorded, clearRecorded}: {
       const result = await json(base+"/accounting-journal/partial-refunds",readPacket());
       invalidate("");
       onRecorded("Возврат зафиксирован. Возвращено: "+money(result.refunded_kgs)+" · Остаток: "+money(result.remaining_received_kgs));
-    } catch (e) {setError(e instanceof Error ? e.message : "Ошибка");}
+    } catch (e) {
+      const failure = e instanceof Error ? e.message : "Ошибка";
+      if (failure === "PARTIAL_REFUND_INDEPENDENT_DOCUMENT_REQUIRED") {
+        invalidate(packet);
+        setError("Нужен доступный документ от другого OWNER. Передайте код независимому владельцу.");
+        return;
+      }
+      setError(failure);
+      if (failure === "PARTIAL_REFUND_EVIDENCE_CONFLICT") {
+        invalidate(packet);
+        try {
+          const request = readPacket();
+          const summary = await readSummary();
+          setRefreshedPayments(summary.recent_payments);
+          const current = summary.recent_payments.find(item =>
+            item.id === request.payment_id && item.reservation_id === request.reservation_id);
+          const remaining = current?.status === "RECEIVED" && current.provider === "MANAGER_MANUAL"
+            ? current.remaining_received_kgs : null;
+          if (typeof remaining !== "number") throw new Error("Остаток недоступен");
+          const balance = "Доступный остаток: "+money(remaining)+".";
+          setError(request.amount_kgs > remaining
+            ? "Возврат не зафиксирован. Сумма превышает текущий остаток. "+balance
+            : failure+". "+balance);
+        } catch {
+          setError(failure+". Актуальный остаток не удалось подтвердить.");
+        }
+      }
+    }
     finally {setBusy(false);}
   }
   return <section className="finance-section" data-testid="owner-partial-refund-panel">
@@ -530,13 +568,8 @@ export default function HotelFinanceBoard() {
     setError(null);
     setLedger(null);
     try {
-      const params = new URLSearchParams({ from_date: fromDate, to_date: toDate });
-      const response = await fetch(`/core/api/v1/admin/finance/summary?${params}`, { cache: "no-store" });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось загрузить внутренние финансы");
+      const summary = await readFinanceSummary(fromDate, toDate);
       if (sequence !== loadSequence.current) return;
-      const summary = body as FinanceResponse;
-      if (summary.range?.from !== fromDate || summary.range?.to !== toDate) throw new Error("Не удалось загрузить внутренние финансы");
       setData(summary);
       const result = summary.owner_ledger_period_coverage;
       if (summary.owner_accrual_readiness_snapshot && result?.scope === "PROPERTY_SCOPED_READ_ONLY_PERIOD_DIAGNOSTIC"
@@ -580,10 +613,10 @@ export default function HotelFinanceBoard() {
     {error && <div className="error-box">{error}</div>}
     {loading && <div className="loading">Загрузка финансов…</div>}
     {data && <div hidden={!reportCurrent} style={{display: reportCurrent ? "contents" : "none"}}>
-      {reportCurrent && ledger && data.owner_accrual_readiness_snapshot && <>
+      {reportCurrent && ledger && data.owner_partial_refund_review_enabled === true && <>
         {recordedRefund && recordedRefund.from === fromDate && recordedRefund.to === toDate &&
           <p role="status">{recordedRefund.message}</p>}
-        <PartialRefundPanel payments={data.recent_payments} clearRecorded={() => setRecordedRefund(null)}
+        <PartialRefundPanel payments={data.recent_payments} readSummary={() => readFinanceSummary(fromDate, toDate)} clearRecorded={() => setRecordedRefund(null)}
           onRecorded={message => {
             setRecordedRefund({from: fromDate, to: toDate, message});
             void load();
@@ -602,6 +635,7 @@ export default function HotelFinanceBoard() {
         <section className="finance-split-grid" data-testid="owner-ledger-period-coverage">
           <article className="finance-section">
             <div className="section-head"><h2>OWNER · бухгалтерский журнал</h2><span>{closedPeriod ? 'Журнал периода закрыт' : 'Период не закрыт'}</span></div>
+            {closedPeriod && <p className="finance-footnote">Закрытый журнал доступен только для просмотра. Для сверки другого периода выберите даты.</p>}
             <div className="finance-state-grid">
               <div><span>Проведённая выручка</span><strong>{exactSom(ledger.posted_ledger_subtotals.revenue_kgs)}</strong></div>
               <div><span>Проведённые расходы и себестоимость</span><strong>{exactSom(ledger.posted_ledger_subtotals.expense_cogs_kgs)}</strong></div>
@@ -639,7 +673,8 @@ export default function HotelFinanceBoard() {
                 <div><span>Порции без подтверждения</span><strong>{ledger.counts.package_unreviewed_portions_count ?? "—"}</strong></div>
                 {Boolean(ledger.counts.package_partially_delivered_count) && <div><span>Перерасчёт частично оказанных услуг</span><strong>Требуется сверка</strong></div>}
               </>}
-              {ledger.package_split_documented_candidates_kgs && ledger.package_allocation_verified === false && <>
+              {ledger.package_split_documented_candidates_kgs && (ledger.package_allocation_verified === false ||
+                (ledger.package_allocation_verified === true && (ledger.counts.package_document_source_count ?? 0) > 0)) && <>
                 <div><span>Разбивка пакетов: проживание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.lodging)}</strong></div>
                 <div><span>Разбивка пакетов: питание</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.dining)}</strong></div>
                 <div><span>Разбивка пакетов: другие услуги</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.other)}</strong></div>
