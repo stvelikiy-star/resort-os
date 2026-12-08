@@ -71,6 +71,8 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "apps/admin/components/RateManagementBoard.tsx": "f93fa2de4bff150e1fbe8f37979019b4a92cfac0",
+    "apps/admin/components/HotelSetupBoard.tsx": "016158ab903369205360df1c84462a59b6bf82e0",
     "apps/mobile/__tests__/stock-receipt-workspace.test.tsx": "78fdee11162dcde9380b9f9140ee387e81cb0a6e",
     "apps/mobile/__tests__/store-real-postgres-screen.e2e.test.tsx": "127b8561c721c7a68f88521798c9e776151941bf",
     "scripts/validate-motion-safety.mjs": "68c1c1eb21d28f4d4477898e9b711b3ba82a843c",
