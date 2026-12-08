@@ -39,6 +39,18 @@ class FinanceSimulation(unittest.TestCase):
             with self.subTest(events=events),self.assertRaises(ValueError):
                 simulate_cash("100","0",events)
 
+    def test_credit_application_after_refund(self):
+        events=[pay("p1","100"),pay("p2","100"),refund("r1","40","p1")]
+        credit={"kind":"CREDIT_APPLY","event_id":"c1","amount":"40","payment_id":"p2"}
+        before=simulate_cash("100","50",events)
+        self.assertEqual((before["outstanding"],before["credit"]),("40.00","50.00"))
+        after=simulate_cash("100","50",events+[credit])
+        self.assertEqual((after["outstanding"],after["credit"],after["net_simulated_cash"]),("0.00","10.00","160.00"))
+        self.assertEqual(after["discrepancy"],"0.00")
+        for invalid in ({**credit,"amount":"41"},{**credit,"payment_id":"r1"},{**credit,"payment_id":"p1"}):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                simulate_cash("100","50",events+[invalid])
+
     def test_no_events_and_full_refund(self):
         self.assertEqual(simulate_cash("100","50",[])["outstanding"],"150.00")
         r=simulate_cash("100","50",[pay("p","200"),refund("r","200","p")])

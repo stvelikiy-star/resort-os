@@ -1,5 +1,5 @@
 -- FLEX audit 3.3. Read-only catalog contract, ONLY disposable PostgreSQL 16.
--- Run after the migration runner applies 0037 with 0009 frozen, before rollback.
+-- Run after the migration runner applies 0038 with 0009 frozen, before rollback.
 BEGIN TRANSACTION READ ONLY;
 DO $guard$
 BEGIN
@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 37
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 36
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 38
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 37
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
@@ -115,6 +115,7 @@ BEGIN
     WHERE n.nspname='public' AND left(c.relname,5)='flex_' AND NOT k.convalidated;
   IF bad IS NOT NULL THEN RAISE EXCEPTION 'FLEX_CATALOG_UNVALIDATED_CONSTRAINT: %',bad; END IF;
 
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='flex_qa_cash_events' AND t.tgname='flex_qa_cash_append_guard' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A') AND t.tgtype=7 AND p.proname='flex_validate_qa_cash_append' AND NOT p.prosecdef) THEN RAISE EXCEPTION 'FLEX_QA_CASH_APPEND_GUARD_MISSING'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public'
      AND tablename='flex_customer_agreement_acceptances' AND policyname='flex_owner_acceptance_no_document'
      AND permissive='RESTRICTIVE' AND cmd='INSERT' AND 'flex_customer_acceptance_writer'=ANY(pg_policies.roles))
