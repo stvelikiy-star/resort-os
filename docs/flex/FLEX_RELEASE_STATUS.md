@@ -172,3 +172,8 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 ## 2026-12-08 — UI consistency and responsive controls
 - 263fd13 at inspection: 11/11 FLEX workflows SUCCESS. Do not claim full cloud acceptance.
 - Fix incorrect read-only badge in writable management QA (RU/KG/EN), safe saved language/theme fallback, parent navigation active state, accessible period/theme state. Keep original branding and colors. Bound long table text, improve form/textarea and checkbox layout, native dark/light controls. Targeted UI assertions and JS syntax PASS; full browser matrix not yet verified. No business changes or new permissions.
+
+## 2026-12-08 — residual defect checkpoint
+- 0096d20: 10/11 FLEX workflows SUCCESS. Console 48029702851 job 147351245950 failed only at the existing password-only identity panel test: extraction ran into the newly added savedUiChoice function. Corrected the boundary, retained all original assertions; exact regression passes in Node VM. No authentication or application code changed.
+- FLEX-020/021 residual PR inspection: #588 head c849fab1708414148cee9804b581b766be71e2a1; #590 head 5de823e48d494a7a3c4c3a3ed2145555bb5e9ba3. The current identity implementation is newer: verified email, exact token hash and subject binding, server-side session expiry, disabled cookie cache, QA-only password flag, 900-second reset token and session revocation are present. The previous isolated auth/session proofs remain applicable; old PRs not merged, no downgrade. Comparison was targeted to auth/session source, not an exhaustive patch acceptance; residual review not fully closed.
+- Active QA remains e7f3528 until next exact SHA passes all gates. No Production, payment or database modifications.

@@ -86,7 +86,8 @@ test('identity sign-in UI uses Better Auth TOTP but does not grant platform role
 test('password-only QA never loops a verified identity back to a second password form',()=>{
   const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   const begin=src.indexOf('function identityPanel(){');
-  const end=src.indexOf('\nconst state=',begin);
+  const end=src.indexOf('\nfunction savedUiChoice(',begin);
+  assert.ok(begin>=0&&end>begin,'Identity panel extraction boundary');
   const state={status:{password_login:true},identityStep:'email',identitySession:{user:{id:'qa-user'}}};
   const panel=vm.runInNewContext('('+src.slice(begin,end)+')', {
     state,identityText:key=>key,recoveryText:key=>key,safe:String
