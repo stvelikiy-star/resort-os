@@ -1288,23 +1288,31 @@ function renderSyntheticJournal(container,r){
  (r.sequence<100?info(fl.correct,'info')+'<div class="admin-form journal-append"><input type="hidden" name="journal_agreement_id" value="'+safe(r.agreement_id)+'"><input type="hidden" name="expected_sequence" value="'+safe(r.sequence)+'"><label>'+safe(m.kind)+'<select name="event_kind"><option value="PAYMENT">'+safe(m.payment)+'</option><option value="REFUND">'+safe(m.reversal)+'</option><option value="CREDIT_APPLY">'+safe(creditApplyLabel())+'</option></select></label><label>'+safe(l.id)+'<input name="event_id" value="'+safe('event-'+(r.sequence+1))+'" maxlength="64"></label><label>'+safe(m.amount)+'<input name="event_amount" inputmode="decimal" maxlength="15"></label><label>'+safe(l.source)+'<select name="payment_id"><option value="">'+safe(jl.select)+'</option>'+payments.map(p=>{const b=(r.receipt_balances||[]).find(x=>x.payment_id===p.event_id);return '<option value="'+safe(p.event_id)+'" data-refundable="'+safe(b?.refundable||'0')+'" data-credit="'+safe(b?.credit||'0')+'">'+safe(p.event_id)+' · '+safe(fl.refundable)+': '+money(b?.refundable,'KGS')+'</option>';}).join('')+'</select></label><button type="button" class="outline" data-journal-full-refund>'+safe(fl.full)+'</button><button type="button" class="primary" data-journal-append>'+safe(l.append)+'</button></div>':info(fl.limit,'info'));
  const form=container.closest('form');if(form)refreshJournalOperation(form);
 }
+function journalSnapshotMatches(r,hotel,agreement){
+ return r?.hotel_id===hotel&&r.agreement_id===agreement&&r.mode==='SYNTHETIC_ONLY'&&r.currency==='KGS'&&r.persisted===true&&r.journal==='SYNTHETIC_QA_ONLY'&&r.payments_enabled===false&&r.subscription_activated===false&&r.launch_offer_finalized===false&&Number.isInteger(r.sequence)&&r.sequence>=0&&r.sequence<=100&&Array.isArray(r.events)&&r.events.length===r.sequence&&r.events.every((e,i)=>e.sequence===i+1);
+}
+function journalAppendMatches(r,event,expected){
+ return r.sequence>=expected&&r.events.some(e=>e.event_id===event.event_id&&e.kind===event.kind&&Number(e.amount)===Number(event.amount)&&(e.payment_id??null)===(event.payment_id??null));
+}
 async function openSyntheticJournal(form){
  const l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),button=form.querySelector('button[type=submit]'),hotel=form.dataset.hotel,agreement=d.get('agreement_id'),container=form.querySelector('.journal-result');
- if(form.dataset.saving==='true'||!form.isConnected||state.hotelId!==hotel)return;
+ const subject=state.me?.subject_id;
+ if(form.dataset.saving==='true'||!form.isConnected||state.hotelId!==hotel||state.me?.role!=='SUPER_ADMIN'||!subject)return;
  const request=String(Number(form.dataset.journalRequest||0)+1);form.dataset.journalRequest=request;
- const current=()=>form.isConnected&&state.hotelId===hotel&&form.elements.agreement_id.value===agreement&&form.dataset.journalRequest===request;
+ const current=()=>form.isConnected&&state.hotelId===hotel&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&form.elements.agreement_id.value===agreement&&form.dataset.journalRequest===request;
  status.textContent=l.loading;container.innerHTML='';delete container.dataset.journalExport;button.disabled=true;
  try{const r=await api('/v1/platform/synthetic-cash-journal?hotel_id='+hotel+'&agreement_id='+agreement);
- if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
+ if(!current())return;if(!journalSnapshotMatches(r,hotel,agreement))throw Error(l.scope);
  renderSyntheticJournal(container,r);updateContractBalance(r);status.textContent='';}
  catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected&&form.dataset.journalRequest===request)button.disabled=false;}
 }
 async function appendSyntheticJournal(button){
  const form=button.closest('form'),l=contractBalancesLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel,agreement=d.get('journal_agreement_id'),selector=form.elements.agreement_id,open=form.querySelector('button[type=submit]');
- if(form.dataset.saving==='true'||state.hotelId!==hotel||!form.isConnected)return;
+ const subject=state.me?.subject_id;
+ if(form.dataset.saving==='true'||button.disabled||state.hotelId!==hotel||!form.isConnected||state.me?.role!=='SUPER_ADMIN'||!subject)return;
  if(d.get('agreement_id')!==agreement){await openSyntheticJournal(form);return;}
  button.disabled=true;selector.disabled=true;open.disabled=true;form.dataset.saving='true';status.textContent='';
- const current=()=>form.isConnected&&state.hotelId===hotel&&selector.value===agreement;
+ const current=()=>form.isConnected&&state.hotelId===hotel&&selector.value===agreement&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
  try{
   const event={kind:d.get('event_kind'),event_id:d.get('event_id'),amount:String(d.get('event_amount')||'').trim()};
   if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(event.amount)||Number(event.amount)<=0)throw Error(financeBreakdownLabels().amountError);
@@ -1318,8 +1326,10 @@ async function appendSyntheticJournal(button){
     if(Number(event.amount)>Math.min(Number(receipt?.dataset.credit||0),debt))throw Error(limits.credit);
    }
   }
-  const r=await saveQaCatalogAction('synthetic-cash-journal',{hotel_id:hotel,agreement_id:agreement,expected_sequence:Number(d.get('expected_sequence')),event});
-  if(!current())return;if(r.hotel_id!==hotel||r.agreement_id!==agreement)throw Error(l.scope);
+  const expected=Number(d.get('expected_sequence'));
+  const r=await saveQaCatalogAction('synthetic-cash-journal',{hotel_id:hotel,agreement_id:agreement,expected_sequence:expected,event});
+  if(!current())return;
+  if(!journalSnapshotMatches(r,hotel,agreement)||!journalAppendMatches(r,event,expected)){const err=Error(l.scope);err.status=409;throw err;}
   renderSyntheticJournal(form.querySelector('.journal-result'),r);updateContractBalance(r);status.textContent=l.saved;
  }catch(e){if(current()){
   status.textContent=e.message;
