@@ -1800,7 +1800,7 @@ function partnerContractPanel(r,admin=false){
 }
 async function savePartnerContract(form){
  const b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id;
- const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!subject&&state.me?.subject_id===subject;
  if(b.disabled||!current())return;
  const d=new FormData(form),day=String(d.get('effective_on')||''),ref=String(d.get('document_ref')||'').trim(),field=form.elements.effective_on;
  const {proposal,hotel,action}=form.dataset,revision=Number(form.dataset.revision);
@@ -1809,9 +1809,9 @@ async function savePartnerContract(form){
  try{
   const result=await saveQaCatalogAction('partner-contract-events',{proposal_id:proposal,hotel_id:hotel,expected_revision:revision,action,document_ref:ref,effective_on:day});
   if(!current())return;
-  if(result.proposal_id!==proposal||result.hotel_id!==hotel||result.revision!==revision+1||result.action!==action||result.payouts_enabled!==false||result.legal_signature_verified!==false)throw Error(contractBalancesLabels().scope);
+  if(result.proposal_id!==proposal||result.hotel_id!==hotel||result.revision!==revision+1||result.action!==action||result.payouts_enabled!==false||result.legal_signature_verified!==false||result.document_ref!==ref||result.effective_on!==day)throw Error(contractBalancesLabels().scope);
   await render();
- }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(form.isConnected)b.disabled=false;}
+ }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(current())b.disabled=false;}
 }
 function partnerFinanceLabels(){
  return ({ru:{title:'Финансовый журнал партнёра',note:'Ручные операции QA по индивидуальному документу. Не являются реальными обязательствами и выплатами.',ACCRUAL:'Тестовое начисление',REVERSAL:'Сторно начисления',TEST_PAYOUT:'Тестовая выплата',basis:'Основание по договору',source:'Исходное начисление (№)',balance:'Тестовый остаток',recover:'Сумма к возврату в тесте',save:'Записать операцию'},kg:{title:'Өнөктөштүн каржы журналы',note:'Жеке документ боюнча QA операциялары. Чыныгы милдеттенме же төлөм эмес.',ACCRUAL:'Тесттик эсептөө',REVERSAL:'Эсептөөнү жокко чыгаруу',TEST_PAYOUT:'Тесттик төлөм',basis:'Келишимдин негизи',source:'Баштапкы эсептөө (№)',balance:'Тесттик калдык',recover:'Тесттик кайтаруу суммасы',save:'Операцияны жазуу'},en:{title:'Partner financial journal',note:'Manual QA events under individual documents. Not real liabilities or payouts.',ACCRUAL:'Test accrual',REVERSAL:'Accrual reversal',TEST_PAYOUT:'Test payout',basis:'Contract basis',source:'Original accrual (#)',balance:'Test balance',recover:'Test recoverable',save:'Record event'}})[state.lang];
@@ -1858,7 +1858,7 @@ function partnerFinancePanel(r,admin=false){
 }
 async function savePartnerFinance(form){
  const b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id;
- const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!subject&&state.me?.subject_id===subject;
  if(b.disabled||!current())return;
  const d=new FormData(form),action=String(d.get('action')),amount=String(d.get('amount')||'').trim(),basis=String(d.get('basis')||'').trim(),cents=partnerAmountCents(amount),source=form.elements.source_revision.selectedOptions[0];
  const {proposal,hotel}=form.dataset,revision=Number(form.dataset.revision),sourceRevision=action==='REVERSAL'?Number(d.get('source_revision')):null;
@@ -1868,9 +1868,9 @@ async function savePartnerFinance(form){
  try{
   const result=await saveQaCatalogAction('partner-financial-events',{proposal_id:proposal,hotel_id:hotel,expected_revision:revision,action,amount,basis,source_revision:sourceRevision});
   if(!current())return;
-  if(result.proposal_id!==proposal||result.hotel_id!==hotel||result.revision!==revision+1||result.action!==action||result.payouts_enabled!==false||partnerAmountCents(result.amount)!==cents)throw Error(contractBalancesLabels().scope);
+  if(result.proposal_id!==proposal||result.hotel_id!==hotel||result.revision!==revision+1||result.action!==action||result.payouts_enabled!==false||partnerAmountCents(result.amount)!==cents||result.basis!==basis||result.source_revision!==sourceRevision)throw Error(contractBalancesLabels().scope);
   await render();
- }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(form.isConnected)b.disabled=false;}
+ }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(current())b.disabled=false;}
 }
 async function partnerProposalAdminPanel(){
  const l=partnerProposalLabels(),r=await api('/v1/platform/partner-proposals'),partners=r.partners.filter(p=>p.active);
@@ -1878,14 +1878,20 @@ async function partnerProposalAdminPanel(){
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+partnerProposalTable(r.proposals,true,r.contract_events||[])+'</section>'+partnerContractPanel(r,true)+partnerFinancePanel(r,true);
 }
 async function savePartnerProposal(form){
- const b=form.querySelector('button'),status=form.querySelector('[role=status]');
- if(b.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN')return;
- const d=new FormData(form),subject=String(d.get('partner_subject_id')),hotel=String(d.get('hotel_id'));b.disabled=true;
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]'),admin=state.me?.subject_id;
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!admin&&state.me?.subject_id===admin;
+ if(b.disabled||!current())return;
+ const d=new FormData(form),subject=String(d.get('partner_subject_id')||''),hotel=String(d.get('hotel_id')||''),title=String(d.get('title')||'').trim(),terms=String(d.get('terms_text')||'').trim();
+ if(!subject||!hotel||title.length<2||title.length>120||terms.length<2||terms.length>2000){status.textContent=partnerOperationLabels().invalid;return;}
+ b.disabled=true;
  try{
   const revision=partnerProposalRevision(JSON.parse(form.dataset.revisions),subject,hotel);
-  await saveQaCatalogAction('partner-proposals',{partner_subject_id:subject,hotel_id:hotel,expected_revision:revision,title:String(d.get('title')).trim(),terms_text:String(d.get('terms_text')).trim()});
-  if(form.isConnected)await render();
- }catch(e){if(form.isConnected){status.textContent=e.status===409?partnerOperationLabels().stale:e.message;b.disabled=false;}}
+  if(!Number.isInteger(revision)||revision<0||revision>2147483646)throw Error(contractBalancesLabels().scope);
+  const result=await saveQaCatalogAction('partner-proposals',{partner_subject_id:subject,hotel_id:hotel,expected_revision:revision,title,terms_text:terms});
+  if(!current())return;
+  if(!result?.id||result.partner_subject_id!==subject||result.hotel_id!==hotel||result.revision!==revision+1||result.title!==title||result.terms_text!==terms||result.payouts_enabled!==false)throw Error(contractBalancesLabels().scope);
+  await render();
+ }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(current())b.disabled=false;}
 }
 async function partner(){
  const subject=state.me?.subject_id;
