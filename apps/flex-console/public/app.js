@@ -1471,27 +1471,57 @@ function investorPlanTable(plans,investors=[]){
 function investorJournalLabels(){
  return ({ru:{title:'Инвестиционный журнал QA',note:'Только тестовые операции. Месячная выручка вводится вручную за завершённый месяц, без налогов, внедрения и возвратов. Реальные выплаты не выполняются.',TEST_CONTRIBUTION:'Тестовый взнос',MONTHLY_REVENUE:'Тестовая подписочная выручка',TEST_PAYOUT:'Тестовая выплата',ref:'Основание / номер документа',month:'Месяц',save:'Сохранить операцию',limit:'Лимит выплаты',available:'Доступно в тесте',remaining:'Остаток вклада',bonus:'Бонусные выплаты',bonusPeriod:'Бонусный период',noFunds:'Тестовый взнос не зарегистрирован'},kg:{title:'Инвестициялык QA журналы',note:'Тесттик операциялар гана. Аяктаган айдын жазылуу кирешеси кол менен киргизилет; салыктар, орнотуу жана кайтаруулар кошулбайт. Чыныгы төлөм жүргүзүлбөйт.',TEST_CONTRIBUTION:'Тесттик салым',MONTHLY_REVENUE:'Тесттик жазылуу кирешеси',TEST_PAYOUT:'Тесттик төлөм',ref:'Документтин негизи / номери',month:'Ай',save:'Операцияны сактоо',limit:'Төлөм чеги',available:'Тестте жеткиликтүү',remaining:'Салымдын калдыгы',bonus:'Бонус төлөмдөрү',bonusPeriod:'Бонус мөөнөтү',noFunds:'Тесттик салым катталган жок'},en:{title:'QA investment journal',note:'Synthetic events only. Manually enter completed-month net subscription revenue excluding taxes, setup and refunds. No actual payout is executed.',TEST_CONTRIBUTION:'Test contribution',MONTHLY_REVENUE:'Test subscription revenue',TEST_PAYOUT:'Test payout',ref:'Evidence / document reference',month:'Month',save:'Save event',limit:'Payout limit',available:'Test amount available',remaining:'Principal remaining',bonus:'Bonus payouts',bonusPeriod:'Bonus term',noFunds:'No test contribution recorded'}})[state.lang];
 }
-function investorJournalPanel(plans,admin=false){
- const l=investorJournalLabels(),p=projectionLabels();
+function investorMonth(value){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bishkek',year:'numeric',month:'2-digit'}).formatToParts(new Date(value));
+ return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
+}
+function shiftInvestorMonth(value,delta){
+ const [year,month]=value.split('-').map(Number),n=year*12+month-1+delta;
+ return String(Math.floor(n/12)).padStart(4,'0')+'-'+String(n%12+1).padStart(2,'0');
+}
+function investorNextEvent(plan,plans,investors,todayMonth){
+ const j=plan.test_journal;
+ if(!j||j.revision>=1000)return null;
+ if(Number(j.received)<=0){
+  if(j.revision!==0||investors.find(i=>i.id===plan.investor_id)?.status!=='ACTIVE'||plans.some(p=>p.investor_id===plan.investor_id&&(p.revision>plan.revision||Number(p.test_journal?.received)>0)))return null;
+  return {action:'TEST_CONTRIBUTION',amount:String(plan.principal)};
+ }
+ const current=j.months.at(-1);
+ if(current&&Number(current.available)>0)return {action:'TEST_PAYOUT',amount:current.available,min:current.month.slice(0,7),max:current.month.slice(0,7)};
+ const contribution=j.events.find(e=>e.action==='TEST_CONTRIBUTION');
+ if(!contribution)return null;
+ const from=investorMonth(contribution.created_at);
+ const min=current?shiftInvestorMonth(current.month.slice(0,7),1):from;
+ let max=shiftInvestorMonth(todayMonth,-1);
+ if(j.bonus_end_exclusive){const bonusMax=shiftInvestorMonth(j.bonus_end_exclusive.slice(0,7),-1);if(bonusMax<max)max=bonusMax;}
+ return min<=max?{action:'MONTHLY_REVENUE',amount:'0',min,max}:null;
+}
+function investorJournalPanel(plans,admin=false,investors=[]){
+ const l=investorJournalLabels(),p=projectionLabels(),today=investorMonth(new Date());
+ const unavailable=({ru:'Нет доступной операции за завершённый месяц или по текущему предложению.',kg:'Аяктаган ай же учурдагы сунуш боюнча жеткиликтүү операция жок.',en:'No available operation for a completed month or current proposal.'})[state.lang];
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(plans.map(plan=>{
   const j=plan.test_journal;if(!j)return '';
-  const current=j.months.at(-1),funded=Number(j.received)>0;
-  const actions=funded?[(current&&Number(current.available)>0?'TEST_PAYOUT':'MONTHLY_REVENUE')]:['TEST_CONTRIBUTION'];
-  const form=admin&&j.revision<1000?'<form class="investor-finance-form admin-form" data-plan="'+safe(plan.id)+'" data-revision="'+safe(j.revision)+'"><label>'+safe(t('actions'))+'<select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select></label><label>'+safe(t('total'))+'<input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" value="'+safe(funded?(actions[0]==='TEST_PAYOUT'?current.available:'0'):plan.principal)+'" required></label>'+(funded?'<label>'+safe(l.month)+'<input type="month" name="month" value="'+safe(actions[0]==='TEST_PAYOUT'?current.month.slice(0,7):'')+'" required></label>':'')+'<label>'+safe(l.ref)+'<input name="reference" maxlength="500" required></label><button class="outline" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':'';
+  const funded=Number(j.received)>0,next=admin?investorNextEvent(plan,plans,investors,today):null;
+  const form=next?'<form class="investor-finance-form admin-form" data-plan="'+safe(plan.id)+'" data-revision="'+safe(j.revision)+'" data-action="'+safe(next.action)+'" data-limit="'+safe(next.amount)+'"><label>'+safe(t('actions'))+'<select name="action"><option value="'+safe(next.action)+'">'+safe(l[next.action])+'</option></select></label><label>'+safe(t('total'))+'<input name="amount" inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,11})([.][0-9]{1,2})?" maxlength="15" value="'+safe(next.amount)+'" '+(next.action==='TEST_CONTRIBUTION'?'readonly ':'')+'required></label>'+(next.min?'<label>'+safe(l.month)+'<input type="month" name="month" min="'+safe(next.min)+'" max="'+safe(next.max)+'" value="'+safe(next.min)+'" required></label>':'')+'<label>'+safe(l.ref)+'<input name="reference" maxlength="500" required></label><button class="outline" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':admin?info(unavailable,'info'):'';
   return '<article><h3>'+safe(plan.investor_id.slice(0,8))+' · v'+safe(plan.revision)+'</h3><div class="grid two">'+kv(l.TEST_CONTRIBUTION,money(j.received,'KGS'))+kv(p.repaid,money(j.repaid,'KGS'))+kv(l.remaining,funded?money(j.remaining,'KGS'):l.noFunds)+kv(l.bonus,money(j.bonus_paid,'KGS'))+kv(l.bonusPeriod,j.bonus_start?j.bonus_start+' — '+j.bonus_end_exclusive:'—')+'</div>'+
  (j.months.length?table([l.month,t('status'),l.MONTHLY_REVENUE,l.limit,l.TEST_PAYOUT,l.available],j.months.map(x=>'<tr><td>'+safe(x.month)+'</td><td>'+safe(p[x.stage])+'</td>'+['revenue','limit','paid','available'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>')):'')+
  (j.events.length?table([t('skuVersion'),t('actions'),l.month,t('total'),l.ref],j.events.map(e=>'<tr><td>'+safe(e.revision)+'</td><td>'+safe(l[e.action])+'</td><td>'+safe(e.month_start||'—')+'</td><td>'+money(e.amount,'KGS')+'</td><td>'+safe(e.reference)+'</td></tr>')):empty(t('noData')))+form+'</article>';
  }).join('')||empty(t('noData')))+'</section>';
 }
 async function saveInvestorFinance(form){
- const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),action=String(d.get('action'));b.disabled=true;
- try{await saveQaCatalogAction('investor-financial-events',{plan_id:form.dataset.plan,expected_revision:Number(form.dataset.revision),action,amount:String(d.get('amount')).trim(),month_start:action==='TEST_CONTRIBUTION'?null:String(d.get('month'))+'-01',reference:String(d.get('reference')).trim()});await render();}
- catch(e){status.textContent=e.message;b.disabled=false;}
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]');
+ if(b.disabled||state.me?.role!=='SUPER_ADMIN')return;
+ const d=new FormData(form),action=String(d.get('action')),amount=String(d.get('amount')).trim(),cents=partnerAmountCents(amount),limit=partnerAmountCents(form.dataset.limit),month=String(d.get('month')||''),field=form.elements.month;
+ const invalid=({ru:'Проверьте сумму и допустимый месяц операции.',kg:'Сумманы жана операциянын уруксат берилген айын текшериңиз.',en:'Check the amount and permitted operation month.'})[state.lang];
+ if(action!==form.dataset.action||cents===null||!['TEST_CONTRIBUTION','MONTHLY_REVENUE','TEST_PAYOUT'].includes(action)||(action==='TEST_CONTRIBUTION'&&(cents!==limit||cents<=0n))||(action==='TEST_PAYOUT'&&(limit===null||cents<=0n||cents>limit))||(action!=='TEST_CONTRIBUTION'&&(!field||!/^\d{4}-\d{2}$/.test(month)||month<field.min||month>field.max))){status.textContent=invalid;return;}
+ b.disabled=true;
+ try{await saveQaCatalogAction('investor-financial-events',{plan_id:form.dataset.plan,expected_revision:Number(form.dataset.revision),action,amount,month_start:action==='TEST_CONTRIBUTION'?null:month+'-01',reference:String(d.get('reference')).trim()});if(form.isConnected)await render();}
+ catch(e){if(form.isConnected){status.textContent=e.message;b.disabled=false;}}
 }
 async function investorPlanAdminPanel(){
  const l=investorPlanLabels(),r=await api('/v1/platform/investor-plans'),active=r.investors.filter(i=>i.status==='ACTIVE');
  const form=active.length&&r.hotels.length?'<form id="investor-plan-form" class="admin-form"><label>'+safe(t('investor'))+'<select name="investor_id">'+active.map(i=>'<option value="'+safe(i.id)+'" data-revision="'+safe(Math.max(0,...r.plans.filter(p=>p.investor_id===i.id).map(p=>p.revision)))+'">'+safe(i.platform_subject_id)+'</option>').join('')+'</select></label><label>'+safe(l.capital)+'<select name="principal_kg">'+[[150000,25],[250000,35],[400000,50]].map(([v,share])=>'<option value="'+v+'">'+money(v,'KGS')+' · '+share+'%</option>').join('')+'</select></label><fieldset><legend>'+safe(l.hotels)+'</legend>'+r.hotels.map(h=>'<label class="check-row"><input type="checkbox" name="hotel_ids" value="'+safe(h.id)+'">'+safe(h.display_name)+'</label>').join('')+'</fieldset><button type="submit" class="primary">'+safe(l.create)+'</button><div role="status"></div></form>':'';
- return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+investorPlanTable(r.plans,r.investors)+'</section>'+investmentProjectionPanel(r.plans,true)+investorJournalPanel(r.plans,true);
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+form+investorPlanTable(r.plans,r.investors)+'</section>'+investmentProjectionPanel(r.plans,true)+investorJournalPanel(r.plans,true,r.investors);
 }
 async function saveInvestorPlan(form){
  const l=investorPlanLabels(),d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),hotel_ids=d.getAll('hotel_ids');

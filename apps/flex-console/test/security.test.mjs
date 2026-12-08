@@ -468,7 +468,7 @@ test('agent portfolio retains released earnings and distinguishes no period entr
 
 test('partner journal shows remaining reversible amounts with exact cents',()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const code=src.slice(src.indexOf('function partnerAmountCents(value){'),src.indexOf('function partnerFinanceValidationLabels(){'));
+ const code=src.slice(src.indexOf('function partnerAmountCents(value,aggregate=false){'),src.indexOf('function partnerFinanceValidationLabels(){'));
  const {calc,format,parse}=vm.runInNewContext(code+';({calc:partnerJournalAmounts,format:partnerCentsText,parse:partnerAmountCents})');
  assert.equal(parse('999999999999990.00'),null);
  assert.equal(format(parse('999999999999990.00',true)),'999999999999990.00');
@@ -483,4 +483,23 @@ test('partner journal shows remaining reversible amounts with exact cents',()=>{
  assert.equal(state([],'a'),'draft');
  assert.equal(state([{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'}],'a'),'recorded');
  assert.equal(state([{proposal_id:'a',revision:2,action:'END'},{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'},{proposal_id:'b',revision:3,action:'RECORD_DOCUMENT'}],'a'),'ended');
+});
+
+test('investor journal permits only current contributions and completed-month operations',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function investorMonth('),src.indexOf('function investorJournalPanel('));
+ const next=vm.runInNewContext(code+';investorNextEvent');
+ const i=[{id:'i',status:'ACTIVE'}],draft={id:'a',investor_id:'i',revision:1,principal:'150000.00',test_journal:{received:'0.00',revision:0}};
+ assert.equal(next(draft,[draft],i,'2026-12').action,'TEST_CONTRIBUTION');
+ assert.equal(next(draft,[draft,{...draft,id:'b',revision:2}],i,'2026-12'),null);
+ assert.equal(next(draft,[draft],[{id:'i',status:'DISABLED'}],'2026-12'),null);
+ const funded={...draft,test_journal:{received:'150000.00',revision:1,months:[],events:[{action:'TEST_CONTRIBUTION',created_at:'2026-11-30T20:00:00Z'}]}};
+ assert.equal(next(funded,[funded],i,'2026-12'),null);
+ assert.equal(next(funded,[funded],i,'2027-01').min,'2026-12');
+ funded.test_journal.months=[{month:'2026-12-01',available:'50.00'}];
+ assert.equal(next(funded,[funded],i,'2027-01').action,'TEST_PAYOUT');
+ assert.equal(next(funded,[funded],i,'2027-01').max,'2026-12');
+ funded.test_journal.months=[{month:'2026-12-01',available:'0.00'}];
+ funded.test_journal.bonus_end_exclusive='2027-01-01';
+ assert.equal(next(funded,[funded],i,'2027-02'),null);
 });
