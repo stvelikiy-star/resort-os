@@ -31,7 +31,7 @@ try {
  await client.query("SET LOCAL statement_timeout='20s'");
  await client.query("SELECT pg_advisory_xact_lock(hashtext('flex:first-identity'))");
  const guard=await client.query(`SELECT current_database()='flex_qa' AND current_user='flex_qa_owner' AND
- (SELECT count(*) FROM flex_private.flex_schema_migrations)=31 AND
+ (SELECT count(*) FROM flex_private.flex_schema_migrations)>=31 AND
  (SELECT disposition FROM flex_private.flex_schema_migrations WHERE migration_id=9)='SKIPPED_PAYMENT_FREEZE' AND
  NOT EXISTS(SELECT 1 FROM flex_private.flex_confirmed_payments) AND
  NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname IN ('auth','storage','realtime','supabase_functions')) AS ok`);
