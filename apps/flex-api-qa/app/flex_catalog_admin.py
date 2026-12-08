@@ -390,7 +390,7 @@ async def catalog(
 ):
     require_catalog_reader(principal)
     async with request.app.state.flex_pool.acquire() as conn:
-        async with conn.transaction(readonly=True):
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
             await as_catalog_reader(conn, principal)
             rows = await conn.fetch(
                 "SELECT s.sku,s.title,s.capability_key,s.product_status,s.is_core,"
@@ -401,12 +401,28 @@ async def catalog(
                 "WHERE sku=s.sku ORDER BY version DESC LIMIT 1 "
                 ") p ON true ORDER BY s.created_at DESC,s.sku LIMIT 200"
             )
+            # Include every price version that can be effective during the
+            # existing draft date window; a scheduled version must not hide the current one.
+            versions=await conn.fetch("""SELECT sku,version,monthly_price,currency,valid_from,valid_to,
+                valid_from<=now() AND (valid_to IS NULL OR valid_to>now()) AS effective_now
+                FROM flex_price_versions
+                WHERE sku=ANY($1::text[]) AND valid_from<=now()+interval '367 days'
+                  AND (valid_to IS NULL OR valid_to>now()-interval '2 days')
+                ORDER BY sku,valid_from DESC,version DESC""",[r["sku"] for r in rows])
+            options={}
+            current={}
+            for v in versions:
+                options.setdefault(v["sku"],[]).append(_price_row(v))
+                if v["effective_now"]:
+                    current.setdefault(v["sku"],_price_row(v))
             return [
                 {
                     "sku": r["sku"], "name": r["title"],
                     "capability": r["capability_key"], "status": r["product_status"],
                     "is_core": r["is_core"],
                     "latest_price": _price_row(r) if r["version"] is not None else None,
+                    "current_price":current.get(r["sku"]),
+                    "price_options":options.get(r["sku"],[]),
                 }
                 for r in rows
             ]

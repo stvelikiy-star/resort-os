@@ -370,7 +370,7 @@ function validDraftPeriod(start,end,today=dateValue(0)){
    a>=now-day&&a<=now+366*day&&b>=a&&b-a<=366*day;
 }
 // Browser price estimate only; the server snapshots the approved amount.
-// A newer scheduled version does not prove what was effective on an earlier day.
+// Choose the version effective at midnight in Asia/Bishkek, matching the API.
 function draftEstimate(rows,selected,start){
  if(!selected.length||!/^\d{4}-\d{2}-\d{2}$/.test(start||''))return null;
  const effective=Date.parse(start+'T00:00:00+06:00');
@@ -378,10 +378,12 @@ function draftEstimate(rows,selected,start){
  let cents=0n;
  for(const sku of selected){
   const item=rows.find(row=>row.sku===sku && row.status==='AVAILABLE' && !row.is_core);
-  const price=item?.latest_price;
+  const versions=Array.isArray(item?.price_options)?item.price_options:(item?.latest_price?[item.latest_price]:[]);
+  const price=versions.filter(v=>{
+   const from=Date.parse(v.valid_from),to=v.valid_to?Date.parse(v.valid_to):Infinity;
+   return Number.isFinite(from)&&effective>=from&&effective<to;
+  }).sort((a,b)=>Date.parse(b.valid_from)-Date.parse(a.valid_from)||Number(b.version)-Number(a.version))[0];
   if(!price||price.currency!=='KGS')return null;
-  const from=Date.parse(price.valid_from),to=price.valid_to?Date.parse(price.valid_to):Infinity;
-  if(!Number.isFinite(from)||!(effective>=from&&effective<to))return null;
   const amount=String(price.monthly_price);
   if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(amount))return null;
   const [whole,fraction='']=amount.split('.');
@@ -468,18 +470,20 @@ async function subscriptionDraftForm(){
  const hotel=state.hotelId;
  if(!hotel)return heading(t('configurationDraft'))+empty(t('noSelected'));
  const skuRows=await api('/v1/platform/catalog');
- const allowed=skuRows.filter(r=>r.status==='AVAILABLE'&&!r.is_core&&r.latest_price);
+ if(state.hotelId!==hotel)return '';
+ const allowed=skuRows.filter(r=>r.status==='AVAILABLE'&&!r.is_core&&(Array.isArray(r.price_options)?r.price_options.length:r.latest_price));
  state.draftPriceRows=allowed;
  if(!allowed.length)return heading(t('configurationDraft'))+info(t('noSelectable'))+
    '<button type="button" class="outline" data-view="hotel">'+safe(t('cancel'))+'</button>';
  const templates=await api('/v1/platform/tariff-templates');
+ if(state.hotelId!==hotel)return '';
  const available=new Set(allowed.map(row=>row.sku));
  const templateOptions=templates.map(row=>'<option value="'+safe(row.id)+'" data-kind="'+safe(row.package_kind)+
    '" data-skus="'+safe(JSON.stringify(row.skus))+'"'+(row.skus.every(s=>available.has(s))?'':' disabled')+'>'+
    safe(row.package_kind)+' v'+safe(row.revision)+' · '+safe(row.skus.join(', '))+'</option>').join('');
  const checkboxes=allowed.map(r=>'<label class="check-row"><input type="checkbox" name="skus" value="'+safe(r.sku)+'"><span>'+safe(r.name)+' — '+safe(r.sku)+'</span></label>').join('');
  return heading(t('configurationDraft'),hotel)+info(t('draftOnly'),'info')+
- '<section class="panel gold"><form id="subscription-draft-form" class="admin-form">'+
+ '<section class="panel gold"><form id="subscription-draft-form" data-hotel-id="'+safe(hotel)+'" class="admin-form">'+
  '<label>'+safe(t('sharedTemplate'))+'<select name="source_template_id"><option value="">'+safe(t('manualSelection'))+'</option>'+templateOptions+'</select></label>'+
  '<label>'+safe(t('packageType'))+'<select name="package_kind" required>'+
  '<option value="BASE">BASE</option><option value="BUSINESS">BUSINESS</option>'+
@@ -520,6 +524,8 @@ async function submitAdminForm(form,kind){
      valid_from:dt.toISOString()});
    if(data.entitlement_changed!==false)throw Error('Unexpected entitlement state');
   }else if(kind==='draft'||kind==='package'){
+   const hotel=form.dataset.hotelId;
+   if(!form.isConnected||!hotel||hotel!==state.hotelId)throw Error(t('noSelected'));
    const checked=[...form.querySelectorAll('input[name=skus]:checked')].map(x=>x.value);
    if(!checked.length)throw Error(t('draftSelectModules'));
    if(!validDraftPeriod(form.elements.period_start.value,form.elements.period_end.value))
@@ -537,7 +543,7 @@ async function submitAdminForm(form,kind){
         (custom!==null&&(form.elements.package_kind.value!=='CUSTOM'||Number(discount)!==0)))
        throw Error(t('packagePriceOverride'));
      data=await saveQaCatalogAction('tariff-packages',{
-       hotel_id:state.hotelId,package_kind:form.elements.package_kind.value,
+       hotel_id:hotel,package_kind:form.elements.package_kind.value,
        title:proposalTitle,period_start:form.elements.period_start.value,
        skus:checked,discount_pct:discount,trial_days:trial,
        ...(form.elements.source_template_id.value?{source_template_id:form.elements.source_template_id.value}:{}),
@@ -545,7 +551,7 @@ async function submitAdminForm(form,kind){
      });
    } else {
      data=await saveQaCatalogAction('subscription-drafts',{
-       hotel_id:state.hotelId,title:proposalTitle,
+       hotel_id:hotel,title:proposalTitle,
        period_start:form.elements.period_start.value,period_end:form.elements.period_end.value,
        skus:checked});
    }
@@ -1400,13 +1406,15 @@ async function catalog(){
  if(state.me?.role==='SUPER_ADMIN'&&(state.status?.qa_catalog_read_only_enabled||state.status?.qa_catalog_admin_enabled)){
   const items=await api('/v1/platform/catalog');
   state.catalogItems=items;
+  const priceLabels=({ru:{current:'Действующая цена',scheduled:'Последняя версия цены'},kg:{current:'Учурдагы баа',scheduled:'Баанын акыркы версиясы'},en:{current:'Current price',scheduled:'Latest price version'}})[state.lang];
   return heading(t('adminCatalog'),t('helpQa'))+toolbar()+adminCatalogButtons()+(state.status?.qa_catalog_admin_enabled?await commercialPolicyPanel()+await launchOfferPanel().catch(e=>info(e.message,'error')):'')+
     '<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+
     metric(t('currency'),'KGS')+'</div>'+
-    '<section class="panel">'+(items.length?table([t('sku'),t('skuTitle'),t('status'),t('price'),t('actions')],
+    '<section class="panel">'+(items.length?table([t('sku'),t('skuTitle'),t('status'),priceLabels.current,priceLabels.scheduled,t('actions')],
       items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td>'+
        '<td><span class="chip">'+safe(i.status)+'</span></td>'+
-       '<td>'+safe(i.latest_price?money(i.latest_price.monthly_price,i.latest_price.currency):'—')+'</td>'+
+       '<td>'+safe(i.current_price?money(i.current_price.monthly_price,i.current_price.currency):'—')+'</td>'+
+       '<td>'+safe(i.latest_price?money(i.latest_price.monthly_price,i.latest_price.currency):'—')+(i.latest_price?' · '+safe(date(i.latest_price.valid_from)):'')+'</td>'+
        '<td>'+(state.status?.qa_catalog_admin_enabled?'<button type="button" class="subtle" data-sku-price="'+safe(i.sku)+'">'+safe(t('newPrice'))+'</button> / ':'')+
        '<button type="button" class="subtle" data-sku-versions="'+safe(i.sku)+'">'+safe(t('openHistory'))+'</button></td></tr>'
       )):empty(t('noCatalog')))+'</section>'+info(t('notPublished'),'info');
