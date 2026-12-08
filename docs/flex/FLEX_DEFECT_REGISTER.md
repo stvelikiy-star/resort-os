@@ -13,12 +13,12 @@ Owner roadmap edition 1.0; work strictly in current stage. CODE READY is not TES
 | FLEX-004 | P0 | Password-mode owner acceptance requires compatibility review. | Stage 2; do not modify active authentication. |
 | FLEX-005 | P0 | No verified active cloud owner fixture. | Stage 2. |
 | FLEX-006 | P0 | Subscription lifecycle incomplete. | Stage 3. |
-| FLEX-007 | P0 | Test invoice issuance incomplete. | Stage 4; real issuance frozen. |
-| FLEX-008 | P0 | Full two-hotel financial cycle not accepted in cloud. | Stage 4. |
+| FLEX-007 | P0 | Test invoice issuance incomplete. | Program contract PASS; active cloud invoice issuance not accepted; real issuance frozen. |
+| FLEX-008 | P0 | Full two-hotel financial cycle not accepted in cloud. | OPEN: disposable E2E PASS; active cloud requires actual owner acceptance before activation and journal. |
 | FLEX-009 | P0 | Launch offer paid finalization incomplete. | Stage 3/4; actual payments frozen. |
 | FLEX-010 | P0 | Independent restore of current cloud QA not verified. | Stage 1. |
-| FLEX-011 | P1 | Credit can remain alongside debt after refund; explicit credit application needed. | Stage 4. |
-| FLEX-012 | P1 | Additional SQL constraints for synthetic journal operation sequence/refund limits require review. | Stage 4. |
+| FLEX-011 | P1 | Credit can remain alongside debt after refund; explicit credit application needed. | Program guard/credit application implemented; 0038 applied; live commercial workflow remains OPEN under FLEX-008. |
+| FLEX-012 | P1 | Additional SQL constraints for synthetic journal operation sequence/refund limits require review. | Targeted disposable negative cases PASS; append and immutability triggers enabled in active QA. |
 | FLEX-013–015 | P1 | Agent, investor, partner workflows incomplete. | Stage 5. |
 | FLEX-016 | P1 | Commercial analytics incomplete. | Stage 6. |
 | FLEX-017 | P1 | Full cloud role/language/theme/viewport matrix not accepted. | Stage 8/9. |
@@ -176,3 +176,8 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 - Exact application e855244294bcbb6aef36e6196878709ecaea10a6: 11/11 FLEX workflows SUCCESS (Catalog 48063945559, Console 48063945347, Refund and Cash 48063945558). API dpl_3uy9nmCsXikBmmsJheXaTptnpZBp and Console dpl_JDXvmc9DWXBxuiyqjbmyHA6mG3Rr READY Preview; unique and stable HTTPS endpoints match exact SHA; least_privilege/configured/identity_ready true, payments/payouts false. Rollback pair 7c748495 retained (API dpl_6TQhiWsgPTQL2TEYYTvbffEzYhS5, Console dpl_6iKePeWdYKiSdNZnyBryUrNtqtpu).
 - Candidate afacb4ed5a202b59baba3096a06645af605efe2d: fail closed on foreign hotel balance rows, discard stale hotel balance responses, bind CSV export to selected hotel and agreement, and block journal switching/export while an event save is in progress. Exact saved JS syntax, targeted balance scope, journal selection and CSV export checks PASS. CI and publication pending. No server accounting logic or tariff changes.
 - Actual customer acceptance, trusted PMS signer and current independent cloud restore remain open. No DB writes, Production, real funds, new resources or branches.
+
+## 2026-12-08 — financial acceptance boundary and cumulative candidate
+- Latest cumulative candidate d816ffec89228ffa4eb552f40f08b279c2535eb3 includes afacb4ed journal scope and adds ledger credit presentation, cross-hotel reconciliation rejection, explicit QA provenance/hotel/document IDs in invoice CSV. Targeted JS syntax, reconciliation scope, credit, export column alignment passed. Current accepted published version e855244. Deploy only after all 11 profile CI succeed; do not separately deploy superseded afacb4ed.
+- Reused successful e855244 Catalog job 147468931458: 24 passed; migration 0038 applied to disposable PostgreSQL. Expected negative cases observed for sequence, refund limit, credit limit, missing original receipt and immutable history. Live Neon read-only metadata confirms enabled flex_qa_cash_append_guard and flex_qa_cash_history_immutable triggers. No reruns or database writes.
+- Distinguish program acceptance from commercial acceptance: FLEX-007/008/009 remain open for actual cloud acceptance/payment policy; no customer acceptance or real cash simulated as fact. FLEX-010 current independent restore and verified PMS linking remain open. Production and real funds frozen. Next independent direction after financial release: existing SUPER ADMIN functionality under execution regulation; no feature expansion.
