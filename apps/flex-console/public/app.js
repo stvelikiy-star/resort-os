@@ -1001,13 +1001,19 @@ function lifecycleControl(x){
  return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form admin-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'" data-lifecycle="'+safe(x.lifecycle_state)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label data-grace-field'+(actions[0]==='GRACE'?'':' hidden')+'>'+safe(l.end)+'<input type="date" name="grace_end_exclusive" min="'+safe(lifecycleTomorrow())+'"'+(actions[0]==='GRACE'?' required':' disabled')+'></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
 }
 async function saveLifecycle(form){
- const button=form.querySelector('button'),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel;
- if(button.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN'||hotel!==state.hotelId)return;
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel,agreement=form.dataset.agreement,subject=state.me?.subject_id;
+ const current=()=>form.isConnected&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.hotelId===hotel&&form.dataset.agreement===agreement;
+ if(button.disabled||!hotel||!agreement||!current())return;
  const d=new FormData(form),action=String(d.get('action')),reason=String(d.get('reason')||'').trim(),revision=Number(form.dataset.revision),end=action==='GRACE'?String(d.get('grace_end_exclusive')||''):null;
  if(!lifecycleActions(form.dataset.lifecycle).includes(action)||!reason||reason.length>500||!Number.isInteger(revision)||revision<0||revision>2147483646||(action==='GRACE'&&(!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<lifecycleTomorrow()))){status.textContent=lifecycleInvalid();return;}
  button.disabled=true;
- try{await saveQaCatalogAction('qa-subscription-lifecycle',{hotel_id:hotel,agreement_id:form.dataset.agreement,expected_revision:revision,action,reason,grace_end_exclusive:end});if(form.isConnected&&state.hotelId===hotel)await render();}
- catch(e){if(form.isConnected&&state.hotelId===hotel){status.textContent=e.message;button.disabled=false;}}
+ try{
+  const saved=await saveQaCatalogAction('qa-subscription-lifecycle',{hotel_id:hotel,agreement_id:agreement,expected_revision:revision,action,reason,grace_end_exclusive:end});
+  if(!current())return;
+  if(saved?.hotel_id!==hotel||saved.agreement_id!==agreement||saved.revision!==revision+1||saved.action!==action||saved.reason!==reason||saved.grace_end_exclusive!==end||saved.enforcement!=='OFF'||saved.payments_enabled!==false)throw Error(contractBalancesLabels().scope);
+  await render();
+ }catch(e){if(current())status.textContent=e.message;}
+ finally{if(current())button.disabled=false;}
 }
 function subscriptionLifecycleCell(x){
  const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED, term=subscriptionTermLabels();
