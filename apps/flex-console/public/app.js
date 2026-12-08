@@ -1349,12 +1349,18 @@ async function agentEmploymentPanel(){
  })):empty(t('noData')))+'</section>';
 }
 async function saveAgentEmployment(form){
- const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]');b.disabled=true;
- try{await saveQaCatalogAction('agent-employment',{agent_id:String(d.get('agent_id')),expected_revision:Number(d.get('expected_revision')),action:String(d.get('action'))});await render();}catch(e){status.textContent=e.message;b.disabled=false;}
+ const d=new FormData(form),b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id,agent=String(d.get('agent_id')||''),revision=Number(d.get('expected_revision')),action=String(d.get('action'));
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ if(b.disabled)return;
+ if(!current()||!agent||!Number.isInteger(revision)||revision<0||revision>2147483646||!['START','STOP'].includes(action)){status.textContent=contractBalancesLabels().scope;return;}
+ b.disabled=true;
+ try{const result=await saveQaCatalogAction('agent-employment',{agent_id:agent,expected_revision:revision,action});if(!current())return;
+ if(result.agent_id!==agent||result.revision!==revision+1||result.action!==action||result.payouts_enabled!==false)throw Error(contractBalancesLabels().scope);
+ await render();}catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
 }
 function agentEmploymentSummary(a){
  const l=employmentLabels();
- return '<section class="panel"><h2>'+safe(l.title)+'</h2><div class="grid two">'+kv(t('status'),l[a.employment_state]||l.UNRECORDED)+kv(l.plan,String(a.qa_new_assignments_this_month??0)+' / '+a.monthly_target)+kv(l.paid,a.paid_connections===null?l.unknown:String(a.paid_connections))+'</div>'+info(l.note,'info')+'</section>';
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2><div class="grid two">'+kv(t('status'),l[a.employment_state]||l.UNRECORDED)+kv(l.plan,a.qa_new_assignments_this_month==null||a.monthly_target==null?l.unknown:String(a.qa_new_assignments_this_month)+' / '+a.monthly_target)+kv(l.paid,a.paid_connections==null?l.unknown:String(a.paid_connections))+'</div>'+info(l.note,'info')+'</section>';
 }
 function agentForecastLabels(){
  return ({ru:{title:'Калькулятор месячного дохода',note:'Прогноз, не начисление. Введите предполагаемое количество оплаченных новых гостиниц и дополнительных модулей. Расчёт только за полный рабочий месяц.',hotels:'Новые оплаченные гостиницы',modules:'Оплаченные дополнительные модули',calculate:'Рассчитать прогноз',progress:'Выполнение плана в сценарии',total:'Прогноз дохода',blocked:'Прогноз будущего дохода недоступен без действующего статуса работы. Ранее заработанные суммы не аннулируются.',invalid:'Укажите целые неотрицательные количества.'},kg:{title:'Айлык киреше калькулятору',note:'Болжол, эсептөө эмес. Болжолдонгон төлөнгөн жаңы мейманканаларды жана кошумча модулдарды киргизиңиз. Толук иш айы үчүн гана.',hotels:'Жаңы төлөнгөн мейманканалар',modules:'Төлөнгөн кошумча модулдар',calculate:'Болжолду эсептөө',progress:'Сценарийдеги пландын аткарылышы',total:'Киреше болжолу',blocked:'Иштөө абалы жок болсо келечектеги киреше болжолу жеткиликсиз. Мурунку эсептөөлөр жокко чыгарылбайт.',invalid:'Терс эмес бүтүн сандарды киргизиңиз.'},en:{title:'Monthly income calculator',note:'Forecast only, not accrued earnings. Enter hypothetical paid new hotels and paid add-on modules. Full working month only.',hotels:'New paid hotels',modules:'Paid add-on modules',calculate:'Calculate forecast',progress:'Scenario target progress',total:'Projected income',blocked:'Future forecast requires working status. Previously earned amounts are not erased.',invalid:'Enter non-negative whole numbers.'}})[state.lang];
@@ -1365,6 +1371,8 @@ function agentForecastPanel(a){
 }
 function calculateAgentForecast(form){
  const l=agentForecastLabels(),m=assignmentLabels(),d=new FormData(form),out=form.querySelector('[role=status]');
+ const required=['hotels','modules','target','salary','connection','addon'];
+ if(required.some(k=>d.get(k)==null||String(d.get(k)).trim()===''||!/^\d+(?:\.\d{1,2})?$/.test(String(d.get(k)).trim()))){out.textContent=l.invalid;return;}
  const hotels=Number(d.get('hotels')),modules=Number(d.get('modules')),target=Number(d.get('target'));
  if(![hotels,modules].every(Number.isSafeInteger)||hotels<0||hotels>10000||modules<0||modules>100000||!Number.isSafeInteger(target)||target<1){out.textContent=l.invalid;return;}
  const cents=name=>Math.round(Number(d.get(name))*100);
@@ -1390,8 +1398,8 @@ function agentPortfolioLabels(){
 function agentStatementPanel(r){
  if(r.role!=='SALES_AGENT')return '';
  const l=agentStatementLabels(),p=agentPortfolioLabels(),em=employmentLabels(),a=r.agent_terms||{},h=agentPortfolioRows(r),changes=r.agent_assignment_history||[],employment=r.agent_employment_history||[];
- const count=Number(a.qa_new_assignments_this_month||0),target=Number(a.monthly_target||0);
- const progress=target>0?'<section class="panel"><h2>'+safe(l.assignmentProgress)+'</h2><div class="grid two">'+kv(l.assignmentProgress,count+' / '+target+' ('+Math.round(count/target*100)+'%)')+kv(l.remaining,Math.max(0,target-count))+'</div><progress max="'+safe(target)+'" value="'+safe(Math.min(count,target))+'"></progress>'+info(l.targetNote,'info')+'</section>':'';
+ const count=a.qa_new_assignments_this_month==null?NaN:Number(a.qa_new_assignments_this_month),target=a.monthly_target==null?NaN:Number(a.monthly_target);
+ const progress=Number.isSafeInteger(count)&&count>=0&&Number.isSafeInteger(target)&&target>0?'<section class="panel"><h2>'+safe(l.assignmentProgress)+'</h2><div class="grid two">'+kv(l.assignmentProgress,count+' / '+target+' ('+Math.round(count/target*100)+'%)')+kv(l.remaining,Math.max(0,target-count))+'</div><progress max="'+safe(target)+'" value="'+safe(Math.min(count,target))+'"></progress>'+info(l.targetNote,'info')+'</section>':'';
  const summary='<section class="panel"><h2>'+safe(p.title)+'</h2>'+info(p.note,'info')+info(l.note,'info')+(h.length?table([t('hotel'),t('status'),t('periodStart'),t('gross'),t('refunds'),t('net'),t('events')],h.map(x=>'<tr><td>'+safe(x.display_name)+'</td><td>'+safe(x.current?p.current:p.historical)+(x.hotel_status?' · '+safe(x.hotel_status):'')+'</td><td>'+safe(x.assigned_at?date(x.assigned_at):'—')+'</td><td>'+money(x.gross,'KGS')+'</td><td>'+money(x.reversed,'KGS')+'</td><td>'+money(x.net,'KGS')+'</td><td>'+safe(x.events?String(x.events):p.noLedger)+'</td></tr>')):empty(t('noData')))+(h.length?'<button type="button" class="outline" data-agent-statement-export="'+safe(JSON.stringify({period:r.period,rows:h}))+'">'+safe(l.download)+'</button>':'')+'</section>';
  const assignments='<section class="panel"><h2>'+safe(l.assignmentHistory)+'</h2>'+(changes.length?table([t('hotel'),t('actions'),t('periodStart')],changes.map(x=>'<tr><td>'+safe(x.display_name||x.hotel_id)+'</td><td>'+safe(x.action==='ASSIGN'?l.assigned:l.released)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_assignment_history_truncated?info(l.more,'info'):'')+'</section>';
  const work='<section class="panel"><h2>'+safe(l.employmentHistory)+'</h2>'+(employment.length?table([t('skuVersion'),t('status'),t('periodStart')],employment.map(x=>'<tr><td>'+safe(x.revision)+'</td><td>'+safe(x.action==='START'?em.WORKING:em.STOPPED)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_employment_history_truncated?info(l.more,'info'):'')+'</section>';
