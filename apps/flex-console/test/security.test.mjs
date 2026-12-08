@@ -562,3 +562,21 @@ test('investor plan choices preserve funded history and reserve hotels only from
  const boxes=[{value:'one',dataset:{reservedBy:'A'},checked:true},{value:'three',dataset:{reservedBy:'B'},checked:true},{value:'free',dataset:{reservedBy:''},checked:true}].map(x=>({...x,closest:()=>({})}));
  const form={elements:{investor_id:{value:'B'}},querySelectorAll:()=>boxes};refresh(form);assert.equal(boxes[0].disabled,true);assert.equal(boxes[0].checked,false);assert.equal(boxes[1].disabled,false);assert.equal(boxes[2].disabled,false);form.elements.investor_id.value='D';refresh(form);assert.equal(boxes[1].disabled,true);assert.equal(boxes[1].checked,false);assert.equal(boxes[2].checked,true);
 });
+
+test('subscription lifecycle uses explicit transitions and Bishkek future grace dates',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const helpers=src.slice(src.indexOf('function lifecycleActions('),src.indexOf('function lifecycleControl('));
+ const save=src.slice(src.indexOf('async function saveLifecycle('),src.indexOf('function subscriptionLifecycleCell('));
+ const state={hotelId:'h',me:{role:'SUPER_ADMIN'},lang:'en'},calls=[],button={disabled:false},status={textContent:''};
+ let rendered=0,values={action:'SUSPEND',reason:'  required  '};
+ const form={isConnected:true,dataset:{hotel:'h',agreement:'a',revision:'1',lifecycle:'NORMAL'},querySelector:s=>s==='button'?button:status};
+ const ctx={state,Intl,Date,FormData:class{get(k){return values[k];}},saveQaCatalogAction:async(name,payload)=>{calls.push({name,payload});state.hotelId='other';},render:async()=>{rendered++;}};
+ const {actions,tomorrow,submit}=vm.runInNewContext(helpers+save+';({actions:lifecycleActions,tomorrow:lifecycleTomorrow,submit:saveLifecycle})',ctx);
+ assert.equal(tomorrow(new Date('2026-12-07T17:59:00Z')),'2026-12-08');
+ assert.equal(tomorrow(new Date('2026-12-07T18:00:00Z')),'2026-12-09');
+ assert.equal(actions('UNKNOWN').length,0);assert.equal(actions('CANCELLED').length,0);assert.equal(actions('SUSPENDED').join(','),'RESUME,CANCEL');
+ form.isConnected=false;await submit(form);form.isConnected=true;state.me.role='HOTEL_OWNER';await submit(form);state.me.role='SUPER_ADMIN';button.disabled=true;await submit(form);button.disabled=false;assert.equal(calls.length,0);
+ values={action:'GRACE',reason:'reason',grace_end_exclusive:'2000-01-01'};await submit(form);assert.equal(calls.length,0);assert.ok(status.textContent);
+ values={action:'RESUME',reason:'reason'};await submit(form);assert.equal(calls.length,0);
+ values={action:'SUSPEND',reason:'  required  '};await submit(form);assert.equal(calls.length,1);assert.equal(calls[0].payload.hotel_id,'h');assert.equal(calls[0].payload.reason,'required');assert.equal(calls[0].payload.grace_end_exclusive,null);assert.equal(rendered,0);
+});

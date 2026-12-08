@@ -903,19 +903,33 @@ function subscriptionTermLabels(){
 function lifecycleLabels(){
  return ({ru:{NORMAL:'Обычный режим',GRACE:'Льготный период',GRACE_EXPIRED:'Льготный период завершён',SUSPENDED:'Приостановлена',CANCELLED:'Отменена',SUSPEND:'Приостановить',RESUME:'Восстановить',CANCEL:'Отменить',reason:'Причина операции',end:'Окончание льготы (дата не включена)',save:'Сохранить состояние',history:'История состояний',note:'Изменение состояния только в FLEX QA. Доступ к PMS и платежи не меняются.'},kg:{NORMAL:'Кадимки режим',GRACE:'Жеңилдик мөөнөтү',GRACE_EXPIRED:'Жеңилдик мөөнөтү аяктады',SUSPENDED:'Токтотулду',CANCELLED:'Жокко чыгарылды',SUSPEND:'Токтотуу',RESUME:'Калыбына келтирүү',CANCEL:'Жокко чыгаруу',reason:'Аракеттин себеби',end:'Жеңилдиктин аягы (күн кирбейт)',save:'Абалды сактоо',history:'Абалдардын тарыхы',note:'Өзгөртүү FLEX QA үчүн гана. PMS жана төлөмдөр өзгөрбөйт.'},en:{NORMAL:'Normal mode',GRACE:'Grace period',GRACE_EXPIRED:'Grace period ended',SUSPENDED:'Suspended',CANCELLED:'Cancelled',SUSPEND:'Suspend',RESUME:'Resume',CANCEL:'Cancel',reason:'Reason for action',end:'Grace end (exclusive)',save:'Save state',history:'State history',note:'FLEX QA state only. PMS access and payments are unchanged.'}})[state.lang];
 }
+function lifecycleActions(value){
+ return new Map([['NORMAL',['GRACE','SUSPEND','CANCEL']],['GRACE',['GRACE','SUSPEND','RESUME','CANCEL']],['GRACE_EXPIRED',['GRACE','SUSPEND','RESUME','CANCEL']],['SUSPENDED',['RESUME','CANCEL']],['CANCELLED',[]]]).get(value)||[];
+}
+function lifecycleTomorrow(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bishkek',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const d=new Date(['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')+'T00:00:00Z');
+ d.setUTCDate(d.getUTCDate()+1);
+ return d.toISOString().slice(0,10);
+}
+function lifecycleInvalid(){
+ return ({ru:'Проверьте допустимое действие, причину и будущую дату окончания льготы.',kg:'Уруксат берилген аракетти, себебин жана жеңилдиктин келечектеги аяктоо күнүн текшериңиз.',en:'Check the permitted action, reason and future grace end date.'})[state.lang];
+}
 function lifecycleControl(x){
  if(!x.activated_at||!x.lifecycle_state)return '';
  const l=lifecycleLabels(),h=x.lifecycle_history||[];
- const actions=x.lifecycle_state==='CANCELLED'?[]:x.lifecycle_state==='SUSPENDED'?['RESUME','CANCEL']:x.lifecycle_state==='NORMAL'?['GRACE','SUSPEND','CANCEL']:['GRACE','SUSPEND','RESUME','CANCEL'];
+ const actions=lifecycleActions(x.lifecycle_state);
  const history=h.length?'<details><summary>'+safe(l.history)+'</summary>'+h.map(e=>'<p>'+safe(date(e.created_at))+' · '+safe(l[e.action])+' · '+safe(e.reason)+(e.grace_end_exclusive?' · '+safe(e.grace_end_exclusive):'')+'</p>').join('')+'</details>':'';
- return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form admin-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label data-grace-field'+(actions[0]==='GRACE'?'':' hidden')+'>'+safe(l.end)+'<input type="date" name="grace_end_exclusive"'+(actions[0]==='GRACE'?' required':' disabled')+'></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
+ return '<p>'+safe(l[x.lifecycle_state])+(x.grace_end_exclusive?' · '+safe(x.grace_end_exclusive):'')+'</p>'+history+(actions.length?'<form class="qa-lifecycle-form admin-form" data-agreement="'+safe(x.agreement_id)+'" data-revision="'+safe(x.lifecycle_revision)+'" data-hotel="'+safe(x.hotel_id)+'" data-lifecycle="'+safe(x.lifecycle_state)+'"><p>'+safe(l.note)+'</p><select name="action">'+actions.map(a=>'<option value="'+a+'">'+safe(l[a])+'</option>').join('')+'</select><label data-grace-field'+(actions[0]==='GRACE'?'':' hidden')+'>'+safe(l.end)+'<input type="date" name="grace_end_exclusive" min="'+safe(lifecycleTomorrow())+'"'+(actions[0]==='GRACE'?' required':' disabled')+'></label><label>'+safe(l.reason)+'<input name="reason" maxlength="500" required></label><button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>':'');
 }
 async function saveLifecycle(form){
- const button=form.querySelector('button'),status=form.querySelector('[role=status]'),d=new FormData(form),action=String(d.get('action'));
- if(form.dataset.hotel!==state.hotelId)return;
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]'),hotel=form.dataset.hotel;
+ if(button.disabled||!form.isConnected||state.me?.role!=='SUPER_ADMIN'||hotel!==state.hotelId)return;
+ const d=new FormData(form),action=String(d.get('action')),reason=String(d.get('reason')||'').trim(),revision=Number(form.dataset.revision),end=action==='GRACE'?String(d.get('grace_end_exclusive')||''):null;
+ if(!lifecycleActions(form.dataset.lifecycle).includes(action)||!reason||reason.length>500||!Number.isInteger(revision)||revision<0||revision>2147483646||(action==='GRACE'&&(!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<lifecycleTomorrow()))){status.textContent=lifecycleInvalid();return;}
  button.disabled=true;
- try{await saveQaCatalogAction('qa-subscription-lifecycle',{hotel_id:form.dataset.hotel,agreement_id:form.dataset.agreement,expected_revision:Number(form.dataset.revision),action,reason:String(d.get('reason')).trim(),grace_end_exclusive:action==='GRACE'?String(d.get('grace_end_exclusive')):null});await render();}
- catch(e){status.textContent=e.message;button.disabled=false;}
+ try{await saveQaCatalogAction('qa-subscription-lifecycle',{hotel_id:hotel,agreement_id:form.dataset.agreement,expected_revision:revision,action,reason,grace_end_exclusive:end});if(form.isConnected&&state.hotelId===hotel)await render();}
+ catch(e){if(form.isConnected&&state.hotelId===hotel){status.textContent=e.message;button.disabled=false;}}
 }
 function subscriptionLifecycleCell(x){
  const l=subscriptionLifecycleLabels(), trial=l[x.trial_state]||l.NOT_STARTED, term=subscriptionTermLabels();
