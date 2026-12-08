@@ -1563,9 +1563,9 @@ async function savePartnerContract(form){
 function partnerFinanceLabels(){
  return ({ru:{title:'Финансовый журнал партнёра',note:'Ручные операции QA по индивидуальному документу. Не являются реальными обязательствами и выплатами.',ACCRUAL:'Тестовое начисление',REVERSAL:'Сторно начисления',TEST_PAYOUT:'Тестовая выплата',basis:'Основание по договору',source:'Исходное начисление (№)',balance:'Тестовый остаток',recover:'Сумма к возврату в тесте',save:'Записать операцию'},kg:{title:'Өнөктөштүн каржы журналы',note:'Жеке документ боюнча QA операциялары. Чыныгы милдеттенме же төлөм эмес.',ACCRUAL:'Тесттик эсептөө',REVERSAL:'Эсептөөнү жокко чыгаруу',TEST_PAYOUT:'Тесттик төлөм',basis:'Келишимдин негизи',source:'Баштапкы эсептөө (№)',balance:'Тесттик калдык',recover:'Тесттик кайтаруу суммасы',save:'Операцияны жазуу'},en:{title:'Partner financial journal',note:'Manual QA events under individual documents. Not real liabilities or payouts.',ACCRUAL:'Test accrual',REVERSAL:'Accrual reversal',TEST_PAYOUT:'Test payout',basis:'Contract basis',source:'Original accrual (#)',balance:'Test balance',recover:'Test recoverable',save:'Record event'}})[state.lang];
 }
-function partnerAmountCents(value){
- const s=String(value);
- if(!/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$/.test(s))return null;
+function partnerAmountCents(value,aggregate=false){
+ const s=String(value),pattern=aggregate?/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,2})?$/:/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?$/;
+ if(!pattern.test(s))return null;
  const [whole,frac='']=s.split('.');
  return BigInt(whole)*100n+BigInt(frac.padEnd(2,'0'));
 }
@@ -1607,7 +1607,7 @@ async function savePartnerFinance(form){
  const b=form.querySelector('button'),status=form.querySelector('[role=status]');
  if(b.disabled||state.me?.role!=='SUPER_ADMIN')return;
  const d=new FormData(form),action=String(d.get('action')),amount=String(d.get('amount')).trim(),cents=partnerAmountCents(amount),source=form.elements.source_revision.selectedOptions[0];
- const limit=action==='REVERSAL'?partnerAmountCents(source?.dataset.remaining):action==='TEST_PAYOUT'?partnerAmountCents(form.dataset.payoutLimit):null;
+ const limit=action==='REVERSAL'?partnerAmountCents(source?.dataset.remaining):action==='TEST_PAYOUT'?partnerAmountCents(form.dataset.payoutLimit,true):null;
  if(cents===null||cents<=0n||!['ACCRUAL','REVERSAL','TEST_PAYOUT'].includes(action)||(action!=='ACCRUAL'&&(limit===null||cents>limit))){status.textContent=partnerFinanceValidationLabels().invalid;return;}
  b.disabled=true;
  try{await saveQaCatalogAction('partner-financial-events',{proposal_id:form.dataset.proposal,hotel_id:form.dataset.hotel,expected_revision:Number(form.dataset.revision),action,amount,basis:String(d.get('basis')).trim(),source_revision:action==='REVERSAL'?Number(d.get('source_revision')):null});if(form.isConnected)await render();}

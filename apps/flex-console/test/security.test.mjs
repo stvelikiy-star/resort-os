@@ -469,7 +469,9 @@ test('agent portfolio retains released earnings and distinguishes no period entr
 test('partner journal shows remaining reversible amounts with exact cents',()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const code=src.slice(src.indexOf('function partnerAmountCents(value){'),src.indexOf('function partnerFinanceValidationLabels(){'));
- const {calc,format}=vm.runInNewContext(code+';({calc:partnerJournalAmounts,format:partnerCentsText})');
+ const {calc,format,parse}=vm.runInNewContext(code+';({calc:partnerJournalAmounts,format:partnerCentsText,parse:partnerAmountCents})');
+ assert.equal(parse('999999999999990.00'),null);
+ assert.equal(format(parse('999999999999990.00',true)),'999999999999990.00');
  const events=[{revision:1,action:'ACCRUAL',amount:'100.00'},{revision:2,action:'ACCRUAL',amount:'30.00'},{revision:3,action:'REVERSAL',source_revision:1,amount:'100.00'},{revision:4,action:'REVERSAL',source_revision:2,amount:'10.00'},{revision:5,action:'TEST_PAYOUT',amount:'20.00'}];
  const r=calc(events);
  assert.equal(r.sources.length,1);assert.equal(r.sources[0][0],2);assert.equal(format(r.sources[0][1]),'20.00');assert.equal(format(r.balance),'0.00');
