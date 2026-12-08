@@ -163,3 +163,8 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 ## 2026-12-08 — commercial analytics daily reconciliation
 - e7f3528: 11/11 FLEX workflows SUCCESS at this inspection. Remaining release gates must pass before QA alias changes.
 - Analytics now includes every calendar day of the selected Bishkek period, zero-activity days, receipts, refunds, net and event counts. CSV captures response period and exact rows, not mutable current UI selection. Added disposable HTTP contract for day/week/month reconciliation, hotel count reconciliation and actual-money freeze. Targeted SQL/CSV/syntax checks PASS; exact new commit CI pending.
+
+## 2026-12-08 — analytics acceptance and cross-cabinet scope
+- e7f3528e508f94f51f2fd0c6529fdbba76e18bf6: 11/11 FLEX CI SUCCESS, deployed exact SHA as API dpl_GgU2kPX5vrTAaR4rskxBPPehPJCh and Console dpl_3br3uvJvctRAJcYLxLr6Nr2p9MDi, both Preview READY. Existing QA aliases verified HTTPS 200, same build SHA, payment/payout false. Previous rollback dpl_NBWpDFFTwWVmXQ51LbWS6LYVbTjL / dpl_98FX7cmTZ3kfXJo6oQBUCNwzQ3aN retained.
+- b09a7c4: 11/11 FLEX CI SUCCESS, including Catalog/HTTP 48027012950. Daily analytics reconciliation contract accepted on disposable PostgreSQL; not cloud business acceptance.
+- Bind all seven commercial customer-operation forms to originating hotel; stale form, incorrect role, duplicate submission rejected before request; stale/mismatched profile, agreement and subscription-plan responses excluded. Owner acceptance remains owner-only, admin documented acceptance remains distinct. Targeted 11 cases PASS; new CI pending. No cloud acceptance fabricated or real money enabled.

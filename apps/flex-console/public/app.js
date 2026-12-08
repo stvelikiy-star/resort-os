@@ -835,6 +835,8 @@ function customerLabels(){
 }
 async function customerProfilePanel(historyOnly=false){
  const hotelId=state.hotelId,l=customerLabels(),r=await api('/v1/platform/customer-profile?hotel_id='+hotelId),p=r.current||{};
+ if(state.hotelId!==hotelId)return '';
+ if((r.current&&r.current.hotel_id!==hotelId)||!Array.isArray(r.history)||r.history.some(x=>x.hotel_id!==hotelId))throw Error(contractBalancesLabels().scope);
  const fields=['contact_name','contact_email','contact_phone','responsible_name'];
  return '<section class="panel"><h2>'+safe(historyOnly?l.history:l.profile)+'</h2>'+
  (historyOnly?(r.history.length?table([t('skuVersion'),...fields.map(k=>l[k]),t('periodStart')],r.history.map(x=>'<tr><td>'+safe(x.version)+'</td>'+fields.map(k=>'<td>'+safe(x[k]||'—')+'</td>').join('')+'<td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData'))):
@@ -861,7 +863,7 @@ function agreementApprovalForm(a,approvals){
  const l=approvalLabels(),existing=approvals.find(x=>x.agreement_id===a.id);
  if(existing)return '<p>'+safe(l.approved)+' · '+safe(date(existing.approved_at))+'</p>';
  if(a.state!=='DRAFT'||!a.source_offer_id)return '';
- return '<form class="agreement-approval-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><input type="hidden" name="terms_digest" value="'+safe(a.terms_digest)+'"><label class="check-row"><input type="checkbox" name="acknowledged" required>'+safe(l.check)+'</label><button type="submit" class="outline">'+safe(l.approve)+'</button><div role="status"></div></form>';
+ return '<form class="agreement-approval-form" data-hotel-id="'+safe(a.hotel_id)+'"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><input type="hidden" name="terms_digest" value="'+safe(a.terms_digest)+'"><label class="check-row"><input type="checkbox" name="acknowledged" required>'+safe(l.check)+'</label><button type="submit" class="outline">'+safe(l.approve)+'</button><div role="status"></div></form>';
 }
 function documentLabels(){
  return {
@@ -874,7 +876,7 @@ function agreementEvidence(a, records){
  const accepted=records.acceptances.find(x=>x.agreement_id===a.id), l=documentLabels();
  if(accepted)return '<p>'+safe(customerAcceptanceLabels().accepted)+'</p>'+(accepted.document_ref?'<p>'+safe(accepted.document_ref)+' · '+safe(accepted.signed_on)+'</p>':'');
  if(!records.approvals.some(x=>x.agreement_id===a.id))return '';
- return '<form class="documented-acceptance-form">'+agreementVersionInputs(a.id,a.terms_digest)+
+ return '<form class="documented-acceptance-form" data-hotel-id="'+safe(a.hotel_id)+'">'+agreementVersionInputs(a.id,a.terms_digest)+
   '<label>'+safe(l.ref)+'<input required maxlength="180" name="document_ref"></label>'+
   '<label>'+safe(l.day)+'<input required type="date" name="signed_on"></label>'+
   '<button type="submit" class="outline">'+safe(l.save)+'</button><div role="status"></div></form>';
@@ -885,7 +887,7 @@ function agreementVersionInputs(id,digest){
 function activationControl(plan){
  if(plan.state==='ACTIVE_SYNTHETIC')return '<p>'+safe(plan.lifecycle_state==='CANCELLED'?qaSubscriptionLabels().recorded:documentLabels().active)+' · '+safe(date(plan.activated_at))+'</p>';
  if(plan.customer_acceptance_state!=='ACCEPTED')return '';
- return '<form class="synthetic-activation-form">'+agreementVersionInputs(plan.agreement_id,plan.terms_digest)+
+ return '<form class="synthetic-activation-form" data-hotel-id="'+safe(plan.hotel_id)+'">'+agreementVersionInputs(plan.agreement_id,plan.terms_digest)+
   '<button type="submit" class="outline">'+safe(documentLabels().activate)+'</button><div role="status"></div></form>';
 }
 function subscriptionLifecycleLabels(){
@@ -974,7 +976,9 @@ function qaSubscriptionSummary(rows){
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+'<div class="grid two">'+(current.map(x=>card(l.current,x)).join('')||kv(l.current,l.none))+(next.length?card(l.next,next[0]):'')+(!current.length&&previous.length?card(l.previous,previous[0]):'')+kv(l.pending,rows.filter(x=>!x.activated_at&&x.customer_acceptance_state==='ACCEPTED').length)+kv(l.awaiting,rows.filter(x=>!x.activated_at&&x.customer_acceptance_state!=='ACCEPTED').length)+kv(l.cancelled,rows.filter(x=>x.lifecycle_state==='CANCELLED').length)+'</div></section>';
 }
 async function subscriptionPlanPanel(knownRows=null){
- const l=approvalLabels(),q=qaSubscriptionLabels(),rows=knownRows||await api('/v1/platform/subscription-plans?hotel_id='+state.hotelId);
+ const hotel=state.hotelId,l=approvalLabels(),q=qaSubscriptionLabels(),rows=knownRows||await api('/v1/platform/subscription-plans?hotel_id='+hotel);
+ if(state.hotelId!==hotel)return '';
+ if(!Array.isArray(rows)||rows.some(x=>x.hotel_id!==hotel))throw Error(contractBalancesLabels().scope);
  return '<section class="panel subscription-plan-panel"><h2>'+safe(l.plan)+'</h2>'+info(q.planNote,'info')+(rows.length?table([t('packageType'),t('skuVersion'),l.term,t('period'),t('total'),l.setup,t('status'),subscriptionFinanceLabels().title,subscriptionFinanceLabels().next],rows.map(x=>'<tr data-plan-agreement="'+safe(x.agreement_id)+'" data-plan-state="'+safe(x.state)+'" data-subscription-activated="'+safe(x.subscription_activated)+'"><td>'+safe(x.package_kind)+subscriptionModuleCell(x)+'</td><td>v'+safe(x.version)+'</td><td>'+safe(x.term_months)+'</td><td>'+safe(x.period_start)+' — '+safe(x.period_end_exclusive)+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+subscriptionLifecycleCell(x)+'</td><td>'+subscriptionFinanceCell(x)+'</td><td>'+subscriptionRenewalCell(x)+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 function invoiceDocumentLabels(){
@@ -1036,6 +1040,8 @@ async function downloadAgreementTerms(button){
 async function agreementPanel(){
  const l=customerLabels(),id=state.hotelId;
  const [r,offers]=await Promise.all([api('/v1/platform/agreement-drafts?hotel_id='+id),api('/v1/platform/tariff-packages?hotel_id='+id)]);
+ if(state.hotelId!==id)return '';
+ if([offers,r.agreements,r.approvals||[],r.acceptances||[],r.previews||[]].some(rows=>!Array.isArray(rows)||rows.some(x=>x.hotel_id!==id)))throw Error(contractBalancesLabels().scope);
  const usable=offers.filter(x=>x.commercial_policy_version&&x.term_months&&!r.agreements.some(a=>a.source_offer_id===x.id));
  const selectedOffer=state.agreementOffer?.hotelId===state.hotelId?state.agreementOffer.id:null;
  const agreements=selectedOffer?r.agreements.filter(a=>a.source_offer_id===selectedOffer):r.agreements;
@@ -1046,17 +1052,18 @@ async function agreementPanel(){
  return '<section class="panel agreement-panel"><h2>'+safe(l.agreements)+'</h2>'+info(l.note,'info')+
  (selectedOffer?'<div class="formbar"><button type="button" data-open-agreements class="outline">'+safe(w.openAll)+'</button></div>':'')+
  (selectedOffer&&!existingAgreement&&!selectedUsable.length?info(w.noOffer,'error'):'')+
- (selectedUsable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form"><label>'+safe(l.offer)+'<select name="offer_id">'+selectedUsable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
- (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
+ (selectedUsable.length&&!existingAgreement?'<form id="agreement-draft-form" class="admin-form" data-hotel-id="'+safe(id)+'"><label>'+safe(l.offer)+'<select name="offer_id">'+selectedUsable.map(x=>'<option value="'+safe(x.id)+'"'+(x.id===selectedOffer?' selected':'')+'>'+safe(x.package_kind)+' · v'+safe(x.version)+' · '+money(x.subscription_term_total,'KGS')+'</option>').join('')+'</select></label><button type="submit" class="primary">'+safe(l.draft)+'</button><div role="status" aria-live="polite"></div></form>':'')+
+ (agreements.length?table([t('skuVersion'),t('packageType'),t('status'),t('total'),t('actions')],agreements.map(a=>'<tr><td>'+safe(a.version)+'</td><td>'+safe(a.terms?.package_kind||'—')+'</td><td>'+safe(a.state)+agreementApprovalForm(a,r.approvals||[])+agreementEvidence(a,r)+'</td><td>'+money(a.terms?.subscription_term_total||0,'KGS')+'</td><td>'+(a.state==='DRAFT'&&a.source_offer_id&&!r.previews.some(p=>p.agreement_version_id===a.id)?'<form class="invoice-preview-form" data-hotel-id="'+safe(a.hotel_id)+'"><input type="hidden" name="agreement_id" value="'+safe(a.id)+'"><button type="submit" class="outline">'+safe(l.preview)+'</button><div role="status"></div></form>':'—')+'</td></tr>')):empty(t('noData')))+
  (agreements.some(a=>a.state==='DRAFT'&&a.source_offer_id)?'<div class="agreement-downloads"><h3>'+safe(agreementDocumentLabels().title)+'</h3>'+agreements.filter(a=>a.state==='DRAFT'&&a.source_offer_id).map(a=>'<div class="agreement-download-row"><span>'+safe(a.terms?.package_kind||'—')+' · v'+safe(a.version)+'</span><button class="outline" type="button" data-agreement-document="'+safe(a.id)+'">'+safe(agreementDocumentLabels().download)+'</button></div>').join('')+'</div>':'')+
  '<h3>'+safe(l.previews)+'</h3>'+(previews.length?table([t('period'),t('total'),t('status'),t('actions')],previews.map(x=>'<tr><td>'+safe(x.period_start)+' — '+safe(x.period_end)+'</td><td>'+money(x.amount_before_unresolved_taxes,'KGS')+'</td><td>'+safe(x.status)+'</td><td><button class="outline" type="button" data-invoice-preview="'+safe(x.id)+'">'+safe(invoiceDocumentLabels().download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
 }
 async function submitCustomerOperation(form,kind){
- const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
- button.disabled=true;
+ const button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
+ if(button.disabled)return;
+ const hotelId=form.dataset.hotelId,role=kind==='customer-agreement-acceptances'?'HOTEL_OWNER':'SUPER_ADMIN';
+ if(!form.isConnected||!hotelId||hotelId!==state.hotelId||state.me?.role!==role){status.textContent=contractBalancesLabels().scope;return;}
+ const d=new FormData(form);button.disabled=true;
  try{
-  const hotelId=['customer-profile','customer-agreement-acceptances'].includes(kind)?form.dataset.hotelId:state.hotelId;
-  if(!form.isConnected||!hotelId||hotelId!==state.hotelId)throw Error(t('noSelected'));
   const payload={...Object.fromEntries(d),hotel_id:hotelId};
   if(kind==='customer-profile')payload.expected_version=Number(payload.expected_version);
   if(['agreement-internal-approvals','customer-agreement-acceptances'].includes(kind))payload.acknowledged=d.has('acknowledged');
