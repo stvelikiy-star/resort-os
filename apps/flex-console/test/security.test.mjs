@@ -519,3 +519,18 @@ test('commercial cross-cabinet operations preserve original hotel and authorized
  await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(requests[0][1].acknowledged,true);assert.equal(renders,0);
  state.hotelId='A';state.me.role='SUPER_ADMIN';button.disabled=true;await save(form,'invoice-previews');assert.equal(requests.length,1);
 });
+
+test('FLEX UI retains safe preferences and consistent QA labels in all three locales',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const fragment=src.slice(src.indexOf('function savedUiChoice('),src.indexOf('const state={'));
+ const choice=vm.runInNewContext('('+fragment.trim()+')');
+ assert.equal(choice('kg',['ru','kg','en'],'ru'),'kg');
+ assert.equal(choice('invalid',['ru','kg','en'],'ru'),'ru');
+ assert.equal(choice(null,['dark','light'],'dark'),'dark');
+ for(const text of ['Среда QA','QA чөйрөсү','QA environment'])assert.ok(src.includes(text));
+ assert.match(src,/aria-current="\x27\+\(activeView===id/);
+ assert.match(src,/aria-pressed/);
+ const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+ assert.match(css,/body\.light\{color-scheme:light\}/);
+ assert.match(css,/\.table td\{vertical-align:top;white-space:normal;overflow-wrap:anywhere\}/);
+});

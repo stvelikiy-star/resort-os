@@ -117,3 +117,31 @@ input,select,textarea{max-width:100%}
 .subscription-plan-panel .qa-lifecycle-form [hidden]{display:none}
 .subscription-plan-panel .qa-lifecycle-form input,.subscription-plan-panel .qa-lifecycle-form select{width:100%;min-width:0}
 .subscription-plan-panel .table button{white-space:normal;max-width:100%}
+
+/* FLEX role panels: readable form controls and bounded long commercial text. */
+body{color-scheme:dark}
+body.light{color-scheme:light}
+textarea{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-height:96px;resize:vertical;overflow-wrap:anywhere}
+.admin-form,.admin-form label,.admin-form fieldset,.admin-form select,.admin-form textarea{min-width:0;max-width:100%}
+.admin-form select,.admin-form textarea{width:100%}
+.panel .check-row{display:flex;align-items:flex-start;gap:10px;white-space:normal;overflow-wrap:anywhere}
+.panel .check-row input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;min-height:18px;margin-top:3px;accent-color:var(--cyan)}
+.table td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.table td form{display:grid;min-width:0;gap:8px}
+.table td form label:not(.check-row){display:grid;gap:6px;min-width:0;white-space:normal}
+.table td form input:not([type=checkbox]),.table td form select,.table td form textarea{width:100%;min-width:0}
+.table td button{max-width:100%;white-space:normal}
+.table td:has(.partner-contract-form),.table td:has(.agent-employment-form){min-width:190px}
+.table-wrap{max-width:100%}
+.period{flex-wrap:wrap}
+.period button{white-space:normal;min-width:0;flex:1 1 auto}
+@media(max-width:540px){
+ .content,.panel,.grid,.formbar,.toolbar,.top-actions{min-width:0}
+ .formbar>*,.toolbar>*{max-width:100%}
+ .admin-form .check-row{align-items:flex-start}
+ .table th{white-space:normal;min-width:80px}
+ .table td{min-width:80px}
+ .table td:has(form){min-width:190px}
+ .period{display:flex}
+ .top-actions button.outline{overflow-wrap:anywhere}
+}
