@@ -31,6 +31,11 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    "apps/mobile/src/components/WaiterOperations.tsx": "b68f2b29b0d7491df22e36a62950fe3152a0c6d7",
+    "apps/mobile/__tests__/waiter-stoplist.test.tsx": "b189680bcdb7427936a64402edf6409ca63c06f6",
+    "apps/mobile/src/components/KitchenLosses.tsx": "b645600d446fac4ebcb08681231e44d8ebf7b5f9",
+    "apps/mobile/src/lib/pendingKitchenLoss.ts": "096a589493544a9927c67d15622c2cc3244dd07a",
+    "apps/mobile/__tests__/kitchen-loss-recovery.test.tsx": "d704cf0275415a025359df102b108f6133d839c8",
     "apps/mobile/app/reservation/[id].tsx": "350eb90e6fad0d1baf152f912808523a72211965",
     "apps/mobile/__tests__/reservation-card-ui-regression.test.tsx": "042f7cc854acdb884832d59e257521d8347e4f3a",
     "apps/mobile/app/new-booking.tsx": "4d22a2cfd7aa126d30781a454d0c6c852dd9b4e5",
