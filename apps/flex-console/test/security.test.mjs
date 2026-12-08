@@ -465,3 +465,20 @@ test('agent portfolio retains released earnings and distinguishes no period entr
  assert.match(source,/report\.period,x\.hotel_id/);
  assert.match(source,/x\.net\?\?''/);
 });
+
+test('partner journal shows remaining reversible amounts with exact cents',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function partnerAmountCents(value){'),src.indexOf('function partnerFinanceValidationLabels(){'));
+ const {calc,format}=vm.runInNewContext(code+';({calc:partnerJournalAmounts,format:partnerCentsText})');
+ const events=[{revision:1,action:'ACCRUAL',amount:'100.00'},{revision:2,action:'ACCRUAL',amount:'30.00'},{revision:3,action:'REVERSAL',source_revision:1,amount:'100.00'},{revision:4,action:'REVERSAL',source_revision:2,amount:'10.00'},{revision:5,action:'TEST_PAYOUT',amount:'20.00'}];
+ const r=calc(events);
+ assert.equal(r.sources.length,1);assert.equal(r.sources[0][0],2);assert.equal(format(r.sources[0][1]),'20.00');assert.equal(format(r.balance),'0.00');
+ assert.throws(()=>calc([...events,{revision:6,action:'REVERSAL',source_revision:1,amount:'0.01'}]),/INVALID_PARTNER_JOURNAL/);
+ assert.equal(format(calc([...events,{revision:6,action:'REVERSAL',source_revision:2,amount:'5.01'}]).balance),'-5.01');
+ assert.equal(format(calc(Array.from({length:1000},(_,i)=>({revision:i+1,action:'ACCRUAL',amount:'999999999999.99'}))).gross),'999999999999990.00');
+ const status=src.slice(src.indexOf('function partnerDocumentState('),src.indexOf('function partnerProposalTable('));
+ const state=vm.runInNewContext('('+status.trim()+')');
+ assert.equal(state([],'a'),'draft');
+ assert.equal(state([{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'}],'a'),'recorded');
+ assert.equal(state([{proposal_id:'a',revision:2,action:'END'},{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'},{proposal_id:'b',revision:3,action:'RECORD_DOCUMENT'}],'a'),'ended');
+});
