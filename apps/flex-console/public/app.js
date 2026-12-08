@@ -1376,13 +1376,19 @@ async function agentAssignmentPanel(){
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(!a?'<p>'+safe(l.none)+'</p>':'')+((a||r.agents.length)?'<form id="agent-assignment-form" data-hotel="'+safe(hotel)+'" class="admin-form"><input type="hidden" name="expected_revision" value="'+safe(r.revision)+'"><input type="hidden" name="action" value="'+(a?'RELEASE':'ASSIGN')+'">'+select+'<button class="primary" type="submit">'+safe(a?l.release:l.assign)+'</button><div role="status"></div></form>':'')+'<h3>'+safe(l.history)+'</h3>'+(r.history.length?table([t('skuVersion'),t('agent'),t('actions'),t('periodStart')],r.history.map(x=>'<tr><td>'+safe(x.revision)+'</td><td>'+safe(r.agents.find(a=>a.id===x.agent_id)?.platform_subject_id||x.agent_id)+'</td><td>'+safe(x.action==='ASSIGN'?l.assign:l.release)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 async function saveAgentAssignment(form){
- const hotel=form.dataset.hotel,b=form.querySelector('button'),status=form.querySelector('[role=status]');
- if(!hotel||hotel!==state.hotelId||state.me?.role!=='SUPER_ADMIN'){status.textContent=contractBalancesLabels().scope;return;}
+ const hotel=form.dataset.hotel,b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id;
+ const current=()=>form.isConnected&&hotel&&hotel===state.hotelId&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
  if(b.disabled)return;
- const d=new FormData(form);b.disabled=true;
- try{await saveQaCatalogAction('agent-assignments',{hotel_id:hotel,agent_id:String(d.get('agent_id')),expected_revision:Number(d.get('expected_revision')),action:String(d.get('action'))});
- if(form.isConnected&&state.hotelId===hotel)await render();
- }catch(e){if(form.isConnected&&state.hotelId===hotel){status.textContent=e.message;b.disabled=false;}}
+ if(!current()||!subject){status.textContent=contractBalancesLabels().scope;return;}
+ const d=new FormData(form),agent=String(d.get('agent_id')||''),rawRevision=d.get('expected_revision'),revision=Number(rawRevision),action=String(d.get('action')||'');
+ if(!agent||rawRevision===null||String(rawRevision).trim()===''||!Number.isInteger(revision)||revision<0||revision>2147483646||!['ASSIGN','RELEASE'].includes(action)){status.textContent=contractBalancesLabels().scope;return;}
+ b.disabled=true;
+ try{
+  const result=await saveQaCatalogAction('agent-assignments',{hotel_id:hotel,agent_id:agent,expected_revision:revision,action});
+  if(!current())return;
+  if(result?.hotel_id!==hotel||result.agent_id!==agent||result.revision!==revision+1||result.action!==action||result.payments_enabled!==false||result.payouts_enabled!==false)throw Error(contractBalancesLabels().scope);
+  await render();
+ }catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
 }
 function employmentLabels(){
  return ({ru:{title:'Статус работы агента',WORKING:'Работает',STOPPED:'Работа прекращена',UNRECORDED:'Не оформлено',start:'Начать работу',stop:'Прекратить работу',plan:'Новые закрепления за месяц (QA)',paid:'Подтверждённые продажи',unknown:'Нет подтверждённых данных',note:'Статус QA не отключает аккаунт и не создаёт зарплатные обязательства. Закрепления не равны продажам.'},kg:{title:'Агенттин иш абалы',WORKING:'Иштейт',STOPPED:'Иш токтотулду',UNRECORDED:'Каттала элек',start:'Ишти баштоо',stop:'Ишти токтотуу',plan:'Айдагы жаңы бекитүүлөр (QA)',paid:'Ырасталган сатуулар',unknown:'Ырасталган маалымат жок',note:'QA абалы аккаунтту өчүрбөйт жана эмгек акы милдеттенмесин түзбөйт. Бекитүү сатуу эмес.'},en:{title:'Agent employment',WORKING:'Working',STOPPED:'Stopped',UNRECORDED:'Not recorded',start:'Start employment',stop:'Stop employment',plan:'New monthly assignments (QA)',paid:'Verified sales',unknown:'Not verified',note:'QA status does not disable the account or create payroll liabilities. Assignments are not sales.'}})[state.lang];
