@@ -1400,7 +1400,7 @@ function agentStatementPanel(r){
  const l=agentStatementLabels(),p=agentPortfolioLabels(),em=employmentLabels(),a=r.agent_terms||{},h=agentPortfolioRows(r),changes=r.agent_assignment_history||[],employment=r.agent_employment_history||[];
  const count=a.qa_new_assignments_this_month==null?NaN:Number(a.qa_new_assignments_this_month),target=a.monthly_target==null?NaN:Number(a.monthly_target);
  const progress=Number.isSafeInteger(count)&&count>=0&&Number.isSafeInteger(target)&&target>0?'<section class="panel"><h2>'+safe(l.assignmentProgress)+'</h2><div class="grid two">'+kv(l.assignmentProgress,count+' / '+target+' ('+Math.round(count/target*100)+'%)')+kv(l.remaining,Math.max(0,target-count))+'</div><progress max="'+safe(target)+'" value="'+safe(Math.min(count,target))+'"></progress>'+info(l.targetNote,'info')+'</section>':'';
- const summary='<section class="panel"><h2>'+safe(p.title)+'</h2>'+info(p.note,'info')+info(l.note,'info')+(h.length?table([t('hotel'),t('status'),t('periodStart'),t('gross'),t('refunds'),t('net'),t('events')],h.map(x=>'<tr><td>'+safe(x.display_name)+'</td><td>'+safe(x.current?p.current:p.historical)+(x.hotel_status?' · '+safe(x.hotel_status):'')+'</td><td>'+safe(x.assigned_at?date(x.assigned_at):'—')+'</td><td>'+money(x.gross,'KGS')+'</td><td>'+money(x.reversed,'KGS')+'</td><td>'+money(x.net,'KGS')+'</td><td>'+safe(x.events?String(x.events):p.noLedger)+'</td></tr>')):empty(t('noData')))+(h.length?'<button type="button" class="outline" data-agent-statement-export="'+safe(JSON.stringify({period:r.period,rows:h}))+'">'+safe(l.download)+'</button>':'')+'</section>';
+ const summary='<section class="panel"><h2>'+safe(p.title)+'</h2>'+info(p.note,'info')+info(l.note,'info')+(h.length?table([t('hotel'),t('status'),t('periodStart'),t('gross'),t('refunds'),t('net'),t('events')],h.map(x=>'<tr><td>'+safe(x.display_name)+'</td><td>'+safe(x.current?p.current:p.historical)+(x.hotel_status?' · '+safe(x.hotel_status):'')+'</td><td>'+safe(x.assigned_at?date(x.assigned_at):'—')+'</td><td>'+money(x.gross,'KGS')+'</td><td>'+money(x.reversed,'KGS')+'</td><td>'+money(x.net,'KGS')+'</td><td>'+safe(x.events?String(x.events):p.noLedger)+'</td></tr>')):empty(t('noData')))+(h.length?'<button type="button" class="outline" data-agent-statement-export="'+safe(JSON.stringify({subject:state.me?.subject_id,period:r.period,rows:h}))+'">'+safe(l.download)+'</button>':'')+'</section>';
  const assignments='<section class="panel"><h2>'+safe(l.assignmentHistory)+'</h2>'+(changes.length?table([t('hotel'),t('actions'),t('periodStart')],changes.map(x=>'<tr><td>'+safe(x.display_name||x.hotel_id)+'</td><td>'+safe(x.action==='ASSIGN'?l.assigned:l.released)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_assignment_history_truncated?info(l.more,'info'):'')+'</section>';
  const work='<section class="panel"><h2>'+safe(l.employmentHistory)+'</h2>'+(employment.length?table([t('skuVersion'),t('status'),t('periodStart')],employment.map(x=>'<tr><td>'+safe(x.revision)+'</td><td>'+safe(x.action==='START'?em.WORKING:em.STOPPED)+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+(r.agent_employment_history_truncated?info(l.more,'info'):'')+'</section>';
  return progress+summary+assignments+work;
@@ -1823,7 +1823,11 @@ function participantDetails(r){
  return body+'<section class="panel"><h2>'+safe(l.history)+'</h2>'+(e.length?table([l.date,t('hotel'),t('sku'),t('status'),t('total')],e.map(x=>'<tr><td>'+safe(date(x.recognized_at))+'</td><td>'+safe(x.hotel_id)+'</td><td>'+safe(x.sku)+'</td><td>'+safe(x.entry_type==='ACCRUAL'?l.accrual:l.reversal)+'</td><td>'+money(x.amount,'KGS')+'</td></tr>')):empty(t('noData')))+(r.history_truncated?info(l.more,'info'):'')+'</section>'+info(l.unverified,'info');
 }
 async function earnings(){
- const r=await api('/v1/partner/me/earnings?period='+state.period);
+ const role=state.me?.role,subject=state.me?.subject_id,period=state.period;
+ if(!['SALES_AGENT','INVESTOR'].includes(role))throw Error(t('accessDenied'));
+ const r=await api('/v1/partner/me/earnings?period='+period);
+ if(state.me?.role!==role||state.me?.subject_id!==subject||state.period!==period||state.view!=='earnings')return '';
+ if(r.role!==role||r.period!==period||r.currency!=='KGS')throw Error(contractBalancesLabels().scope);
  return heading(state.me.role==='INVESTOR'?t('investor'):t('agent'),t('helpQa'))+frozenFinanceBadge()+toolbar()+periodButtons()+'<div class="grid spacing-top">'+
  metric(t('gross'),money(r.accrued_gross_kg),'cyan-text')+metric(t('refunds'),money(r.reversed_kg))+
  metric(t('net'),money(r.net_accrued_kg),'gold-text')+metric(t('paid'),money(r.actual_paid_kg))+'</div>'+
@@ -1873,7 +1877,9 @@ main.addEventListener('click',e=>{
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
  }
  if(b.hasAttribute('data-agent-statement-export')){
+  if(!b.isConnected||state.me?.role!=='SALES_AGENT'||state.view!=='earnings')return;
   const report=JSON.parse(b.dataset.agentStatementExport),p=agentPortfolioLabels();
+  if(report.subject!==state.me?.subject_id||report.period!==state.period||!Array.isArray(report.rows))return;
   saveCsv('FLEX-QA-agent-earnings-'+report.period,['QA ONLY',t('period'),'Hotel ID',t('hotel'),t('status'),t('periodStart'),t('gross'),t('refunds'),t('net'),t('events')],report.rows.map(x=>['QA_ONLY',report.period,x.hotel_id,x.display_name,x.current?p.current:p.historical,x.assigned_at||'',x.gross??'',x.reversed??'',x.net??'',x.events]));return;
  }
  if(b.hasAttribute('data-invoice-registry-export')){exportInvoiceRegistry(b.closest('.invoice-registry'));return;}
