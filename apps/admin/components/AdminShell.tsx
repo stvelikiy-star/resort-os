@@ -227,16 +227,19 @@ export default function AdminShell() {
     if (!user) return;
 
     let disposed = false;
+    let latestCheck = 0;
     const validateSession = async () => {
+      const check = ++latestCheck;
       try {
         const response = await fetch("/core/api/v1/auth/me", { cache: "no-store" });
-        if (disposed) return;
+        if (disposed || check !== latestCheck) return;
         if (response.status === 401 || response.status === 403) {
           setUser(null);
           return;
         }
         if (!response.ok) return;
         const payload = (await response.json()) as User;
+        if (disposed || check !== latestCheck) return;
         if (!canEnterAdmin(payload.role, payload.module_permissions, payload.module_permissions_custom)) {
           setUser(null);
           return;
@@ -263,7 +266,7 @@ export default function AdminShell() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [user?.id, user?.role, user?.display_name]);
+  }, [user]);
 
   useEffect(() => {
     if (!user || !HOUSEKEEPING_SYNC_ROLES.has(user.role)) return;
