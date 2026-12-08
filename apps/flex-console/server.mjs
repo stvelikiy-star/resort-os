@@ -563,6 +563,14 @@ async function staticFile(res, pathname) {
 export async function handler(req,res) {
   try {
     const url=new URL(req.url,'http://localhost');
+    // Only browser entry pages on Preview aliases redirect to the configured
+    // QA origin. Never redirect API requests, POST bodies or credentials.
+    const requestHost=String(req.headers.host||'').toLowerCase();
+    if(qaEnvironment&&bridgeConfigured&&process.env.VERCEL_ENV==='preview'&&req.method==='GET'&&
+       (url.pathname==='/'||url.pathname==='/enroll')&&requestHost.endsWith('.vercel.app')&&
+       requestHost!==new URL(publicOrigin).host){
+      return redirect(res,publicOrigin+url.pathname);
+    }
     if(url.pathname==='/api/identity' || url.pathname.startsWith('/api/identity/')) return await handleFlexIdentity(req,res,bridgeConfigured?(subject,method,identityToken)=>{
       const lifetimeSeconds = 3600;
       const session = {subject, method, identityBinding:sha256(identityToken), csrf:b64u(randomBytes(32)),
