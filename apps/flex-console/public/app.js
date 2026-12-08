@@ -103,15 +103,23 @@ async function submitIdentityForm(form){
    render();
  }
 }
+function cabinetAccessNotice(status){
+ const l=({ru:{missing:'Коммерческая сессия отсутствует или истекла. Повторите проверку доступа; если сессия истекла, потребуется вход.',denied:'Сервер не подтвердил права на кабинет. Смена пароля не требуется.',unavailable:'Сервис кабинета временно недоступен. Повторите проверку доступа без смены пароля.',pending:'Вход в учётную запись подтверждён, доступ к кабинету ещё не получен.',retry:'Повторить проверку доступа'},kg:{missing:'Коммерциялык сессия жок же мөөнөтү бүткөн. Кирүү укугун кайра текшериңиз; сессиянын мөөнөтү бүтсө, кайра кириңиз.',denied:'Сервер кабинетке кирүү укугун ырастаган жок. Сырсөздү өзгөртүү талап кылынбайт.',unavailable:'Кабинет кызматы убактылуу жеткиликсиз. Сырсөздү өзгөртпөй кайра текшериңиз.',pending:'Каттоо эсебине кирүү ырасталды, кабинетке кирүү укугу али алынган жок.',retry:'Кирүү укугун кайра текшерүү'},en:{missing:'The commercial session is missing or expired. Retry access; sign in again if the session has expired.',denied:'The server did not authorize dashboard access. A password change is not required.',unavailable:'The dashboard service is temporarily unavailable. Retry access without changing your password.',pending:'Identity sign-in is confirmed; dashboard access has not yet been granted.',retry:'Retry dashboard access'}})[state.lang];
+ return {message:status===401?l.missing:status===403?l.denied:status!==null?l.unavailable:l.pending,retry:l.retry};
+}
 function identityPanel(){
  if(state.identityStep==='forgot'||state.identityStep==='reset')return recoveryPanel();
  const text=identityText;
  const note=state.status?.password_login?'':'<p class="muted">'+safe(text('onlyIdentity'))+'</p>';
  // A verified identity cookie is not a platform session. Never show another
  // password form over an existing identity session: offer a safe sign-out.
- if(state.identitySession?.user)return '<section class="panel gold identity-card"><h2>'+safe(text('heading'))+'</h2>'+
-   '<p>'+safe(text('signedIn'))+'</p>'+note+
+ if(state.identitySession?.user){
+   const access=cabinetAccessNotice(state.platformAccessStatus);
+   return '<section class="panel gold identity-card"><h2>'+safe(text('heading'))+'</h2>'+
+   '<p role="status">'+safe(access.message)+'</p>'+note+
+   '<button type="button" class="primary" data-retry-cabinet="1">'+safe(access.retry)+'</button>'+
    '<button type="button" class="outline" data-identity-logout="yes">'+safe(text('signOut'))+'</button></section>';
+ }
  if(state.identityStep==='totp')return '<section class="panel gold identity-card"><h2>'+safe(text('mfa'))+'</h2>'+
    '<p class="muted">'+safe(text('totpHint'))+'</p><form id="flex-identity-totp">'+
    '<label>'+safe(text('mfa'))+'<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required></label>'+
@@ -127,7 +135,7 @@ function identityPanel(){
 function savedUiChoice(value,allowed,fallback){
  return allowed.includes(value)?value:fallback;
 }
-const state={lang:savedUiChoice(localStorage.getItem('flex_lang'),['ru','kg','en'],'ru'),theme:savedUiChoice(localStorage.getItem('flex_theme'),['dark','light'],'dark'),view:'overview',period:'month',me:null,status:null,hotelId:null,search:'',serial:0,hotelStatus:'',lastCreated:null,linkChallenge:null,linkSuccess:false,catalogItems:[],priceSku:null,identityStep:recoveryToken?'reset':'email',recoveryMessage:'',identityError:'',identitySession:null,hotelTab:'overview',draftPriceRows:[]};
+const state={lang:savedUiChoice(localStorage.getItem('flex_lang'),['ru','kg','en'],'ru'),theme:savedUiChoice(localStorage.getItem('flex_theme'),['dark','light'],'dark'),view:'overview',period:'month',me:null,status:null,hotelId:null,search:'',serial:0,hotelStatus:'',lastCreated:null,linkChallenge:null,linkSuccess:false,catalogItems:[],priceSku:null,identityStep:recoveryToken?'reset':'email',recoveryMessage:'',identityError:'',identitySession:null,platformAccessStatus:null,hotelTab:'overview',draftPriceRows:[]};
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const t=k=>(translations[state.lang]||translations.ru)[k]||translations.ru[k]||k;
 const fmt=v=>v===null||v===undefined?'—':new Intl.NumberFormat(state.lang==='kg'?'ky-KG':state.lang==='en'?'en-US':'ru-RU',{maximumFractionDigits:2}).format(Number(v));
@@ -1899,8 +1907,10 @@ async function start(){
  document.getElementById('lang').value=state.lang;
  document.body.classList.toggle('light',state.theme==='light');
  try {const r=await fetch('/api/status',{cache:'no-store'});state.status=await r.json();}catch{state.status={configured:false};}
- if(state.status.configured){try{state.me=await api('/v1/me');}catch(e){if(e.status!==401)state.error=e;}}
- if(state.status.identity_ready)state.identitySession=await identitySession();
+ state.me=null;state.platformAccessStatus=null;
+ if(state.status.configured){try{state.me=await api('/v1/me');}catch(e){state.platformAccessStatus=Number.isInteger(e.status)?e.status:503;}}
+ else state.platformAccessStatus=503;
+ state.identitySession=state.status.identity_ready?await identitySession():null;
  if(state.me){const role=state.me.role;state.view=role==='SUPER_ADMIN'?'overview':role==='HOTEL_OWNER'?'subscription':role==='BILLING'?'billing-hold':role==='PARTNER'?'partner':'earnings';if(role==='HOTEL_OWNER')state.hotelTab='subscription';}
  render();
 }
@@ -1987,6 +1997,12 @@ main.addEventListener('click',e=>{
    .catch(err=>{b.disabled=false;main.insertAdjacentHTML('afterbegin',info(t('error')+': '+err.message,'error'))});
  }
  if(b.dataset.packageSave){const form=document.getElementById('subscription-draft-form');if(form)submitAdminForm(form,'package');}
+ if(b.dataset.retryCabinet){
+   if(b.disabled||state.me||!state.identitySession?.user)return;
+   b.disabled=true;
+   start().catch(()=>{state.platformAccessStatus=503;render();}).finally(()=>{if(b.isConnected)b.disabled=false;});
+   return;
+ }
  if(b.dataset.retry)render();
  if(b.dataset.refresh)render();
  if(b.dataset.export){b.disabled=true;exportVisible().catch(err=>{main.insertAdjacentHTML('afterbegin',info(t('error')+': '+err.message,'error'))}).finally(()=>{b.disabled=false})}
