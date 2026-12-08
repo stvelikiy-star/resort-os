@@ -1198,18 +1198,21 @@ async function financeSimulationPanel(){
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+(agreements.length?'<form id="finance-simulation-form" data-hotel="'+safe(hotel)+'" class="admin-form"><label>'+safe(customerLabels().agreements)+'<select name="agreement_id">'+agreements.map(a=>'<option value="'+safe(a.id)+'">'+safe(packageKindLabel(a.terms?.package_kind))+' · v'+safe(a.version)+' · '+money(a.terms?.subscription_term_total,'KGS')+'</option>').join('')+'</select></label>'+amount('first',l.first)+amount('second',l.second)+amount('refund',l.refund)+'<label>'+safe(l.source)+'<select name="payment_id"><option value="p1">'+safe(l.first)+'</option><option value="p2">'+safe(l.second)+'</option></select></label><button class="primary" type="submit">'+safe(l.run)+'</button><div role="status"></div><div class="simulation-result"></div></form>':empty(t('noData')))+'</section>';
 }
 async function submitFinanceSimulation(form){
- const hotel=form.dataset.hotel,l=simulationLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),result=form.querySelector('.simulation-result'),button=form.querySelector('button[type=submit]');
- if(!form.isConnected||!hotel||hotel!==state.hotelId)return;
+ const hotel=form.dataset.hotel,subject=state.me?.subject_id,l=simulationLabels(),d=new FormData(form),status=form.querySelector('[role=status]'),result=form.querySelector('.simulation-result'),button=form.querySelector('button[type=submit]');
+ const current=()=>form.isConnected&&state.hotelId===hotel&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ if(button.disabled||!hotel||!subject||!current())return;
+ const fields=['agreement_id','first','second','refund','payment_id'];
+ const scenarioCurrent=()=>{const live=new FormData(form);return fields.every(k=>live.get(k)===d.get(k));};
  button.disabled=true;status.textContent='';result.innerHTML='';
  try{
   const events=[];
   for(const [name,id] of [['first','p1'],['second','p2']])if(Number(d.get(name))!==0)events.push({kind:'PAYMENT',event_id:id,amount:d.get(name)});
   if(Number(d.get('refund'))!==0)events.push({kind:'REFUND',event_id:'r1',amount:d.get('refund'),payment_id:d.get('payment_id')});
   const r=await saveQaCatalogAction('finance-simulation',{hotel_id:hotel,agreement_id:d.get('agreement_id'),events});
-  if(!form.isConnected||state.hotelId!==hotel)return;
-  if(r.hotel_id!==hotel||r.agreement_id!==d.get('agreement_id'))throw Error(contractBalancesLabels().scope);
+  if(!current()||!scenarioCurrent())return;
+  if(r?.hotel_id!==hotel||r.agreement_id!==d.get('agreement_id')||r.mode!=='SYNTHETIC_ONLY'||r.currency!=='KGS'||r.persisted!==false||r.tax_status!=='NOT_CALCULATED'||r.payments_enabled!==false||r.subscription_activated!==false||r.launch_offer_finalized!==false||!Array.isArray(r.history)||r.history.length!==events.length||r.history.some((x,i)=>x.event_id!==events[i].event_id||x.kind!==events[i].kind||Number(x.amount)!==Number(events[i].amount)))throw Error(contractBalancesLabels().scope);
   result.innerHTML='<div class="grid two">'+kv(l.cash,money(r.net_simulated_cash,'KGS'))+kv(l.debt,money(r.outstanding,'KGS'))+kv(l.credit,money(r.credit,'KGS'))+kv(l.diff,money(r.discrepancy,'KGS'))+'</div>'+financialBreakdown(r)+table([l.kind,l.amount,l.cash,l.applied,l.debt,l.credit],r.history.map(x=>'<tr><td>'+safe(x.kind==='PAYMENT'?l.payment:l.reversal)+'</td>'+['amount','cash','applied','outstanding','credit'].map(k=>'<td>'+money(x[k],'KGS')+'</td>').join('')+'</tr>'));
- }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+ }catch(e){if(current()&&scenarioCurrent())status.textContent=e.message;}finally{if(current())button.disabled=false;}
 }
 function journalLabels(){
  return ({ru:{title:'Тестовый финансовый журнал',note:'Сохраняемые синтетические операции. Не являются реальными поступлениями или счетами.',open:'Открыть журнал',append:'Добавить тестовую операцию',id:'ID операции',source:'ID исходной оплаты',state:'Тестовый остаток',settled:'Погашен в тесте',due:'Остаток в тесте'},kg:{title:'Тесттик каржы журналы',note:'Сакталган синтетикалык операциялар. Чыныгы түшүм же эсеп эмес.',open:'Журналды ачуу',append:'Тесттик операция кошуу',id:'Операциянын ID',source:'Баштапкы төлөмдүн ID',state:'Тесттик калдык',settled:'Тестте төлөндү',due:'Тесттик карыз'},en:{title:'Synthetic cash journal',note:'Persistent synthetic events, never actual receipts or invoices.',open:'Open journal',append:'Append test event',id:'Event ID',source:'Original payment ID',state:'Test balance',settled:'Settled in test',due:'Outstanding in test'}})[state.lang];
