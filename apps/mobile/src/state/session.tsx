@@ -120,25 +120,33 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
   useEffect(() => {
     if (!hotel || !api || !user || api.mode !== 'LIVE') return;
     const revision = sessionRevision.current;
+    let disposed = false;
     let checking = false;
-    const verifySession = async () => {
-      if (checking) return;
+    let recheckOnCompletion = false;
+    const verifySession = async (): Promise<void> => {
+      if (disposed || sessionRevision.current !== revision) return;
+      if (checking) {
+        recheckOnCompletion = true;
+        return;
+      }
       checking = true;
+      recheckOnCompletion = false;
       try {
         const verified = await api.me();
-        if (sessionRevision.current !== revision) return;
+        if (disposed || sessionRevision.current !== revision) return;
         if (!verified || !sameSessionIdentity(user, verified)) {
           sessionRevision.current++;
           dropApi(hotel.id);
           setSessions((current) => { const next = { ...current }; delete next[hotel.id]; return next; });
           return;
         }
+        if (recheckOnCompletion) return;
         // Permission or role changes on the PMS become visible when the app resumes.
         setSessions((current) => current[hotel.id]
           ? { ...current, [hotel.id]: verified }
           : current);
       } catch (e) {
-        if (sessionRevision.current !== revision) return;
+        if (disposed || sessionRevision.current !== revision) return;
         if (e instanceof ApiError && (e.code === 'UNAUTHORIZED' || e.code === 'FORBIDDEN')) {
           sessionRevision.current++;
           dropApi(hotel.id);
@@ -147,12 +155,15 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
         // Do not mistake a temporary network outage for an explicit revocation.
       } finally {
         checking = false;
+        // A newer foreground event may have arrived while the old network read
+        // was still pending. Coalesce those events into one current read.
+        if (recheckOnCompletion) void verifySession();
       }
     };
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void verifySession();
     });
-    return () => sub.remove();
+    return () => { disposed = true; sub.remove(); };
   }, [hotel, api, user]);
 
   // Retry an unfinished logout on startup / foreground; no user data is
