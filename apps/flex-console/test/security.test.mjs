@@ -340,7 +340,7 @@ test('legacy admin catalog history remains visible with every editor disabled',a
    table:(_headers,rows)=>rows.join(''),
    api:async path=>{
      requests.push(path);
-     if(path==='/v1/platform/catalog')return [{sku:'PMS',name:'PMS',status:'AVAILABLE',latest_price:{monthly_price:'5000',currency:'KGS'}}];
+     if(path==='/v1/platform/catalog')return [{sku:'PMS',name:'PMS',status:'AVAILABLE',current_price:{monthly_price:'5000',currency:'KGS'},latest_price:{monthly_price:'6000',currency:'KGS'}}];
      if(path==='/v1/platform/catalog/skus/PMS/versions')return {versions:[{version:1,monthly_price:'5000',currency:'KGS',valid_from:'2026-11-01',valid_to:null}]};
      throw Error('unexpected request '+path);
    }
@@ -350,6 +350,8 @@ test('legacy admin catalog history remains visible with every editor disabled',a
  const versions=vm.runInNewContext('('+extract('async function versionsPage(){','function dateValue(')+')',context);
  const html=await catalog();
  assert.match(html,/data-sku-versions="PMS"/);
+ assert.match(html,/5000/);
+ assert.match(html,/6000/);
  assert.doesNotMatch(html,/data-sku-price|catalog-new/);
  assert.match(await versions(),/5000/);
  assert.deepEqual(requests,['/v1/platform/catalog','/v1/platform/catalog/skus/PMS/versions']);

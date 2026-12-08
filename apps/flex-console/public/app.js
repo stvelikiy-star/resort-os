@@ -1406,7 +1406,7 @@ async function catalog(){
  if(state.me?.role==='SUPER_ADMIN'&&(state.status?.qa_catalog_read_only_enabled||state.status?.qa_catalog_admin_enabled)){
   const items=await api('/v1/platform/catalog');
   state.catalogItems=items;
-  const priceLabels=({ru:{current:'Действующая цена',scheduled:'Последняя версия цены'},kg:{current:'Учурдагы баа',scheduled:'Баанын акыркы версиясы'},en:{current:'Current price',scheduled:'Latest price version'}})[state.lang];
+  const priceLabels=({ru:{current:'Действующая цена',scheduled:'Последняя версия цены'},kg:{current:'Учурдагы баа',scheduled:'Баанын акыркы версиясы'},en:{current:'Current price',scheduled:'Latest price version'}})[state.lang]||{current:'Действующая цена',scheduled:'Последняя версия цены'};
   return heading(t('adminCatalog'),t('helpQa'))+toolbar()+adminCatalogButtons()+(state.status?.qa_catalog_admin_enabled?await commercialPolicyPanel()+await launchOfferPanel().catch(e=>info(e.message,'error')):'')+
     '<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+
     metric(t('currency'),'KGS')+'</div>'+
@@ -1414,7 +1414,7 @@ async function catalog(){
       items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td>'+
        '<td><span class="chip">'+safe(i.status)+'</span></td>'+
        '<td>'+safe(i.current_price?money(i.current_price.monthly_price,i.current_price.currency):'—')+'</td>'+
-       '<td>'+safe(i.latest_price?money(i.latest_price.monthly_price,i.latest_price.currency):'—')+(i.latest_price?' · '+safe(date(i.latest_price.valid_from)):'')+'</td>'+
+       '<td>'+safe(i.latest_price?money(i.latest_price.monthly_price,i.latest_price.currency):'—')+(i.latest_price?.valid_from?' · '+safe(date(i.latest_price.valid_from)):'')+'</td>'+
        '<td>'+(state.status?.qa_catalog_admin_enabled?'<button type="button" class="subtle" data-sku-price="'+safe(i.sku)+'">'+safe(t('newPrice'))+'</button> / ':'')+
        '<button type="button" class="subtle" data-sku-versions="'+safe(i.sku)+'">'+safe(t('openHistory'))+'</button></td></tr>'
       )):empty(t('noCatalog')))+'</section>'+info(t('notPublished'),'info');

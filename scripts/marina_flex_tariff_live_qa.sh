@@ -42,7 +42,8 @@ db -c "ALTER SYSTEM SET ssl_cert_file='/tmp/server.crt'" -c "ALTER SYSTEM SET ss
 export PGSSLROOTCERT="$qa_dir/ca.crt" PGSSLMODE=verify-full NODE_EXTRA_CA_CERTS="$qa_dir/ca.crt"
 for n in {1..15}; do db -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
 for file in docs/flex/sql/00*.sql; do
-  case "$file" in */0009_*) continue;; esac
+  # 0038 pins its function search_path at installation; apply after the schema rename.
+  case "$file" in */0009_*|*/0038_*) continue;; esac
   db -f "$file" >/dev/null
 done
 db -f scripts/marina_flex_rls_isolation_contract.sql >/dev/null
@@ -68,6 +69,7 @@ GRANT USAGE ON SCHEMA flex_private TO flex_qa_read_runtime,flex_hotel_reader,fle
       flex_platform_admin_reader,flex_catalog_draft_writer,flex_agent_statement_reader,
       flex_investor_statement_reader,flex_platform_statement_reader,flex_customer_acceptance_writer,flex_onboarding_writer;
 SQL
+db -c 'SET search_path TO flex_private, pg_catalog' -f docs/flex/sql/0038_flex_qa_cash_append_guard.sql >/dev/null
 
 export FLEX_ENVIRONMENT=qa FLEX_AUTH_ENABLED=true FLEX_AUTH_SCHEMA_READY=true FLEX_MFA_BRIDGE_ENABLED=true
 export FLEX_ENABLE_QA_CATALOG_DRAFTS=true FLEX_MFA_KEY_ID=ci-local FLEX_API_AUDIENCE=flex-local
