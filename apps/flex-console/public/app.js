@@ -864,15 +864,21 @@ async function hotelNameForm(id,knownHotel=null){
  '<div role="status" aria-live="polite"></div></form></section>';
 }
 async function submitHotelName(form){
- const button=form.querySelector('button[type=submit]'),output=form.querySelector('[role=status]');
+ const button=form.querySelector('button[type=submit]'),output=form.querySelector('[role=status]'),hotel=form.dataset.id,subject=state.me?.subject_id;
+ const current=()=>form.isConnected&&state.hotelId===hotel&&state.view==='hotel'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ if(button.disabled)return;
+ if(!hotel||!current()){output.textContent=contractBalancesLabels().scope;return;}
+ const payload={display_name:form.elements.display_name.value.trim(),expected_name:form.elements.expected_name.value};
  button.disabled=true;
  try{
-  const result=await postQaLink('hotels/'+form.dataset.id+'/name',{display_name:form.elements.display_name.value.trim(),expected_name:form.elements.expected_name.value});
+  const result=await postQaLink('hotels/'+hotel+'/name',payload);
+  if(!current())return;
+  if(result.hotel_id!==hotel||typeof result.name!=='string')throw Error(contractBalancesLabels().scope);
   form.elements.expected_name.value=result.name;form.elements.display_name.value=result.name;
   output.textContent=hotelEditText('saved');
-  const subtitle=main.querySelector('.page-header .muted');if(subtitle&&state.hotelId===form.dataset.id)subtitle.textContent=result.name+' · '+(result.status||'');
- }catch(e){output.textContent=t('error')+': '+e.message;}
- finally{button.disabled=false;}
+  const subtitle=main.querySelector('.page-header .muted');if(subtitle)subtitle.textContent=result.name+' · '+(result.status||'');
+ }catch(e){if(current())output.textContent=t('error')+': '+e.message;}
+ finally{if(form.isConnected)button.disabled=false;}
 }
 
 function customerLabels(){
