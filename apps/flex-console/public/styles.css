@@ -156,3 +156,11 @@ body.light .period button.active{color:#fff}
 /* Financial freeze is visible inside financial views even when mobile hides the sidebar. */
 .financial-freeze{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin:0 0 16px;min-width:0}
 .financial-freeze .frozen-badge{flex:none;margin:0}
+
+/* Standalone first-invite page uses the same responsive card and theme. */
+body>main.identity-card{width:calc(100% - 32px);max-width:440px;margin:clamp(16px,5vh,48px) auto}
+body>main.identity-card [hidden]{display:none!important}
+body>main.identity-card #backup{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+body>main.identity-card #secret{display:block;overflow-wrap:anywhere;max-width:100%;margin-bottom:12px}
+body>main.identity-card #status:not(:empty){margin:16px 0;color:var(--text);overflow-wrap:anywhere}
+body>main.identity-card #resend-invite{max-width:100%;white-space:normal;overflow-wrap:anywhere}
