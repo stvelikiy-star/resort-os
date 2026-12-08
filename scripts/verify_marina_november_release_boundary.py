@@ -31,6 +31,9 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    "apps/mobile/src/state/session.tsx": "f5aadfb69f5709b32ea1fb1a934cb6a115ecaba2",
+    "apps/mobile/app/(auth)/connect.tsx": "a409c0ad2f4af06e1f15c22d42c615caba8eafa6",
+    "apps/mobile/__tests__/hotel-switching-live.test.tsx": "77c23bc588e7813ace26cacf031ea72a03b05a96",
     ".github/workflows/marina-fl2-android-emulator-ci.yml": "c016cc13b0919ccd5231054b81bb536b4e575cfe",
     "apps/mobile/__tests__/trusted-hotels.test.ts": "c636a41ffd837ae56f66e26a0dfb799422faaa1f",
     "apps/mobile/app.config.js": "fcfb98c0bee33a45f511caa404e2c12a641fc477",

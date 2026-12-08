@@ -11,10 +11,13 @@ import { checkedHotelSelector, matchesSelectedHotel, sameSessionIdentity } from 
 import type { SharedHotelSelector } from '../api/sharedHotelAuth';
 import type { AuthMode, AuthUser, StaffApi } from '../api/types';
 import { initI18n, Locale, localeFromDevice } from '../i18n';
-import { getItem, setItem } from '../lib/storage';
+import { getDurableItem, getItem, setItem } from '../lib/storage';
 
 interface SessionCtx {
   hotels: HotelConnection[];
+  hotelBindingReady: boolean;
+  hotelBindingReadFailed: boolean;
+  retryHotelBinding: () => void;
   hotel: HotelConnection | null;
   user: AuthUser | null;
   api: StaffApi | null;
@@ -43,6 +46,14 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
   const pinnedHotel = useMemo(() => provisionedHotelConnection(), []);
   const initialCatalogue = useMemo(() => [...DEMO_HOTELS, ...(pinnedHotel ? [pinnedHotel] : [])], [pinnedHotel]);
   const [hotels, setHotels] = useState<HotelConnection[]>(initialCatalogue);
+  const [hotelBindingReady, setHotelBindingReady] = useState(() => !!pinnedHotel || !!initialLocale);
+  const [hotelBindingReadFailed, setHotelBindingReadFailed] = useState(false);
+  const [bindingAttempt, setBindingAttempt] = useState(0);
+  const retryHotelBinding = useCallback(() => {
+    if (!hotelBindingReadFailed) return;
+    setHotelBindingReadFailed(false);
+    setBindingAttempt(attempt => attempt + 1);
+  }, [hotelBindingReadFailed]);
   const [hotelId, setHotelId] = useState<string | null>(initialHotelId ?? pinnedHotel?.id ?? null);
   // Sessions are keyed by hotel id: signing in to hotel A never exposes data of hotel B.
   const [sessions, setSessions] = useState<Record<string, AuthUser>>(initialHotelId && initialUser ? { [initialHotelId]: initialUser } : {});
@@ -56,9 +67,15 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
   useEffect(() => {
     if (initialLocale) return;
     void getItem('marina.locale').then((v) => { if (v && ['ru', 'kg', 'en', 'kz'].includes(v)) { initI18n(v as Locale); setLocaleState(v as Locale); } });
-    void getItem('marina.hotels').then((v) => {
-      if (!v) return;
+  }, [initialLocale]);
+
+  useEffect(() => {
+    if (initialLocale || pinnedHotel) return;
+    let active = true;
+    void getDurableItem('marina.hotels').then((v) => {
+      if (!active) return;
       try {
+        if (!v) return;
         const saved: unknown = JSON.parse(v);
         if (!Array.isArray(saved)) return;
         // Saved connections are preferences, not trusted configuration.
@@ -89,8 +106,12 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
         }
         setHotels([...initialCatalogue, ...extra]);
       } catch { /* ignore corrupt preferences */ }
+      finally { setHotelBindingReady(true); }
+    }).catch(() => {
+      if (active) setHotelBindingReadFailed(true);
     });
-  }, [initialLocale, initialCatalogue]);
+    return () => { active = false; };
+  }, [initialLocale, pinnedHotel, initialCatalogue, bindingAttempt]);
 
   const hotel = hotels.find((h) => h.id === hotelId) ?? null;
   const user = hotel ? sessions[hotel.id] ?? null : null;
@@ -152,7 +173,7 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
   const selectHotel = useCallback((id: string | null) => {
     // A hotel switch is a security boundary: do not reuse an earlier user
     // session merely because the device previously opened that property.
-    if (id === hotelId) return;
+    if (id === hotelId || (id !== null && !hotelBindingReady)) return;
     const candidate = hotels.find(h => h.id === id);
     // A provisioned customer app cannot enter the synthetic showroom even
     // through a deep link or a future caller bypassing the connection screen.
@@ -189,8 +210,9 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
       const current = previous.then(revoke, revoke);
       liveSignInTail.current = current.then(() => undefined, () => undefined);
     }
-  }, [hotelId, hotels]);
+  }, [hotelId, hotels, hotelBindingReady]);
   const switchHotel = useCallback(async (id: string): Promise<boolean> => {
+    if (!hotelBindingReady) throw new ApiError('FORBIDDEN', 'Hotel binding is not ready');
     // Customer builds are single-property: never restore another hotel's login.
     if (hotelId && id !== hotelId) {
       throw new ApiError('FORBIDDEN', 'Hotel switching is not available in a customer session');
@@ -237,10 +259,10 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
     setServerAuthMode(remembered ? authModesByHotel.current[id] ?? null : null);
     setHotelId(id);
     return !!remembered;
-  }, [hotelId, hotels, sessions, selectHotel]);
+  }, [hotelId, hotels, sessions, selectHotel, hotelBindingReady]);
 
   const addHotel = useCallback((h: HotelConnection) => {
-    if (h.demo || !isTrustedHotelOrigin(h.baseUrl)) {
+    if (!hotelBindingReady || h.demo || !isTrustedHotelOrigin(h.baseUrl)) {
       throw new ApiError('FORBIDDEN', 'Hotel origin is not approved in this app build');
     }
     // A customer device may be provisioned for ONE trusted hotel. Changing it
@@ -258,13 +280,13 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
     setHotels([...DEMO_HOTELS, h]);
     void setItem('marina.hotels', JSON.stringify([h]));
     if (hotelId !== h.id) selectHotel(h.id);
-  }, [hotels, hotelId, selectHotel, sessions]);
+  }, [hotels, hotelId, selectHotel, sessions, hotelBindingReady]);
   const startDemo = useCallback(async (username = 'manager'): Promise<AuthUser> => {
     const demoHotel = DEMO_HOTELS[0];
     // Never bypass production auth. This method explicitly uses the isolated
     // in-memory demo API, which does not make network calls.
     // The LIVE device remains bound to its customer hotel even when signed out.
-    if (hotels.some(h => !h.demo)) {
+    if (!hotelBindingReady || hotels.some(h => !h.demo)) {
       throw new ApiError('FORBIDDEN', 'DEMO is unavailable on a provisioned customer device');
     }
     const revision = ++sessionRevision.current;
@@ -287,7 +309,7 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
       }
       throw error;
     }
-  }, [hotelId, hotels]);
+  }, [hotelId, hotels, hotelBindingReady]);
 
   const signIn = useCallback((username: string, password: string, selector?: SharedHotelSelector): Promise<AuthUser> => {
     if (!hotel || !api) return Promise.reject(new Error('no hotel'));
@@ -437,8 +459,8 @@ export function SessionProvider({ children, initialLocale, initialHotelId, initi
   }, [hotel, api, user, signOut]);
 
   const value = useMemo<SessionCtx>(() => ({
-    hotels, hotel, user, api, serverAuthMode, locale, setLocale, addHotel, selectHotel, switchHotel, signIn, startDemo, signOut, leaveHotel: () => selectHotel(null),
-  }), [hotels, hotel, user, api, serverAuthMode, locale, setLocale, addHotel, selectHotel, switchHotel, signIn, startDemo, signOut]);
+    hotels, hotelBindingReady, hotelBindingReadFailed, retryHotelBinding, hotel, user, api, serverAuthMode, locale, setLocale, addHotel, selectHotel, switchHotel, signIn, startDemo, signOut, leaveHotel: () => selectHotel(null),
+  }), [hotels, hotelBindingReady, hotelBindingReadFailed, retryHotelBinding, hotel, user, api, serverAuthMode, locale, setLocale, addHotel, selectHotel, switchHotel, signIn, startDemo, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
