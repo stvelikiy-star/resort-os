@@ -601,3 +601,29 @@ STAFF Android, дополнительная диагностика: [успеш�
 Согласованные Staff Web, Guest и Admin собраны отдельными коммитами поверх b2346e91. Пять утверждённых Git blob сверены с исходными коммитами, November и RC3 прошли. November отклонил отдельную подмену каждого из пяти путей, RC3 отдельно отклонил подмены StaffRoleGateway и HotelFinanceBoard. В RC3 изменены только две соответствующие строки с точными blob, итоговый Git blob скрипта eed7189d4d3081738e2dc113030005fa6446aaa1. Исторический эталон и предыдущие допуски сохранены. Пока решающие 48108879480 и 48108883713 с cancel-in-progress выполняются, кандидат сохранён локально. Перед отправкой сверить терминальный статус, remote SHA и точный допуск производной версии RC3.
 
 2.1/2.2/2.5, пакет для точного допуска поверх d5e910b4. Offline iOS 48119948559/147667505989: сборка успешна, Owner виден на обоих снимках 16204226137, поиск по тексту завершился без совпадения, Keychain -25300. Connect уже передаёт ID через Button → PressScale → Pressable, установленный RN отображает его в accessibilityIdentifier в Fabric и legacy. В тесте заменены поиск и нажатие по тексту на ID всех четырёх ролей; запуск, очистка и ожидание DEMO сохранены. Проверка Simulator нового варианта остаётся открытой. Staff Web включает готовые переводы 275e31e6. Management Final 48119952540 применяет room-media к ветке PR #615; существующие исключения не покрывают её. Локальное предложение допускает здесь только действующий Guest runtime с точным blob при сохранении проверки бренда и Guest source/browser. Точная версия прошла, иной blob, дополнительный маркетинговый файл и другая ветка отклонены. Пакет не отправлен.
+
+
+Локальный интеграционный checkpoint поверх dc6f695ef773049ef1e64ce2501b80c59222c054. Включены PMS/Folio из 17e39e80, проверка возврата из d4d495ce, доказательство остатка из 951873f4 и финансовый интерфейс из f88fd7c1. Исходные точки сохранены отдельно. В общей панели сохранены отказ автору документа и перечитывание остатка при конфликте; в Mobile сохранены и защищённый просмотр изображения, и точный снимок закрытого журнала без признанной прибыли. Подтверждённые сделки на одноразовой PostgreSQL не повторялись: PMS/Folio 150 оплаты и 350 услуги, остаток 3200; частичный возврат 100 из 700, оба legacy-отказа оставили остаток 600. Сценарий PDF остаётся в защищённом Web.
+
+На совмещённом дереве прошли целевые синтетические проверки передачи другому OWNER, конфликта остатка, QA-доступности формы, закрытого журнала и очистки Mobile-изображения. Jest закрытого периода, Admin/Mobile typecheck, November, RC3, FL2 Finance, Management Final (85) и локализация прошли. Контрольные подмены общей Admin-панели, нового November-only HTTP-файла и скрипта RC3 отклонены. Management Final сохраняет уже подготовленный branch/path/blob для Guest. Относительно dc6f695e изменений apps/web, AGENTS.md и всех workflows нет. Нативные и сквозные проверки не перезапускались.
+
+Дополнительный точный объём для владельца, считая от dc6f695e. November закрепляет все двенадцать исходных путей и точный RC3. RC3 дополнительно проверяет девять уже закреплённых путей; ReservationFolioPanel, http и OwnerRefundReview внесены как три новые записи только November. November-скрипт ниже приведён для проверки итогового связанного изменения таблицы, он сам находится в существующем списке governance; журнал является обычным governance-изменением. FL2 и Management Final не требуют нового blob сверх согласуемого dc6f695e.
+
+| Путь | Итоговый Git blob |
+|---|---|
+| `apps/admin/components/AdminExperienceRuntime.tsx` | `893c4110759b37da89df00081ab8b6e8c844faef` |
+| `apps/admin/components/HotelFinanceBoard.tsx` | `3718814e1152f7216d445c88c788e34c3aa5eee8` |
+| `apps/admin/components/OwnerExpensesPanel.tsx` | `a3f5f83b8d5b6591eebb7da2bded5599b638e18f` |
+| `apps/admin/components/ReservationFolioPanel.tsx` | `61b5e7b993e68bc3cacb33a681ae538a5fb4c616` |
+| `apps/mobile/__tests__/owner-accrual-readiness.test.ts` | `6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3` |
+| `apps/mobile/app/finance.tsx` | `f2da18c769ad7af5a2246664ea10bf49f9a94943` |
+| `apps/mobile/src/api/contractValidation.ts` | `fe5f7f4692b188048aca90a24caf1f5abfd244c6` |
+| `apps/mobile/src/api/http.ts` | `3b64dfab509845632d5f4ab698527175f9621f25` |
+| `apps/mobile/src/api/liveModules.ts` | `c2bcaec21a01c4ea3bc6e15f970b37c554288d52` |
+| `apps/mobile/src/components/OwnerRefundReview.tsx` | `369e3da5179977372f009a9717756cac2a549273` |
+| `scripts/marina_rc3_additive_gate.py` | `24ec1366f0549d86a5336db4defd0a9d1a554c55` |
+| `scripts/verify_marina_november_release_boundary.py` | `007ae82511ad159da070c88401e60fdb6bccf7a5` |
+| `services/api/app/hotel_finance.py` | `1d6e227fb2b53b67b7d0c8721dd0e78e3629576e` |
+| `services/api/app/owner_accounting_postings.py` | `c3f9cf4c88e7b5bcda887e2a7aa4c349a8adfb28` |
+
+Кандидат сохранён локально. Следующий шаг — использовать этот список для точечного допуска, сохранять последовательность обязательной приёмки и сверить точный remote при разрешённой отправке. Ни один из пакетов не отправлен.
