@@ -25,6 +25,7 @@ declare global {
 }
 
 const OPERATIONAL_ROLES = new Set<Role>(["OWNER", "MANAGER", "RECEPTION", "MAID", "TECHNICIAN", "DINING_STAFF", "COOK", "WAITER", "STORE_STAFF"]);
+const OPS_ACCESS_DENIED = "В этой гостинице нет доступа к задачам смены. Уточните права у владельца.";
 const LEGACY_SHIFT_ROLES = new Set<Role>(["OWNER", "MANAGER", "MAID", "TECHNICIAN"]);
 const HOUSEKEEPING_SYNC_ROLES = new Set<Role>(["OWNER", "MANAGER", "RECEPTION", "MAID"]);
 const roleLabel: Record<Role, string> = {
@@ -46,7 +47,9 @@ function isOperationalUser(value: unknown): value is User {
 }
 
 function isSharedShiftUser(value: unknown): value is User & { role: "MAID" | "TECHNICIAN" } {
-  return isOperationalUser(value) && (value.role === "MAID" || value.role === "TECHNICIAN");
+  return isOperationalUser(value) && (value.role === "MAID" || value.role === "TECHNICIAN") &&
+    !!value.property_id && !!value.tenant_id &&
+    Array.isArray(value.module_permissions) && value.module_permissions.includes("OPS");
 }
 
 function isSharedDiningUser(value: unknown): value is User & { role: "COOK" | "WAITER"; property_id: string; tenant_id: string } {
@@ -71,7 +74,11 @@ export default function StaffRoleGateway() {
   const [propertyCode, setPropertyCode] = useState("");
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const expireSharedSession = useCallback(() => setUser(null), []);
+  const expireSharedSession = useCallback((reason?: "ops-denied" | "expired") => {
+    setUser(null);
+    if (reason === "ops-denied") setError(OPS_ACCESS_DENIED);
+    if (reason === "expired") setError("Сеанс завершён. Войдите снова.");
+  }, []);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +103,13 @@ export default function StaffRoleGateway() {
         if (detected === "shared_auth_preview") {
           const me = await fetch("/core/api/v1/auth/me", { cache: "no-store" });
           const identity = me.ok ? await me.json() : null;
-          if (!cancelled && (isSharedShiftUser(identity) || isSharedDiningUser(identity) || isSharedStoreUser(identity))) setUser(identity);
+          if (!cancelled && (isSharedShiftUser(identity) || isSharedDiningUser(identity) || isSharedStoreUser(identity))) {
+            setUser(identity);
+          } else if (!cancelled && isOperationalUser(identity) &&
+            (identity.role === "MAID" || identity.role === "TECHNICIAN") &&
+            identity.property_id && identity.tenant_id) {
+            setError(OPS_ACCESS_DENIED);
+          }
           if (!cancelled) setChecking(false);
           return;
         }

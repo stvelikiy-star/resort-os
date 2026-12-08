@@ -78,7 +78,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/admin/components/OwnerExpensesPanel.tsx": "c34faee8f822c449dc756936172edae60a983df8",
     "services/api/app/shared_auth_preview.py": "cb4acbe3083a5981f550f6f614d67bc4f2acb436",
     "scripts/test_marina_shared_auth.py": "edb42395111dbd19fe2e3e3facaa9ff4d4cfe39e",
-    "apps/staff/components/StaffRoleGateway.tsx": "2d0d974b0b8d6b9755b811826cf7167cc7bad4f6",
+    "apps/staff/components/StaffRoleGateway.tsx": "e3b43fd817f439b1c49dec027378fb454a818fba",
     "apps/staff/components/StoreStaffStock.tsx": "82b87098c1ab1355562551ec76cd8b4eb7b5478c",
     "scripts/marina_shared_owner_finance_p0_ci.py": "71cabedce521c0019a3fd900d075830d51891a13",
     # Reviewed evidence-only full refund: no external transfer, no partial refund.
