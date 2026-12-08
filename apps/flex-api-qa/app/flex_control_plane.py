@@ -228,6 +228,7 @@ async def health():
 async def me(principal: PlatformPrincipal = Depends(resolve_platform_principal)):
     return {
         "role": principal.role,
+        "subject_id": principal.subject_id,
         "hotels": sorted(principal.hotel_ids),
         "agent_id": principal.agent_id,
         "investor_id": principal.investor_id,
