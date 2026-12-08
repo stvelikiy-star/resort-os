@@ -284,8 +284,8 @@ type LedgerCoverage = {
 
 
 /** QA-only document handoff. The server independently authorizes each OWNER. */
-function PartialRefundPanel({payments, onRecorded}: {
-  payments: FinanceResponse["recent_payments"]; onRecorded: () => void;
+function PartialRefundPanel({payments, onRecorded, clearRecorded}: {
+  payments: FinanceResponse["recent_payments"]; onRecorded: (message: string) => void; clearRecorded: () => void;
 }) {
   const receipts = payments.filter(p => p.status === "RECEIVED" && p.provider === "MANAGER_MANUAL" && p.reservation_id);
   const eligible = receipts.filter(p => typeof p.remaining_received_kgs === "number" && p.remaining_received_kgs > 0);
@@ -321,7 +321,7 @@ function PartialRefundPanel({payments, onRecorded}: {
   }
   async function prepare() {
     if (busy) return;
-    setBusy(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setMessage(""); clearRecorded();
     try {
       const n = Number(amount);
       const ref = reference.trim().replace(/\s+/g," ");
@@ -361,7 +361,7 @@ function PartialRefundPanel({payments, onRecorded}: {
   }
   async function inspect() {
     if (busy) return;
-    setBusy(true); setError(""); setMessage(""); setVerifiedPacket(""); setConfirmed(false);
+    setBusy(true); setError(""); setMessage(""); clearRecorded(); setVerifiedPacket(""); setConfirmed(false);
     setDocumentInfo(""); setDocumentLink("");
     try {
       const p = readPacket();
@@ -377,11 +377,11 @@ function PartialRefundPanel({payments, onRecorded}: {
   }
   async function approve() {
     if (busy || !confirmed || verifiedPacket !== packet) return;
-    setBusy(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setMessage(""); clearRecorded();
     try {
       const result = await json(base+"/accounting-journal/partial-refunds",readPacket());
-      setMessage("Возврат зафиксирован. Возвращено: "+money(result.refunded_kgs)+" · Остаток: "+money(result.remaining_received_kgs));
-      invalidate(""); onRecorded();
+      invalidate("");
+      onRecorded("Возврат зафиксирован. Возвращено: "+money(result.refunded_kgs)+" · Остаток: "+money(result.remaining_received_kgs));
     } catch (e) {setError(e instanceof Error ? e.message : "Ошибка");}
     finally {setBusy(false);}
   }
@@ -519,6 +519,7 @@ export default function HotelFinanceBoard() {
   const [toDate, setToDate] = useState(() => dateOnly(now));
   const [data, setData] = useState<FinanceResponse | null>(null);
   const [ledger, setLedger] = useState<LedgerCoverage | null>(null);
+  const [recordedRefund, setRecordedRefund] = useState<{from: string; to: string; message: string} | null>(null);
   const loadSequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -570,8 +571,8 @@ export default function HotelFinanceBoard() {
     </section>
 
     <section className="finance-filters" aria-label="Период внутреннего отчёта">
-      <label><span>С</span><input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
-      <label><span>По</span><input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
+      <label><span>С</span><input type="date" value={fromDate} onChange={(event) => { setRecordedRefund(null); setFromDate(event.target.value); }} /></label>
+      <label><span>По</span><input type="date" value={toDate} onChange={(event) => { setRecordedRefund(null); setToDate(event.target.value); }} /></label>
       <button className="btn primary" onClick={load} disabled={loading}>Показать период</button>
       {reportCurrent && data && <small>Границы периода считаются по часовому поясу отеля: {data.range.timezone}</small>}
     </section>
@@ -579,7 +580,15 @@ export default function HotelFinanceBoard() {
     {error && <div className="error-box">{error}</div>}
     {loading && <div className="loading">Загрузка финансов…</div>}
     {data && <div hidden={!reportCurrent} style={{display: reportCurrent ? "contents" : "none"}}>
-      {!loading && !error && ledger && data.owner_accrual_readiness_snapshot && <PartialRefundPanel payments={data.recent_payments} onRecorded={()=>void load()}/>}
+      {reportCurrent && ledger && data.owner_accrual_readiness_snapshot && <>
+        {recordedRefund && recordedRefund.from === fromDate && recordedRefund.to === toDate &&
+          <p role="status">{recordedRefund.message}</p>}
+        <PartialRefundPanel payments={data.recent_payments} clearRecorded={() => setRecordedRefund(null)}
+          onRecorded={message => {
+            setRecordedRefund({from: fromDate, to: toDate, message});
+            void load();
+          }}/>
+      </>}
       {reportCurrent && ledger && data.owner_accrual_readiness_snapshot && !closedPeriod && <OwnerPeriodClosePanel key={fromDate+":"+toDate} fromDate={fromDate} toDate={toDate} onClosed={()=>void load()}/>}
       {data.owner_accrual_readiness_snapshot && <OwnerExpensesPanel fromDate={fromDate} toDate={toDate} onRecorded={()=>void load()}/>}
       <section className="finance-kpis">
