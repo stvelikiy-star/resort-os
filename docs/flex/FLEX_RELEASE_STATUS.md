@@ -381,3 +381,7 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## 2026-12-09 — central analytics Console release
 - a2155845be70982f1c5c79b8b7e230d6a8d95de4, all 11 FLEX CI SUCCESS. Preview dpl_yb86HBZL2qLap7euSJjJpHezsqHJ READY, canonical QA alias assigned; previous dpl_3kLuXWfHQTmQEK3DThELWTcE6Tiy preserved. Live Console exact SHA SAFE_QA; API unchanged b5bb8d1, isolated_neon, least privilege; linking, payments and payouts false. Central daily cash reconciliation guard published. Existing single-hotel data reconciliation retained; full authenticated analytics and other role acceptance remains open. Next cross-cabinet interactions. No DB or Production changes.
+
+
+## 2026-12-09 — cross-cabinet agreement Console release
+- d5cfd8d596bd083ebea07d1c20a04cd0eb729f2d, all 11 FLEX CI SUCCESS. Preview dpl_ADy4nr3jZpqopj3E7uNWLcd1zx73 READY, canonical QA alias assigned; previous dpl_yb86HBZL2qLap7euSJjJpHezsqHJ preserved. Live Console exact SHA SAFE_QA; API unchanged b5bb8d1, isolated_neon, least privilege; linking, payments and payouts false. Exact agreement digest, document and subject guards published. Authenticated full cross-role acceptance remains open. Next PMS integration gate per existing MARINA_SMART_FLEX_INTEGRATION_CONTRACT.md; joint approval and real PMS signer/enrollment not yet supplied. Do not enable linking or change PMS. No DB or Production changes.
