@@ -265,6 +265,41 @@ jobs:
           EOF
             if ! maestro test /tmp/marina-native-demo.yaml; then
               xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/failure-$role.png" || true
+              # A separate post-failure snapshot, never a retry or a passing assertion.
+              python3 - "$IOS_SIMULATOR_UDID" "$role" <<'PYTHON' || true
+          import json
+          import re
+          import subprocess
+          import sys
+
+          device, role = sys.argv[1:]
+          label = {"owner": "Owner", "reception": "Reception", "cook": "Cook", "waiter": "Waiter"}[role]
+          try:
+              captured = subprocess.run(
+                  ["maestro", "--device", device, "hierarchy", "--no-reinstall-driver"],
+                  capture_output=True, text=True, timeout=25, check=True,
+              )
+              root = json.loads(captured.stdout)
+              if not isinstance(root, dict):
+                  raise ValueError("No hierarchy")
+              pending = [root]
+              ids = labels = 0
+              bounds = []
+              while pending:
+                  node = pending.pop()
+                  attributes = node.get("attributes", {})
+                  if attributes.get("resource-id") == "connect-demo-" + role:
+                      ids += 1
+                      frame = attributes.get("bounds", "")
+                      if re.fullmatch(r"\[-?\d+,-?\d+\]\[-?\d+,-?\d+\]", frame):
+                          bounds.append(frame)
+                  if attributes.get("text") == label:
+                      labels += 1
+                  pending.extend(node.get("children", []))
+              print(f"IOS_OFFLINE_POST_FAILURE_HIERARCHY role={role} id_count={ids} label_count={labels} bounds={','.join(bounds) or 'unavailable'}")
+          except (subprocess.SubprocessError, OSError, TypeError, ValueError, AttributeError):
+              print(f"IOS_OFFLINE_POST_FAILURE_HIERARCHY role={role} unavailable")
+          PYTHON
               exit 1
             fi
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/maestro-$role.png"
