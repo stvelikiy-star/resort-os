@@ -819,16 +819,45 @@ async function subscriptionNoticesPanel(){
 function commercialAnalyticsLabels(){
  return ({ru:{title:'Коммерческие показатели FLEX',note:'Все гостиницы. Состояния подписок на сегодня; операции за выбранный период. Суммы QA не являются фактической выручкой или прибылью. Месячный эквивалент — сумма действующих тестовых подписок, делённая на срок в месяцах.',total:'Всего гостиниц',new:'Новые регистрации',active:'Активные гостиницы',pending:'Ожидают',archived:'Архив',current:'Действующие тестовые периоды',currentHotels:'Гостиницы с действующей тестовой подпиской',scheduled:'Будущие периоды',expired:'Завершённые периоды',grace:'Льгота',expiredGrace:'Льгота завершена',suspended:'Приостановлены',cancelled:'Отменены',trials:'Активные пробные периоды',monthly:'Месячный эквивалент QA',annual:'Годовой эквивалент QA',cash:'Тестовые операции за период',receipts:'Тестовые оплаты',refunds:'Тестовые возвраты',net:'Нетто тестовых оплат',partners:'Партнёрский журнал QA',accruals:'Начисления',reversals:'Сторно',payouts:'Тестовые выплаты',investors:'Инвестиционный журнал QA',contributions:'Тестовые взносы',daily:'Динамика оплат по дням',unknown:'Не подтверждено',profit:'Фактическая прибыль'},kg:{title:'FLEX коммерциялык көрсөткүчтөрү',note:'Бардык мейманканалар. Жазылуу абалы бүгүнкү күнгө, операциялар тандалган мөөнөткө. QA суммалары чыныгы киреше же пайда эмес.',total:'Бардык мейманканалар',new:'Жаңы каттоолор',active:'Активдүү мейманканалар',pending:'Күтүүдө',archived:'Архив',current:'Учурдагы тесттик мөөнөттөр',currentHotels:'Тесттик жазылуусу активдүү мейманканалар',scheduled:'Келечектеги мөөнөттөр',expired:'Аяктаган мөөнөттөр',grace:'Жеңилдик',expiredGrace:'Жеңилдик аяктады',suspended:'Токтотулган',cancelled:'Жокко чыгарылган',trials:'Активдүү сыноо мөөнөттөрү',monthly:'QA айлык эквиваленти',annual:'QA жылдык эквиваленти',cash:'Мезгилдеги тесттик операциялар',receipts:'Тесттик төлөмдөр',refunds:'Тесттик кайтаруулар',net:'Тесттик таза төлөмдөр',partners:'Өнөктөштүн QA журналы',accruals:'Эсептөөлөр',reversals:'Жокко чыгаруу',payouts:'Тесттик төлөмдөр',investors:'Инвестициялык QA журнал',contributions:'Тесттик салымдар',daily:'Күндүк төлөм динамикасы',unknown:'Ырасталган жок',profit:'Чыныгы пайда'},en:{title:'FLEX commercial indicators',note:'All hotels. Subscription states as of today; events for selected period. QA totals are not actual revenue or profit. Monthly equivalent uses current synthetic term totals divided by their months.',total:'Total hotels',new:'New registrations',active:'Active hotels',pending:'Pending',archived:'Archived',current:'Current test terms',currentHotels:'Hotels with current test subscriptions',scheduled:'Scheduled terms',expired:'Expired terms',grace:'Grace',expiredGrace:'Grace expired',suspended:'Suspended',cancelled:'Cancelled',trials:'Active trials',monthly:'QA monthly equivalent',annual:'QA annualized equivalent',cash:'Period test cash events',receipts:'Test receipts',refunds:'Test refunds',net:'Net simulated receipts',partners:'Partner QA journal',accruals:'Accruals',reversals:'Reversals',payouts:'Test payouts',investors:'Investor QA journal',contributions:'Test contributions',daily:'Daily cash trend',unknown:'Not verified',profit:'Actual profit'}})[state.lang];
 }
+function commercialCashReconciles(r){
+ const dateMs=value=>{
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return NaN;
+  const n=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?n:NaN;
+ };
+ const amount=value=>{
+  if(typeof value!=='string'||! /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(value))return null;
+  const neg=value.startsWith('-'),[whole,frac='']=value.replace(/^-/,'').split('.');
+  const n=BigInt(whole)*100n+BigInt(frac.padEnd(2,'0'));
+  return neg?-n:n;
+ };
+ const start=dateMs(r.period_start),end=dateMs(r.period_end),day=86400000,count=(end-start)/day+1;
+ if(!Number.isInteger(count)||count<1||count>31||r.as_of!==r.period_end||!Array.isArray(r.daily_cash)||r.daily_cash.length!==count)return false;
+ if(r.period==='day'&&count!==1||r.period==='week'&&(count>7||new Date(start).getUTCDay()!==1)||r.period==='month'&&new Date(start).getUTCDate()!==1)return false;
+ const parse=row=>{
+  if(!row||!Number.isSafeInteger(row.event_count)||row.event_count<0)return null;
+  const a=amount(row.receipts),b=amount(row.refunds),n=amount(row.net);
+  return a!==null&&b!==null&&n!==null&&a>=0n&&b>=0n&&n===a-b&&(row.event_count!==0||a===0n&&b===0n)?[a,b,n,BigInt(row.event_count)]:null;
+ };
+ const totals=parse(r.cash);if(!totals)return false;
+ const sums=[0n,0n,0n,0n];
+ for(let i=0;i<count;i++){
+  const row=r.daily_cash[i];if(dateMs(row?.day)!==start+i*day)return false;
+  const values=parse(row);if(!values)return false;
+  for(let j=0;j<4;j++)sums[j]+=values[j];
+ }
+ return sums.every((v,i)=>v===totals[i]);
+}
 function analyticsReportData(r){
  const l=commercialAnalyticsLabels();
  return {subject:state.me?.subject_id,period:r.period,start:r.period_start,end:r.period_end,columns:['QA ONLY',t('period'),l.receipts,l.refunds,l.net,t('events'),'Period start','Period end','Provenance'],rows:r.daily_cash.map(x=>['QA_ONLY',x.day,x.receipts,x.refunds,x.net,x.event_count,r.period_start,r.period_end,'QA_ONLY_NOT_BANK_RECONCILED'])};
 }
 async function commercialAnalyticsPanel(){
  const period=state.period,subject=state.me?.subject_id,l=commercialAnalyticsLabels();
- if(state.me?.role!=='SUPER_ADMIN')throw Error(t('accessDenied'));
+ if(state.me?.role!=='SUPER_ADMIN'||!subject)throw Error(t('accessDenied'));
  const r=await api('/v1/platform/commercial-analytics?period='+period);
  if(state.period!==period||state.view!=='overview'||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject)return '';
- if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal)throw Error(contractBalancesLabels().scope);
+ if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r))throw Error(contractBalancesLabels().scope);
  const h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal;
  const cards=(pairs)=>'<div class="grid two">'+pairs.map(([key,v])=>kv(l[key],v)).join('')+'</div>';
  const m=v=>money(v,'KGS');
