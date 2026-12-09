@@ -111,7 +111,8 @@ export function createHotelHttpClient(baseUrl: string, transport: Transport = fe
             reader.onabort = reject;
             reader.onload = () => typeof reader.result === 'string' &&
               reader.result.startsWith('data:' + type + ';base64,') ? resolve(reader.result) : reject();
-            reader.readAsDataURL(blob);
+            // Android's network Blob can omit MIME metadata even when HTTP supplies it.
+            reader.readAsDataURL(blob.type === type ? blob : blob.slice(0, blob.size, type));
           }) as T;
         } else value = await response.json() as T;
       }

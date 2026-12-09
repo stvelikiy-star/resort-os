@@ -77,7 +77,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 
 APPROVED_P0_BLOBS = {
     "apps/mobile/src/components/OwnerRefundReview.tsx": "369e3da5179977372f009a9717756cac2a549273",
-    "apps/mobile/src/api/http.ts": "3b64dfab509845632d5f4ab698527175f9621f25",
+    "apps/mobile/src/api/http.ts": "ec121dfd3b278dea16a5b814ea309623b03d35d3",
     "apps/admin/components/ReservationFolioPanel.tsx": "61b5e7b993e68bc3cacb33a681ae538a5fb4c616",
     ".github/workflows/management-final-acceptance-ci.yml": "08704ae7cae334ed1abeb790c3d14240df239cdb",
     "apps/web/components/GuestConciergeRuntime.tsx": "3030228bf9c5b736df176903329a0e78e277c15e",
