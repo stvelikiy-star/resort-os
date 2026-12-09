@@ -1124,12 +1124,18 @@ async function subscriptionPlanPanel(knownRows=null){
 function invoiceDocumentLabels(){
  return ({ru:{download:'Скачать предварительный счёт',title:'ПРЕДВАРИТЕЛЬНЫЙ СЧЁТ · QA',warning:'Не является счётом к оплате или фискальным документом. Налоги не рассчитаны. Не оплачивать.',reference:'Идентификатор документа',agreement:'Версия договора',modules:'Модули по зафиксированному предложению',monthly:'Цена модуля в месяц до скидки',subscription:'Подписка за период',implementation:'Внедрение',digest:'Контрольная сумма условий',currency:'Валюта',hotel:'ID гостиницы',created:'Создан',error:'Предварительный счёт недоступен или не соответствует условиям.'},kg:{download:'Алдын ала эсепти жүктөө',title:'АЛДЫН АЛА ЭСЕП · QA',warning:'Бул төлөнүүчү эсеп же фискалдык документ эмес. Салыктар эсептелген жок. Төлөбөңүз.',reference:'Документтин ID',agreement:'Келишимдин версиясы',modules:'Бекитилген сунуштагы модулдар',monthly:'Арзандатууга чейинки айлык баа',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',digest:'Шарттардын текшерүү суммасы',currency:'Валюта',hotel:'Мейманкананын ID',created:'Түзүлгөн',error:'Алдын ала эсеп жеткиликсиз же шарттарга туура келбейт.'},en:{download:'Download invoice preview',title:'INVOICE PREVIEW · QA',warning:'Not payable and not a fiscal document. Taxes not calculated. Do not pay.',reference:'Document ID',agreement:'Agreement version',modules:'Modules from immutable offer',monthly:'Monthly module price before discount',subscription:'Subscription term',implementation:'Implementation',digest:'Terms digest',currency:'Currency',hotel:'Hotel ID',created:'Created',error:'Invoice preview unavailable or inconsistent with terms.'}})[state.lang];
 }
+function documentDownloadScope(button,hotel,id,attribute){
+ const principal=state.me,subject=principal?.subject_id,view=state.view,selectedHotel=state.hotelId,tab=state.hotelTab,serial=state.serial,lang=state.lang,previewHotel=button.dataset.previewHotel;
+ if(principal?.role!=='SUPER_ADMIN'||typeof subject!=='string'||!subject.trim()||!hotel||!id||!button.isConnected||button.disabled)return null;
+ return ()=>button.isConnected&&state.me===principal&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.view===view&&state.hotelId===selectedHotel&&state.hotelTab===tab&&state.serial===serial&&state.lang===lang&&button.dataset[attribute]===id&&button.dataset.previewHotel===previewHotel;
+}
 async function downloadInvoicePreview(button){
  const hotel=button.dataset.previewHotel||state.hotelId,id=button.dataset.invoicePreview,l=invoiceDocumentLabels();
+ const current=documentDownloadScope(button,hotel,id,'invoicePreview');if(!current)return;
  button.disabled=true;
  try{
   const r=await api('/v1/platform/agreement-drafts?hotel_id='+hotel);
-  if(!button.isConnected||(!button.dataset.previewHotel&&state.hotelId!==hotel))return;
+  if(!current())return;
   const p=r.previews.find(x=>x.id===id&&x.hotel_id===hotel&&x.status==='NON_ISSUABLE');
   const a=p&&r.agreements.find(x=>x.id===p.agreement_version_id&&x.hotel_id===hotel&&x.terms_digest===p.quote_sha256);
   if(!a||!a.terms||a.terms.currency!=='KGS'||p.currency!=='KGS')throw Error(l.error);
@@ -1137,10 +1143,11 @@ async function downloadInvoicePreview(button){
   const row=(label,value)=>'<tr><th>'+safe(label)+'</th><td>'+safe(value)+'</td></tr>';
   const amount=value=>String(value)+' KGS';
   const content='<!doctype html><html lang="'+safe(lang==='kg'?'ky':lang)+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(l.title)+'</title><style>body{font:15px system-ui,sans-serif;color:#14213d;max-width:800px;margin:40px auto;padding:24px}h1{font-size:24px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;border-bottom:1px solid #ddd;padding:10px;overflow-wrap:anywhere}.warning{background:#fff2d0;border:1px solid #b58a25;padding:14px;font-weight:bold}.total{font-size:22px;font-weight:bold}@media print{body{margin:0;padding:0}}</style></head><body><header><strong>MARINA SMART FLEX</strong><h1>'+safe(l.title)+'</h1></header><p class="warning">'+safe(l.warning)+'</p><table>'+row(l.reference,p.id)+row(l.hotel,hotel)+row(l.agreement,'v'+a.version)+row(t('packageType'),terms.package_kind)+row(t('period'),p.period_start+' — '+p.period_end)+row(l.created,p.created_at)+row(l.currency,p.currency)+'</table><h2>'+safe(l.modules)+'</h2><table><thead><tr><th>'+safe(t('sku'))+'</th><th>'+safe(l.monthly)+'</th></tr></thead><tbody>'+(terms.items||[]).map(x=>row(x.sku,amount(x.monthly_price))).join('')+'</tbody></table><table>'+row(t('packageDiscount'),String(terms.discount_pct)+'%')+row(l.subscription,amount(terms.subscription_term_total))+row(l.implementation,amount(terms.implementation_total))+'</table><p class="total">'+safe(t('total'))+': '+safe(amount(p.amount_before_unresolved_taxes))+'</p><p>'+safe(l.digest)+': '+safe(p.quote_sha256)+'</p><p class="warning">'+safe(l.warning)+'</p></body></html>';
+  if(!current())return;
   const url=URL.createObjectURL(new Blob([content],{type:'text/html;charset=utf-8'}));
   const link=document.createElement('a');link.href=url;link.download='FLEX-QA-invoice-preview-'+p.id+'.html';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
- }catch(e){main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
- finally{button.disabled=false;}
+ }catch(e){if(current())main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
+ finally{if(current())button.disabled=false;}
 }
 function agreementDocumentLabels(){
  return ({ru:{download:'Скачать условия договора',title:'УСЛОВИЯ ДОГОВОРА · QA',warning:'Документ содержит зафиксированные коммерческие условия. Не является подписанным договором, счётом к оплате или фискальным документом.',reference:'ID договора',hotel:'Гостиница',offer:'ID предложения',version:'Версия договора',policy:'Версия коммерческой политики',term:'Срок, месяцев',start:'Начало периода',end:'Окончание (дата не включена)',modules:'Состав тарифа',included:'В составе пакета',extra:'Дополнительный модуль',price:'Цена до скидки, сом/мес.',subscription:'Подписка за период',implementation:'Внедрение',total:'Итого до налогов',tax:'Налоги не рассчитаны',review:'Внутреннее согласование',acceptance:'Подтверждение условий',recorded:'Зафиксировано',missing:'Не зафиксировано',evidence:'Реквизиты внешнего документа',date:'Дата подписания по предоставленным сведениям',digest:'Контрольная сумма условий',note:'Подпись и юридическая действительность внешнего документа системой не проверены.',error:'Не удалось получить точную версию договора.'},kg:{download:'Келишим шарттарын жүктөө',title:'КЕЛИШИМ ШАРТТАРЫ · QA',warning:'Бул документте бекитилген коммерциялык шарттар көрсөтүлөт. Кол коюлган келишим, төлөнүүчү эсеп же фискалдык документ эмес.',reference:'Келишимдин ID',hotel:'Мейманкана',offer:'Сунуштун ID',version:'Келишимдин версиясы',policy:'Коммерциялык саясаттын версиясы',term:'Мөөнөт, ай',start:'Мөөнөттүн башталышы',end:'Аяктоо (күн кирбейт)',modules:'Тарифтин курамы',included:'Пакетке кирет',extra:'Кошумча модуль',price:'Арзандатууга чейинки айлык баа, сом',subscription:'Мөөнөт үчүн жазылуу',implementation:'Орнотуу',total:'Салыкка чейинки жалпы сумма',tax:'Салыктар эсептелген жок',review:'Ички макулдашуу',acceptance:'Шарттарды ырастоо',recorded:'Катталды',missing:'Катталган жок',evidence:'Тышкы документтин реквизиттери',date:'Берилген маалымат боюнча кол коюлган күн',digest:'Шарттардын текшерүү суммасы',note:'Система тышкы документтин кол тамгасын жана юридикалык күчүн текшерген жок.',error:'Келишимдин так версиясын алуу мүмкүн болгон жок.'},en:{download:'Download agreement terms',title:'AGREEMENT TERMS · QA',warning:'This document reproduces stored commercial terms. It is not a signed agreement, payable invoice or fiscal document.',reference:'Agreement ID',hotel:'Hotel',offer:'Offer ID',version:'Agreement version',policy:'Commercial policy version',term:'Term, months',start:'Period start',end:'Exclusive period end',modules:'Tariff composition',included:'Included in package',extra:'Add-on module',price:'Monthly price before discount, KGS',subscription:'Subscription term',implementation:'Implementation',total:'Total before tax',tax:'Taxes not calculated',review:'Internal review',acceptance:'Terms acceptance',recorded:'Recorded',missing:'Not recorded',evidence:'External document reference',date:'Signing date as reported',digest:'Terms digest',note:'The system has not verified the signature or legal validity of the external document.',error:'Unable to retrieve the exact agreement version.'}})[state.lang];
@@ -1165,17 +1172,19 @@ function agreementDocumentHtml(a,r,hotel,l){
 }
 async function downloadAgreementTerms(button){
  const hotel=state.hotelId,id=button.dataset.agreementDocument,l=agreementDocumentLabels();
+ const current=documentDownloadScope(button,hotel,id,'agreementDocument');if(!current)return;
  button.disabled=true;
  try{
   const r=await api('/v1/platform/agreement-drafts?hotel_id='+hotel);
-  if(!button.isConnected||state.hotelId!==hotel)return;
+  if(!current())return;
   const a=r.agreements.find(x=>x.id===id&&x.hotel_id===hotel&&x.source_offer_id&&x.state==='DRAFT');
   if(!a||a.terms?.source_offer_id!==a.source_offer_id||! /^[0-9a-f]{64}$/.test(a.terms_digest))throw Error(l.error);
   const content=agreementDocumentHtml(a,r,hotel,l);
+  if(!current())return;
   const url=URL.createObjectURL(new Blob([content],{type:'text/html;charset=utf-8'}));
   const link=document.createElement('a');link.href=url;link.download='FLEX-QA-agreement-'+a.id+'.html';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
- }catch(e){if(button.isConnected)main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
- finally{button.disabled=false;}
+ }catch(e){if(current())main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
+ finally{if(current())button.disabled=false;}
 }
 async function agreementPanel(){
  const l=customerLabels(),id=state.hotelId;

@@ -648,3 +648,46 @@ test('financial QA freeze and provenance are explicit and localized in every fin
  }
  assert.match(src,/const invoicesInfo=[^\n]*frozenFinanceBadge\(\)/);
 });
+
+
+test('commercial document downloads are bound to the initiating administrator and view',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ for(const kind of ['agreement','invoice']){
+  const name=kind==='agreement'?'downloadAgreementTerms':'downloadInvoicePreview';
+  const code=extract('documentDownloadScope')+'\nasync '+extract(name);
+  for(const scenario of ['valid','subject','role','principal','hotel','view','tab','serial','language','document','previewHotel','detached','missingSubject','duplicate','error','staleError']){
+   const state={me:{role:'SUPER_ADMIN',subject_id:'admin-A'},view:'hotel',hotelId:'hotel-A',hotelTab:'history',serial:1,lang:'en'};
+   const button={dataset:kind==='agreement'?{agreementDocument:'agreement-A'}:{invoicePreview:'preview-A',previewHotel:'hotel-A'},isConnected:true,disabled:false};
+   const agreement={id:'agreement-A',hotel_id:'hotel-A',source_offer_id:'offer-A',state:'DRAFT',terms:{source_offer_id:'offer-A',currency:'KGS',items:[],package_kind:'BASE'},terms_digest:'a'.repeat(64)};
+   const preview={id:'preview-A',hotel_id:'hotel-A',agreement_version_id:'agreement-A',status:'NON_ISSUABLE',quote_sha256:'a'.repeat(64),currency:'KGS'};
+   let resolve,reject,requests=0,downloads=0,errors=0;
+   const ctx={state,api:()=>{requests++;return new Promise((yes,no)=>{resolve=yes;reject=no;})},invoiceDocumentLabels:()=>({error:'invalid'}),agreementDocumentLabels:()=>({error:'invalid'}),agreementDocumentHtml:()=>'<html>document</html>',safe:String,t:String,Blob:class{},URL:{createObjectURL:()=> 'blob:document',revokeObjectURL(){}},document:{createElement:()=>({click(){downloads++},remove(){}}),body:{append(){}}},setTimeout:()=>{},main:{insertAdjacentHTML(){errors++}},info:String};
+   const handler=vm.runInNewContext(code+'\n'+name,ctx);
+   if(scenario==='missingSubject')state.me.subject_id='';
+   const task=handler(button);
+   if(scenario==='missingSubject'){await task;assert.equal(requests,0);continue;}
+   if(scenario==='subject')state.me.subject_id='admin-B';
+   if(scenario==='role')state.me.role='HOTEL_OWNER';
+   if(scenario==='principal')state.me={...state.me};
+   if(scenario==='hotel')state.hotelId='hotel-B';
+   if(scenario==='view')state.view='overview';
+   if(scenario==='tab')state.hotelTab='finance';
+   if(scenario==='serial')state.serial++;
+   if(scenario==='language')state.lang='ru';
+   if(scenario==='document')button.dataset[kind==='agreement'?'agreementDocument':'invoicePreview']='different';
+   if(scenario==='previewHotel')button.dataset.previewHotel='hotel-B';
+   if(scenario==='detached')button.isConnected=false;
+   if(scenario==='duplicate')await handler(button);
+   if(scenario==='staleError'){state.me={role:'SUPER_ADMIN',subject_id:'admin-B'};reject(Error('old response'));}
+   else if(scenario==='error')reject(Error('network'));
+   else resolve({agreements:[agreement],previews:[preview]});
+   await task;
+   assert.equal(requests,1,kind+' '+scenario);
+   const valid=['valid','duplicate'].includes(scenario);
+   assert.equal(downloads,valid?1:0,kind+' '+scenario);
+   assert.equal(errors,scenario==='error'?1:0,kind+' '+scenario);
+   assert.equal(button.disabled,!valid&&scenario!=='error',kind+' '+scenario);
+  }
+ }
+});
