@@ -757,3 +757,18 @@ test('owner contract modules distinguish included services and paid add-ons with
   assert.throws(()=>render([...items,items[0]]));assert.throws(()=>render([{...items[0],currency:'USD'}]));assert.throws(()=>render([{...items[0],monthly_price:null}]));
  }
 });
+
+
+test('owner invoice download scope is limited to the current granted hotel',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function documentDownloadScope('),end=src.indexOf('async function downloadInvoicePreview(',start);
+ assert.ok(start>=0&&end>start);
+ const state={me:{role:'HOTEL_OWNER',subject_id:'owner-A',hotels:['A']},hotelId:'A',view:'subscription',hotelTab:'finance',serial:1,lang:'ru'};
+ const scope=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state});
+ const b={dataset:{invoicePreview:'p'},isConnected:true,disabled:false};
+ assert.equal(scope(b,'B','p','invoicePreview'),null);
+ assert.equal(scope(b,'A','p','agreementDocument'),null);
+ const current=scope(b,'A','p','invoicePreview');assert.ok(current&&current());
+ state.me.hotels=[];assert.equal(current(),false);
+ state.me.hotels=['A'];state.me.subject_id='owner-B';assert.equal(current(),false);
+});

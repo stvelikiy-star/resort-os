@@ -621,6 +621,8 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         self.assertEqual(self.get(path+"?hotel_id="+HOTEL_A,who="administrator").status_code,404)
         self.assertEqual(self.get(path+"?hotel_id="+HOTEL_A,who="owner-b").status_code,404)
         self.assertEqual(self.get(path+"?hotel_id="+HOTEL_A,who="owner-a",mfa=False).status_code,403)
+        preview_path="/v1/platform/customer-invoice-previews?hotel_id="
+        self.assertEqual(self.get(preview_path+HOTEL_A,who="owner-a").json()["previews"],[])
         own=self.get(path+"?hotel_id="+HOTEL_A,who="owner-a")
         self.assertEqual(own.status_code,200,own.text)
         self.assertEqual(len(own.json()),1)
@@ -644,6 +646,19 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         history=self.get("/v1/platform/agreement-drafts?hotel_id="+HOTEL_A).json()
         self.assertEqual(len(history["acceptances"]),1)
         self.assertEqual(history["acceptances"][0]["accepted_by"],"owner-a")
+        previews=self.get(preview_path+HOTEL_A,who="owner-a")
+        self.assertEqual(previews.status_code,200,previews.text)
+        saved=previews.json()
+        self.assertEqual(saved["hotel_id"],HOTEL_A)
+        self.assertFalse(saved["payments_enabled"])
+        self.assertFalse(saved["invoice_issuance_enabled"])
+        self.assertEqual({p["id"] for p in saved["previews"]},{p["id"] for p in history["previews"] if p["agreement_version_id"]==contract["id"]})
+        self.assertTrue(saved["previews"])
+        self.assertTrue(all(p["status"]=="NON_ISSUABLE" and p["quote_sha256"]==contract["terms_digest"] for p in saved["previews"]))
+        self.assertEqual(self.get(preview_path+HOTEL_A,who="owner-b").status_code,404)
+        self.assertEqual(self.get(preview_path+HOTEL_A,who="administrator").status_code,404)
+        self.assertEqual(self.get(preview_path+HOTEL_A,who="owner-a",mfa=False).status_code,403)
+        self.assertEqual(self.get(preview_path+HOTEL_B,who="owner-b").json()["previews"],[])
         async def verify():
             con=await asyncpg.connect(os.environ["FLEX_TEST_DB_OWNER_URL"])
             try:

@@ -517,11 +517,11 @@ function routeAllowed(path, search) {
   if(path==='/v1/platform/agent-assignments')return search.size===1&&flexUuidRe.test(search.get('hotel_id')||'')?'catalog_admin':null;
   if(path==='/v1/platform/synthetic-cash-journal')return search.size===2&&flexUuidRe.test(search.get('hotel_id')||'')&&flexUuidRe.test(search.get('agreement_id')||'')?'catalog_admin':null;
   if(search && [...search.keys()].some(k=>!['period','hotel_id'].includes(k)))return null;
-  if(search.has('hotel_id')&&!['/v1/platform/subscription-drafts','/v1/platform/tariff-packages','/v1/platform/installation-trial','/v1/platform/customer-profile','/v1/platform/agreement-drafts','/v1/platform/financial-reconciliation','/v1/platform/subscription-plans','/v1/platform/customer-agreement-acceptances'].includes(path))return null;
+  if(search.has('hotel_id')&&!['/v1/platform/subscription-drafts','/v1/platform/tariff-packages','/v1/platform/installation-trial','/v1/platform/customer-profile','/v1/platform/agreement-drafts','/v1/platform/financial-reconciliation','/v1/platform/subscription-plans','/v1/platform/customer-agreement-acceptances','/v1/platform/customer-invoice-previews'].includes(path))return null;
   if(search.has('period')&&!['/v1/partner/me/earnings','/v1/platform/partner-earnings-summary'].includes(path))return null;
   if(['/v1/me','/v1/hotels','/v1/catalog'].includes(path) && !search.size) return 'core';
   if((path==='/v1/platform/catalog'||path==='/v1/platform/commercial-policy'||path==='/v1/platform/launch-offer'||path==='/v1/platform/tariff-templates'||catalogVersionsRead.test(path))&&!search.size)return 'catalog_admin';
-  if((path==='/v1/platform/tariff-packages'||path==='/v1/platform/installation-trial'||path==='/v1/platform/customer-profile'||path==='/v1/platform/agreement-drafts'||path==='/v1/platform/financial-reconciliation'||path==='/v1/platform/subscription-plans'||path==='/v1/platform/customer-agreement-acceptances')&&search.size===1&&
+  if((path==='/v1/platform/tariff-packages'||path==='/v1/platform/installation-trial'||path==='/v1/platform/customer-profile'||path==='/v1/platform/agreement-drafts'||path==='/v1/platform/financial-reconciliation'||path==='/v1/platform/subscription-plans'||path==='/v1/platform/customer-agreement-acceptances'||path==='/v1/platform/customer-invoice-previews')&&search.size===1&&
      flexUuidRe.test(search.get('hotel_id')||''))return 'catalog_admin';
   if(path==='/v1/platform/subscription-drafts'&&
      (!search.size||(search.size===1&&flexUuidRe.test(search.get('hotel_id')||''))))

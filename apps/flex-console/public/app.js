@@ -989,6 +989,14 @@ function customerContractModules(items){
  if(!Array.isArray(items)||items.some(x=>!x||typeof x.sku!=='string'||!x.sku||x.currency!=='KGS'||x.monthly_price===null||x.monthly_price===undefined||!/^\d+(?:\.\d{1,2})?$/.test(String(x.monthly_price)))||new Set(items.map(x=>x.sku)).size!==items.length)throw Error(contractBalancesLabels().scope);
  return (items.length?table([l.name,l.type,l.price],items.map(x=>'<tr><td>'+safe(commercialModuleLabel(x.sku))+'</td><td>'+safe(x.sku==='BASE_PMS'||x.included_in_package===true?l.included:l.extra)+'</td><td>'+money(x.monthly_price,x.currency)+'</td></tr>')):empty(t('noData')))+info(l.note,'info');
 }
+async function ownerInvoicePreviewPanel(){
+ const hotel=state.hotelId,principal=state.me,subject=principal?.subject_id,l=invoiceDocumentLabels();
+ if(principal?.role!=='HOTEL_OWNER'||!subject||!principal.hotels?.includes(hotel))return '';
+ const r=await api('/v1/platform/customer-invoice-previews?hotel_id='+hotel);
+ if(state.me!==principal||state.me?.subject_id!==subject||state.hotelId!==hotel||!state.me.hotels?.includes(hotel))return '';
+ if(r.hotel_id!==hotel||r.payments_enabled!==false||r.invoice_issuance_enabled!==false||!Array.isArray(r.previews)||!Array.isArray(r.agreements)||r.previews.some(p=>p.hotel_id!==hotel||p.status!=='NON_ISSUABLE'||p.tax_status!=='NOT_CALCULATED'||p.currency!=='KGS'||!r.agreements.some(a=>a.id===p.agreement_version_id&&a.hotel_id===hotel&&a.terms_digest===p.quote_sha256))||r.agreements.some(a=>a.hotel_id!==hotel))throw Error(l.error);
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.warning,'info')+(r.previews.length?table([t('period'),t('total'),t('status'),t('actions')],r.previews.map(p=>'<tr><td>'+safe(p.period_start)+' — '+safe(p.period_end)+'</td><td>'+money(p.amount_before_unresolved_taxes,p.currency)+'</td><td>'+safe(commercialStatusLabel(p.status))+'</td><td><button type="button" class="outline" data-invoice-preview="'+safe(p.id)+'">'+safe(l.download)+'</button></td></tr>')):empty(t('noData')))+'</section>';
+}
 async function customerAcceptancePanel(){
  const hotelId=state.hotelId,l=customerAcceptanceLabels(),rows=await api('/v1/platform/customer-agreement-acceptances?hotel_id='+hotelId);
  if(state.hotelId!==hotelId)return '';
@@ -1154,16 +1162,19 @@ function invoiceDocumentLabels(){
 }
 function documentDownloadScope(button,hotel,id,attribute){
  const principal=state.me,subject=principal?.subject_id,view=state.view,selectedHotel=state.hotelId,tab=state.hotelTab,serial=state.serial,lang=state.lang,previewHotel=button.dataset.previewHotel;
- if(principal?.role!=='SUPER_ADMIN'||typeof subject!=='string'||!subject.trim()||!hotel||!id||!button.isConnected||button.disabled)return null;
- return ()=>button.isConnected&&state.me===principal&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.view===view&&state.hotelId===selectedHotel&&state.hotelTab===tab&&state.serial===serial&&state.lang===lang&&button.dataset[attribute]===id&&button.dataset.previewHotel===previewHotel;
+ const role=principal?.role,ownerAllowed=()=>attribute==='invoicePreview'&&role==='HOTEL_OWNER'&&state.hotelId===hotel&&Array.isArray(state.me?.hotels)&&state.me.hotels.includes(hotel);
+ if(!(role==='SUPER_ADMIN'||ownerAllowed())||typeof subject!=='string'||!subject.trim()||!hotel||!id||!button.isConnected||button.disabled)return null;
+ return ()=>button.isConnected&&state.me===principal&&state.me?.role===role&&(role==='SUPER_ADMIN'||ownerAllowed())&&state.me?.subject_id===subject&&state.view===view&&state.hotelId===selectedHotel&&state.hotelTab===tab&&state.serial===serial&&state.lang===lang&&button.dataset[attribute]===id&&button.dataset.previewHotel===previewHotel;
 }
 async function downloadInvoicePreview(button){
  const hotel=button.dataset.previewHotel||state.hotelId,id=button.dataset.invoicePreview,l=invoiceDocumentLabels();
  const current=documentDownloadScope(button,hotel,id,'invoicePreview');if(!current)return;
  button.disabled=true;
  try{
-  const r=await api('/v1/platform/agreement-drafts?hotel_id='+hotel);
+  const owner=state.me.role==='HOTEL_OWNER';
+  const r=await api((owner?'/v1/platform/customer-invoice-previews':'/v1/platform/agreement-drafts')+'?hotel_id='+hotel);
   if(!current())return;
+  if(owner&&(r.hotel_id!==hotel||r.payments_enabled!==false||r.invoice_issuance_enabled!==false))throw Error(l.error);
   const p=r.previews.find(x=>x.id===id&&x.hotel_id===hotel&&x.status==='NON_ISSUABLE');
   const a=p&&r.agreements.find(x=>x.id===p.agreement_version_id&&x.hotel_id===hotel&&x.terms_digest===p.quote_sha256);
   if(!a||!a.terms||a.terms.currency!=='KGS'||p.currency!=='KGS')throw Error(l.error);
@@ -1656,7 +1667,7 @@ async function hotelDetail(){
    '<tr><td>'+safe(i.number||i.id)+'</td><td><span class="chip">'+safe(commercialStatusLabel(i.status))+
    '</span></td><td>'+money(i.total,i.currency)+'</td><td>'+safe(date(i.due_at))+'</td></tr>')):
    empty(t('noInvoices')))+'</section>';
- if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await contractBalancesPanel(id).catch(e=>info(e.message,'error'))+await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
+ if(state.hotelTab==='finance')return metadata+invoicesInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await contractBalancesPanel(id).catch(e=>info(e.message,'error'))+await invoiceRegistryPanel(id).catch(e=>info(e.message,'error'))+await financeReconciliationPanel().catch(e=>info(e.message,'error'))+await financeSimulationPanel().catch(e=>info(e.message,'error'))+await syntheticJournalPanel().catch(e=>info(e.message,'error')):state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await ownerInvoicePreviewPanel().catch(e=>info(e.message,'error')):'')+info(t('warning'),'info');
  if(state.hotelTab==='subscription')return metadata+qaSummary+summary+subscriptionInfo+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await installationTrialPanel().catch(e=>info(e.message,'error'))+await commercialHotelOfferForm().catch(e=>info(e.message,'error'))+await subscriptionPlanPanel(qaPlans).catch(e=>info(e.message,'error'))+'<button type="button" class="outline" data-open-agreements>'+safe(({ru:'Перейти к договорам',kg:'Келишимдерге өтүү',en:'Open agreements'})[state.lang])+'</button>':state.me?.role==='HOTEL_OWNER'&&state.status?.qa_catalog_admin_enabled?await customerAcceptancePanel().catch(e=>info(e.message,'error')):'')+draftHistory+info(t('draftOnly'),'info');
  return metadata+await hotelNameForm(id,currentHotel)+(state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled?await customerProfilePanel().catch(e=>info(e.message,'error'))+await hotelWorkflowPanel(id).catch(e=>info(e.message,'error')):'')+qaSummary+summary+subscriptionInfo+info(t('warning'),'info');
 }
