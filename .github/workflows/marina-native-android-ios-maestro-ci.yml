@@ -96,7 +96,7 @@ jobs:
     name: iOS simulator offline build + Maestro demo roles
     runs-on: macos-26-intel
     # Leave time for simulator boot and the four role checks after Xcode.
-    timeout-minutes: 170
+    timeout-minutes: 200
     env:
       CI: 'true'
       EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: ''
