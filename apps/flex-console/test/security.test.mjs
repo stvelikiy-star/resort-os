@@ -729,3 +729,19 @@ test('commercial package contents use policy membership and reject unknown or du
   for(const modules of [['QR_ZONE','QR_ZONE'],['UNKNOWN']])assert.throws(()=>render({...policy,monthly_packages:{...policy.monthly_packages,BASE:{modules}}}));
  }
 });
+
+
+test('commercial offer add-ons exclude included modules on tariff changes and renewal',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function refreshCommercialExtras('),end=src.indexOf('async function commercialHotelOfferForm(',start);
+ assert.ok(start>=0&&end>start);
+ const refresh=vm.runInNewContext('('+src.slice(start,end).trim()+')',{});
+ const input=(includedIn,checked)=>{const label={textContent:''};return {checked,disabled:false,dataset:{includedIn:JSON.stringify(includedIn),includedLabel:'Included',extraPrice:'2 000 KGS'},closest:()=>({querySelector:()=>label}),label};};
+ const restaurant=input(['BUSINESS','PREMIUM'],true),ai=input(['PREMIUM'],true),multi=input([],true),boxes=[restaurant,ai,multi];
+ const form={elements:{package_kind:{value:'BASE'}},querySelectorAll:()=>boxes};
+ refresh(form);assert.ok(boxes.every(x=>x.checked&&!x.disabled));
+ form.elements.package_kind.value='BUSINESS';refresh(form);assert.equal(restaurant.checked,false);assert.equal(restaurant.disabled,true);assert.equal(restaurant.label.textContent,'Included');assert.ok(ai.checked&&!ai.disabled&&multi.checked&&!multi.disabled);
+ form.elements.package_kind.value='PREMIUM';refresh(form);assert.ok(ai.disabled&&!ai.checked);assert.ok(restaurant.disabled&&!restaurant.checked);assert.ok(multi.checked&&!multi.disabled);
+ form.elements.package_kind.value='CUSTOM';refresh(form);assert.ok(boxes.every(x=>!x.disabled));assert.ok(!restaurant.checked&&!ai.checked&&multi.checked);assert.equal(restaurant.label.textContent,'2 000 KGS');
+ assert.match(src,/for\(const input of extras\)input\.checked=plan\.skus\.includes\(input\.value\);\s*refreshCommercialExtras\(form\);/);
+});

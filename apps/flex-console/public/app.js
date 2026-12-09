@@ -523,15 +523,26 @@ function commercialPackageContents(policy){
  if(rows.some(([kind,p])=>!Array.isArray(p.modules)||new Set(p.modules).size!==p.modules.length||p.modules.some(code=>!Object.hasOwn(policy.module_monthly_prices,code))))throw Error(l.note);
  return '<section class="panel"><h3>'+safe(l.title)+'</h3>'+table([t('packageType'),l.included],rows.map(([kind,p])=>'<tr><td>'+safe(packageKindLabel(kind))+'</td><td>'+safe(['BASE_PMS',...p.modules].map(commercialModuleLabel).join(', '))+'</td></tr>'))+info(l.extra+'. '+l.note,'info')+'</section>';
 }
+function refreshCommercialExtras(form){
+ const kind=form.elements.package_kind.value;
+ for(const input of form.querySelectorAll('input[name="extras"]')){
+  const included=JSON.parse(input.dataset.includedIn).includes(kind);
+  input.disabled=included;
+  if(included)input.checked=false;
+  const label=input.closest('label').querySelector('[data-extra-price]');
+  label.textContent=included?input.dataset.includedLabel:input.dataset.extraPrice;
+ }
+}
 async function commercialHotelOfferForm(){
  const hotelId=state.hotelId;
  const r=await api('/v1/platform/commercial-policy'), p=r.policy;
  const labels={ru:{title:'Коммерческий тариф',note:'Предложение без активации подписки',extras:'Дополнительные модули'},kg:{title:'Коммерциялык тариф',note:'Жазылууну активдештирбеген сунуш',extras:'Кошумча модулдар'},en:{title:'Commercial tariff',note:'Offer without subscription activation',extras:'Additional modules'}};
  const l=labels[state.lang]||labels.ru;
+ const includedLabel=({ru:'Включено в тариф',kg:'Тарифке кирет',en:'Included in package'})[state.lang],initialKind=Object.keys(p.monthly_packages)[0];
  return '<section class="panel gold"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+commercialPackageContents(p)+
  '<form id="hotel-commercial-offer" class="admin-form" data-hotel-id="'+safe(hotelId)+'"><input type="hidden" name="policy_version" value="'+safe(r.version)+'"><label>'+safe(t('packageType'))+'<select name="package_kind">'+Object.entries(p.monthly_packages).map(([k,v])=>'<option value="'+safe(k)+'">'+safe(packageKindLabel(k))+' · '+money(v.price??v.base_price,p.currency)+'</option>').join('')+'</select></label>'+
  '<label>'+safe(t('periodStart'))+'<input type="date" name="period_start" required value="'+safe(dateValue(2))+'"></label>'+
- '<fieldset><legend>'+safe(l.extras)+'</legend>'+Object.entries(p.module_monthly_prices).map(([k,v])=>'<label class="check-row"><input type="checkbox" name="extras" value="'+safe(k)+'"><span>'+safe(commercialModuleLabel(k))+' · '+money(v,p.currency)+'</span></label>').join('')+'</fieldset>'+
+ '<fieldset><legend>'+safe(l.extras)+'</legend>'+Object.entries(p.module_monthly_prices).map(([k,v])=>{const includedIn=Object.keys(p.monthly_packages).filter(kind=>p.monthly_packages[kind].modules.includes(k)),included=includedIn.includes(initialKind),price=money(v,p.currency);return '<label class="check-row"><input type="checkbox" name="extras" value="'+safe(k)+'" data-included-in="'+safe(JSON.stringify(includedIn))+'" data-extra-price="'+safe(price)+'" data-included-label="'+safe(includedLabel)+'"'+(included?' disabled':'')+'><span>'+safe(commercialModuleLabel(k))+' · <span data-extra-price>'+safe(included?includedLabel:price)+'</span></span></label>';}).join('')+'</fieldset>'+
  '<label>'+safe(t('packageDiscount'))+'<input name="discount_pct" type="number" min="0" max="100" step="0.01" value="0" required></label>'+'<label>'+safe(t('packageCustomPrice'))+'<input name="custom_monthly_price" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxlength="15"></label><p>'+safe(t('packagePriceOverride'))+'</p><p class="renewal-context" role="status"></p>'+
  '<label>'+safe({ru:'Месяцев',kg:'Ай',en:'Months'}[state.lang]||'Месяцев')+'<select name="term_months">'+[1,3,6,12].map(n=>'<option value="'+n+'">'+n+'</option>').join('')+'</select></label><label class="check-row"><input type="checkbox" name="standard_term_discount">'+safe({ru:'Стандартная скидка за срок',kg:'Мөөнөт үчүн стандарттык арзандатуу',en:'Standard term discount'}[state.lang]||'Стандартная скидка')+'</label><label class="check-row"><input type="checkbox" name="launch_offer">'+safe({ru:'Стартовая акция: 40% на первый год (резервация)',kg:'Баштапкы акция: биринчи жылга 40% (орун ээлөө)',en:'Launch offer: 40% off first year (reservation)'}[state.lang]||'Launch offer')+'</label><label class="check-row"><input type="checkbox" name="include_implementation">'+safe({ru:'Включить внедрение',kg:'Орнотууну кошуу',en:'Include implementation'}[state.lang]||'Включить внедрение')+'</label><button class="primary" type="submit">'+safe(t('packageSave'))+'</button><div role="status" aria-live="polite"></div></form></section>';
 }
@@ -1102,6 +1113,7 @@ function prepareRenewalOffer(button){
  for(const name of ['standard_term_discount','launch_offer','include_implementation'])e[name].checked=false;
  const extras=[...form.querySelectorAll('input[name="extras"]')];
  for(const input of extras)input.checked=plan.skus.includes(input.value);
+ refreshCommercialExtras(form);
  const missing=plan.skus.filter(sku=>!extras.some(input=>input.value===sku));
  context.textContent=labels.ready+(missing.length?' '+labels.missing+missing.join(', '):'');
  form.scrollIntoView({block:'center',behavior:'smooth'});
@@ -2112,6 +2124,8 @@ main.addEventListener('click',e=>{
 });
 main.addEventListener('input',e=>{if(e.target.hasAttribute('data-invoice-registry-search')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}if(e.target.id==='hotel-search'){state.search=e.target.value;filterHotelRows();}});
 main.addEventListener('change',e=>{
+ const commercial=e.target.closest('#hotel-commercial-offer');
+ if(commercial&&e.target.name==='package_kind'){refreshCommercialExtras(commercial);return;}
  const investorForm=e.target.closest('#investor-plan-form');
  if(investorForm&&e.target.name==='investor_id'){refreshInvestorPlanHotels(investorForm);return;}
  const lifecycle=e.target.closest('.qa-lifecycle-form');
