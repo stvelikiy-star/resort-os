@@ -1377,6 +1377,39 @@ async def customer_agreement_acceptances(request: Request,hotel_id: uuid.UUID=Qu
                 "client_signed":False,"subscription_activated":False,"payments_enabled":False} for row in rows]
 
 
+@app.get("/v1/platform/customer-invoice-previews")
+async def customer_invoice_previews(request: Request,hotel_id: uuid.UUID=Query(...),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Accepted own terms only; never issue a bill or change the ledger."""
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(readonly=True):
+            await as_customer_acceptance(conn,principal,hotel_id)
+            rows=await conn.fetch("""SELECT p.id,p.hotel_id,p.agreement_version_id,p.quote_sha256,
+                p.period_start,p.period_end,p.amount_before_unresolved_taxes,p.currency,
+                p.status,p.tax_status,p.created_at,a.version,a.terms
+                FROM flex_non_issuable_invoice_previews p
+                JOIN flex_commercial_agreement_versions a ON a.id=p.agreement_version_id
+                  AND a.hotel_id=p.hotel_id AND a.terms_digest=p.quote_sha256
+                JOIN flex_customer_agreement_acceptances c ON c.agreement_id=a.id
+                  AND c.hotel_id=a.hotel_id AND c.terms_digest=a.terms_digest
+                WHERE p.hotel_id=$1 AND a.state='DRAFT' AND p.status='NON_ISSUABLE'
+                  AND p.tax_status='NOT_CALCULATED' AND p.currency='KGS'
+                ORDER BY p.created_at DESC""",hotel_id)
+            previews=[]
+            agreements={}
+            for row in rows:
+                data=dict(row)
+                terms=data.pop("terms")
+                if isinstance(terms,str):
+                    terms=json.loads(terms)
+                version=data.pop("version")
+                agreements[data["agreement_version_id"]]={"id":data["agreement_version_id"],
+                    "hotel_id":data["hotel_id"],"terms_digest":data["quote_sha256"],"version":version,"terms":terms}
+                previews.append(data)
+            return {"hotel_id":hotel_id,"agreements":list(agreements.values()),"previews":previews,
+                "payments_enabled":False,"invoice_issuance_enabled":False}
+
+
 @app.post("/v1/platform/customer-agreement-acceptances",status_code=201)
 async def accept_customer_agreement(payload: AgreementInternalApproval,request: Request,
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
