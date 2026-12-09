@@ -54,8 +54,8 @@ APPROVED_NATIVE_QA_BLOBS = {
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
     "scripts/design/fl2-native-qa-gradle.sh": "05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "85826632bd03238c06ba9d6c627b031c7ff9e58e",
-    "apps/mobile/package-lock.json": "e5754b573fd13029c949b7dd48922fb5bfcd9eb2",
+    "apps/mobile/package.json": "73a148fa3ce15a89c3cb7f78b9968eb6162de245",
+    "apps/mobile/package-lock.json": "50063c162d2fcf90cbd523376154d482b8a1e3aa",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "24ec1366f0549d86a5336db4defd0a9d1a554c55",
+    "scripts/marina_rc3_additive_gate.py": "3a81c0f7664f795f439c9b397214201c0c3e5394",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -182,7 +182,7 @@ APPROVED_P0_BLOBS = {
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
     "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "aaefb6a6fab6f374a864f69f58be5baffc87e011",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "9b51561244b90d896e867fa61ace780df499f924",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
     "apps/mobile/src/api/liveModules.ts": "c2bcaec21a01c4ea3bc6e15f970b37c554288d52",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",
