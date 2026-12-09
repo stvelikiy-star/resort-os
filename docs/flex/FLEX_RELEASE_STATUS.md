@@ -372,3 +372,8 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## 2026-12-09 — INVESTOR Console release
 - 93a773c300d17a1dc924468bdb917892132e2da3, all 11 FLEX CI SUCCESS. Preview dpl_24zAGGkTMh9DjLzFAuypvnr5XqJQ READY, canonical QA alias assigned; previous dpl_D3Kbm6zdZQGJn1fHL93Zz5LGzyNZ preserved. Live Console exact SHA SAFE_QA; API unchanged b5bb8d1, isolated_neon, least privilege; linking, payments and payouts false. Investment plan and finance confirmation guards published. Actual INVESTOR role acceptance remains open. Next SUPER ADMIN per approved plan. No Production or DB changes.
+
+
+## 2026-12-09 — SUPER ADMIN commercial offer Console release
+- e792427e8bc7467adfd5b000c650cbc0872f5142, all 11 FLEX CI SUCCESS. Preview dpl_3kLuXWfHQTmQEK3DThELWTcE6Tiy READY, canonical QA alias assigned; previous dpl_24zAGGkTMh9DjLzFAuypvnr5XqJQ preserved. Live Console exact SHA SAFE_QA; API unchanged b5bb8d1, isolated_neon, least privilege; linking, payments and payouts false. Offer confirmation guard published; actual authenticated offer submission not exercised.
+- Residual SALES AGENT acceptance: active agent memberships, agent records, assignments, employment events, attributions and commission accruals all zero in active isolated QA. Program acceptance retained; live acceptance blocked by absence of actual agent, no provisioning or invented transactions. Financial residual: existing six synthetic events net KGS 4500, zero confirmed payments and real allocations. Retain prior full persisted hotel A reconciliation; no repeat journal exercise. Actual two-hotel and paid commercial acceptance remain open. Next independent program work: central analytics, then cross-cabinet interactions. No DB/Production changes.
