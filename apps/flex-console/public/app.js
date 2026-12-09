@@ -517,12 +517,18 @@ async function launchOfferPanel(){
  const r=await api('/v1/platform/launch-offer');
  return '<section class="panel"><h2>'+safe(l.title)+'</h2><div class="grid two">'+kv(l.reserved,r.reserved+' / '+r.capacity)+kv(l.available,r.available)+'</div>'+info(l.note,'info')+(r.reservations.length?table([l.slot,l.hotel,t('packageType'),l.annual,l.setup,t('periodStart')],r.reservations.map(x=>'<tr><td>'+safe(x.slot)+'</td><td>'+safe(x.display_name)+'</td><td>'+safe(packageKindLabel(x.package_kind))+'</td><td>'+money(x.subscription_term_total,'KGS')+'</td><td>'+money(x.implementation_total,'KGS')+'</td><td>'+safe(date(x.created_at))+'</td></tr>')):empty(t('noData')))+'</section>';
 }
+function commercialPackageContents(policy){
+ const l=({ru:{title:'Состав тарифов',included:'Включено в стоимость',extra:'Дополнительные модули оплачиваются отдельно',note:'Коммерческий состав не подтверждает техническое подключение PMS.'},kg:{title:'Тарифтердин курамы',included:'Баасына кирет',extra:'Кошумча модулдар өзүнчө төлөнөт',note:'Коммерциялык курам PMS модулдарынын туташканын ырастабайт.'},en:{title:'Package contents',included:'Included in the price',extra:'Add-ons are priced separately',note:'Commercial package contents do not confirm PMS activation.'}})[state.lang];
+ const rows=Object.entries(policy.monthly_packages);
+ if(rows.some(([kind,p])=>!Array.isArray(p.modules)||new Set(p.modules).size!==p.modules.length||p.modules.some(code=>!Object.hasOwn(policy.module_monthly_prices,code))))throw Error(l.note);
+ return '<section class="panel"><h3>'+safe(l.title)+'</h3>'+table([t('packageType'),l.included],rows.map(([kind,p])=>'<tr><td>'+safe(packageKindLabel(kind))+'</td><td>'+safe(['BASE_PMS',...p.modules].map(commercialModuleLabel).join(', '))+'</td></tr>'))+info(l.extra+'. '+l.note,'info')+'</section>';
+}
 async function commercialHotelOfferForm(){
  const hotelId=state.hotelId;
  const r=await api('/v1/platform/commercial-policy'), p=r.policy;
  const labels={ru:{title:'Коммерческий тариф',note:'Предложение без активации подписки',extras:'Дополнительные модули'},kg:{title:'Коммерциялык тариф',note:'Жазылууну активдештирбеген сунуш',extras:'Кошумча модулдар'},en:{title:'Commercial tariff',note:'Offer without subscription activation',extras:'Additional modules'}};
  const l=labels[state.lang]||labels.ru;
- return '<section class="panel gold"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
+ return '<section class="panel gold"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+commercialPackageContents(p)+
  '<form id="hotel-commercial-offer" class="admin-form" data-hotel-id="'+safe(hotelId)+'"><input type="hidden" name="policy_version" value="'+safe(r.version)+'"><label>'+safe(t('packageType'))+'<select name="package_kind">'+Object.entries(p.monthly_packages).map(([k,v])=>'<option value="'+safe(k)+'">'+safe(packageKindLabel(k))+' · '+money(v.price??v.base_price,p.currency)+'</option>').join('')+'</select></label>'+
  '<label>'+safe(t('periodStart'))+'<input type="date" name="period_start" required value="'+safe(dateValue(2))+'"></label>'+
  '<fieldset><legend>'+safe(l.extras)+'</legend>'+Object.entries(p.module_monthly_prices).map(([k,v])=>'<label class="check-row"><input type="checkbox" name="extras" value="'+safe(k)+'"><span>'+safe(commercialModuleLabel(k))+' · '+money(v,p.currency)+'</span></label>').join('')+'</fieldset>'+
@@ -1645,7 +1651,7 @@ async function commercialPolicyPanel(){
  const edit={ru:'Изменить коммерческую цену',kg:'Коммерциялык бааны өзгөртүү',en:'Edit commercial price'}[state.lang]||'Изменить коммерческую цену';
  try{
   const r=await api('/v1/platform/commercial-policy'),p=r.policy;
-  return '<section class="panel spacing-top"><h2>'+safe(l.title)+' · v'+safe(r.version)+'</h2>'+
+  return '<section class="panel spacing-top"><h2>'+safe(l.title)+' · v'+safe(r.version)+'</h2>'+commercialPackageContents(p)+
    table([t('packageType'),t('price')],Object.entries(p.monthly_packages).map(([k,v])=>'<tr><td>'+safe(packageKindLabel(k))+'</td><td>'+money(v.price??v.base_price,p.currency)+'</td></tr>'))+
    '<h3>'+safe(t('features'))+'</h3>'+table([t('sku'),t('price')],Object.entries(p.module_monthly_prices).map(([k,v])=>'<tr><td>'+safe(commercialModuleLabel(k))+'</td><td>'+money(v,p.currency)+'</td></tr>'))+
    '<form id="commercial-price-form" class="admin-form"><h3>'+safe(edit)+'</h3><input type="hidden" name="expected_version" value="'+safe(r.version)+'"><label>'+safe(t('sku'))+'<select name="item">'+['BASE','BUSINESS','PREMIUM'].map(k=>'<option value="PACKAGE:'+safe(k)+'">'+safe(packageKindLabel(k))+'</option>').join('')+Object.keys(p.module_monthly_prices).map(k=>'<option value="MODULE:'+safe(k)+'">'+safe(commercialModuleLabel(k))+'</option>').join('')+'</select></label><label>'+safe(t('price'))+'<input name="monthly_price" type="number" min="0.01" max="999999999999.99" step="0.01" required></label><button type="submit" class="primary">'+safe(t('savePlanned'))+'</button><div role="status" aria-live="polite"></div></form>'+ 
@@ -1660,7 +1666,7 @@ async function catalog(){
   state.catalogItems=items;
   const priceLabels=({ru:{current:'Действующая цена',scheduled:'Последняя версия цены'},kg:{current:'Учурдагы баа',scheduled:'Баанын акыркы версиясы'},en:{current:'Current price',scheduled:'Latest price version'}})[state.lang]||{current:'Действующая цена',scheduled:'Последняя версия цены'};
   return heading(t('adminCatalog'),t('helpQa'))+toolbar()+adminCatalogButtons()+(state.status?.qa_catalog_admin_enabled?await commercialPolicyPanel()+await launchOfferPanel().catch(e=>info(e.message,'error')):'')+
-    '<div class="grid three">'+metric(t('activeSku'),items.length,'cyan-text')+
+    '<div class="grid three">'+metric(({ru:'Технические SKU в реестре',kg:'Реестрдеги техникалык SKU',en:'Registered technical SKUs'})[state.lang],items.length,'cyan-text')+
     metric(t('currency'),'KGS')+'</div>'+
     '<section class="panel">'+(items.length?table([t('sku'),t('skuTitle'),t('status'),priceLabels.current,priceLabels.scheduled,t('actions')],
       items.map(i=>'<tr><td>'+safe(i.sku)+'</td><td>'+safe(i.name)+'</td>'+

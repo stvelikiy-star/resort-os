@@ -717,3 +717,15 @@ test('approved commercial module codes have readable localized names without cha
   assert.equal(label('CUSTOM_UNKNOWN'),'CUSTOM_UNKNOWN');assert.equal(label('__proto__'),'__proto__');
  }
 });
+
+
+test('commercial package contents use policy membership and reject unknown or duplicate modules',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const policy={"monthly_packages":{"BASE":{"price":5000,"modules":[]},"BUSINESS":{"price":15000,"modules":["QR_ZONE","RESTAURANT"]},"PREMIUM":{"price":25000,"modules":["QR_ZONE","RESTAURANT","WHATSAPP_AI"]},"CUSTOM":{"base_price":5000,"modules":[]}},"module_monthly_prices":{"QR_ZONE":2000,"RESTAURANT":3000,"WHATSAPP_AI":5000}};
+ for(const lang of ['ru','kg','en']){
+  const render=vm.runInNewContext(['packageKindLabel','commercialModuleLabel','commercialPackageContents'].map(extract).join('\n')+'\ncommercialPackageContents',{state:{lang},safe:String,t:String,table:(headers,rows)=>headers.join('|')+rows.join(''),info:String});
+  const html=render(policy);assert.equal((html.match(/<tr>/g)||[]).length,4);assert.ok(html.includes('WhatsApp AI'));assert.ok(!html.includes('WHATSAPP_AI'));
+  for(const modules of [['QR_ZONE','QR_ZONE'],['UNKNOWN']])assert.throws(()=>render({...policy,monthly_packages:{...policy.monthly_packages,BASE:{modules}}}));
+ }
+});
