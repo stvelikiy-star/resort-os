@@ -54,8 +54,8 @@ APPROVED_NATIVE_QA_BLOBS = {
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
     "scripts/design/fl2-native-qa-gradle.sh": "05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "73a148fa3ce15a89c3cb7f78b9968eb6162de245",
-    "apps/mobile/package-lock.json": "50063c162d2fcf90cbd523376154d482b8a1e3aa",
+    "apps/mobile/package.json": "85826632bd03238c06ba9d6c627b031c7ff9e58e",
+    "apps/mobile/package-lock.json": "e5754b573fd13029c949b7dd48922fb5bfcd9eb2",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
