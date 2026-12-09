@@ -520,17 +520,21 @@ test('investor journal permits only current contributions and completed-month op
 test('commercial cross-cabinet operations preserve original hotel and authorized role',async()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const code=src.slice(src.indexOf('async function submitCustomerOperation('),src.indexOf('function simulationLabels('));
- const state={hotelId:'A',me:{role:'SUPER_ADMIN'}},button={disabled:false},status={textContent:''},requests=[];
+ const state={hotelId:'A',me:{role:'SUPER_ADMIN',subject_id:'admin-A'}},button={disabled:false},status={textContent:''},requests=[];
  const form={dataset:{hotelId:'A'},isConnected:true,querySelector:s=>s==='button[type=submit]'?button:status};
- let renders=0;
- const save=vm.runInNewContext('('+code.trim()+')',{state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class extends Map{constructor(){super([['agreement_id','offer-A'],['acknowledged','on']]);}},saveQaCatalogAction:async(k,p)=>{requests.push([k,p]);state.hotelId='B';},render:async()=>{renders++;}});
+ const digest='a'.repeat(64);let renders=0,mode='switchHotel';
+ const save=vm.runInNewContext('('+code.trim()+')',{state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class extends Map{constructor(){super([['agreement_id','offer-A'],['terms_digest',digest],['acknowledged','on']]);}},saveQaCatalogAction:async(k,p)=>{requests.push([k,p]);if(mode==='switchHotel')state.hotelId='B';if(mode==='switchSubject')state.me.subject_id='owner-B';return {hotel_id:'A',agreement_id:'offer-A',terms_digest:mode==='wrongDigest'?'b'.repeat(64):digest,state:'CUSTOMER_ACCEPTED',subscription_activated:false,client_signed:false,payments_enabled:false};},render:async()=>{renders++;}});
  for(const kind of ['agreement-drafts','agreement-internal-approvals','documented-acceptances','invoice-previews','synthetic-activations','customer-profile','customer-agreement-acceptances']){
   state.hotelId='B';await save(form,kind);assert.equal(requests.length,0);
  }
  state.hotelId='A';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,0);
- state.me.role='HOTEL_OWNER';await save(form,'documented-acceptances');assert.equal(requests.length,0);
- await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(requests[0][1].acknowledged,true);assert.equal(renders,0);
+ state.me.role='HOTEL_OWNER';state.me.subject_id='owner-A';await save(form,'documented-acceptances');assert.equal(requests.length,0);
+ await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(requests[0][1].acknowledged,true);assert.equal(renders,0);assert.equal(button.disabled,true);
  state.hotelId='A';state.me.role='SUPER_ADMIN';button.disabled=true;await save(form,'invoice-previews');assert.equal(requests.length,1);
+ state.me.role='HOTEL_OWNER';state.me.subject_id=null;button.disabled=false;await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);
+ state.me.subject_id='owner-A';mode='wrongDigest';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,2);assert.equal(renders,0);assert.equal(status.textContent,'scope');assert.equal(button.disabled,false);
+ mode='switchSubject';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,3);assert.equal(renders,0);assert.equal(button.disabled,true);
+ state.me.subject_id='owner-A';button.disabled=false;mode='valid';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,4);assert.equal(renders,1);assert.equal(button.disabled,false);
 });
 
 test('FLEX UI retains safe preferences and consistent QA labels in all three locales',()=>{
