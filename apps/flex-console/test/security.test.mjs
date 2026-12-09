@@ -745,3 +745,15 @@ test('commercial offer add-ons exclude included modules on tariff changes and re
  form.elements.package_kind.value='CUSTOM';refresh(form);assert.ok(boxes.every(x=>!x.disabled));assert.ok(!restaurant.checked&&!ai.checked&&multi.checked);assert.equal(restaurant.label.textContent,'2 000 KGS');
  assert.match(src,/for\(const input of extras\)input\.checked=plan\.skus\.includes\(input\.value\);\s*refreshCommercialExtras\(form\);/);
 });
+
+
+test('owner contract modules distinguish included services and paid add-ons without claiming PMS activation',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const items=[{sku:'BASE_PMS',monthly_price:'5000.00',currency:'KGS'},{sku:'RESTAURANT',monthly_price:'0.00',currency:'KGS',included_in_package:true},{sku:'WHATSAPP_AI',monthly_price:'5000.00',currency:'KGS',included_in_package:false}];
+ for(const [lang,included,extra] of [['ru','Включён в тариф','Дополнительный модуль'],['kg','Тарифке кирет','Кошумча модуль'],['en','Included in package','Add-on']]){
+  const render=vm.runInNewContext(extract('commercialModuleLabel')+'\n'+extract('customerContractModules')+'\ncustomerContractModules',{state:{lang},safe:String,t:String,table:(headers,rows)=>headers.join('|')+rows.join(''),money:(x,c)=>x+' '+c,info:String,empty:String,contractBalancesLabels:()=>({scope:'scope'})});
+  const html=render(items);assert.equal((html.match(/<tr>/g)||[]).length,3);assert.ok(html.includes(included)&&html.includes(extra)&&html.includes('0.00 KGS')&&html.includes('WhatsApp AI'));assert.ok(!html.includes('WHATSAPP_AI'));
+  assert.throws(()=>render([...items,items[0]]));assert.throws(()=>render([{...items[0],currency:'USD'}]));assert.throws(()=>render([{...items[0],monthly_price:null}]));
+ }
+});
