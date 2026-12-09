@@ -397,3 +397,7 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## 2026-12-09 — confirmed defect fixes published
 - Console b259bd9c68758a7c3c80812a9ad5d1796ca2c2a1: all 11 FLEX CI SUCCESS. Preview dpl_D6VA35W1JKSZ1h9jKSQbkVUgYsgL READY, canonical QA alias assigned; previous dpl_DNbpuxNm2mbPnc1T5tBJfj4xUQJw retained. Live exact SHA SAFE_QA, identity ready; API unchanged b5bb8d1, isolated Neon, least privilege. Linking/payments/payouts false. Document context fixes e3a7f27, status localization 22354b6 and commercial module names b259bd9 accepted in CI and published. Authenticated full visual acceptance NOT RUN. No database or Production changes.
+
+
+## 2026-12-09 — commercial catalog composition published
+- Console 9a29ee3c63a0f8e69a374da89be376c66fcadc6a: all 11 FLEX CI SUCCESS (Console 48297615946, Catalog 48297615644, Agent/Investor 48297615989). Preview dpl_8Wpxa261nKFWp6LqSyCr22JAkSGk READY, canonical QA alias assigned; previous dpl_D6VA35W1JKSZ1h9jKSQbkVUgYsgL retained. Live exact SHA SAFE_QA, identity ready; API unchanged b5bb8d1, isolated Neon, least privilege. Linking/payments/payouts false. Commercial package composition 9ade866, add-on inclusion 6edad8a, owner terms display 9a29ee3 accepted programmatically. Existing policy v1 prices and 14 add-on identifiers unchanged; technical SKU registration and PMS activation not claimed. Authenticated active-cloud role acceptance NOT RUN. No DB or Production changes.
