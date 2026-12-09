@@ -258,7 +258,9 @@ def run():
         assert response.status==201, ("preview",response.status,response.text()[:250])
         doc=response.json()
         assert doc["status"]=="NON_ISSUABLE" and Decimal(str(doc["amount_before_unresolved_taxes"]))==Decimal("61000")
-        expect(page.locator("tr").filter(has_text="NON_ISSUABLE")).to_contain_text("61,000 KGS")
+        preview_row=page.locator("tr").filter(has=page.locator(f'[data-invoice-preview="{doc["id"]}"]'))
+        expect(preview_row).to_contain_text("Preview, not payable")
+        expect(preview_row).to_contain_text("61,000 KGS")
         query="""SELECT json_build_object('profiles',(SELECT count(*) FROM flex_private.flex_hotel_profile_versions),
           'agreement',a.id,'source',a.source_offer_id,'state',a.state,'preview',p.id,
           'amount',p.amount_before_unresolved_taxes,'payments',(SELECT count(*) FROM flex_private.flex_confirmed_payments))

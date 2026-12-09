@@ -338,7 +338,7 @@ test('legacy admin catalog history remains visible with every editor disabled',a
  };
  const requests=[];
  const context={
-   state:{me:{role:'SUPER_ADMIN'},status:{qa_catalog_read_only_enabled:true,qa_catalog_admin_enabled:false},priceSku:'PMS'},
+   state:{lang:'en',me:{role:'SUPER_ADMIN'},status:{qa_catalog_read_only_enabled:true,qa_catalog_admin_enabled:false},priceSku:'PMS'},
    safe:String,t:String,heading:()=>'',toolbar:()=>'',metric:()=>'',empty:()=>'',info:()=>'',money:String,
    table:(_headers,rows)=>rows.join(''),
    api:async path=>{
@@ -348,6 +348,7 @@ test('legacy admin catalog history remains visible with every editor disabled',a
      throw Error('unexpected request '+path);
    }
  };
+ context.commercialStatusLabel=vm.runInNewContext('('+extract('function commercialStatusLabel(code){','function packageKindLabel(kind){')+')',context);
  context.adminCatalogButtons=vm.runInNewContext('('+extract('function adminCatalogButtons(){','function skuForm(){')+')',context);
  const catalog=vm.runInNewContext('('+extract('async function catalog(){','function earningsSummary(')+')',context);
  const versions=vm.runInNewContext('('+extract('async function versionsPage(){','function dateValue(')+')',context);
@@ -355,6 +356,12 @@ test('legacy admin catalog history remains visible with every editor disabled',a
  assert.match(html,/data-sku-versions="PMS"/);
  assert.match(html,/5000/);
  assert.match(html,/6000/);
+ assert.match(html,/>Available<\/span>/);
+ assert.equal(context.commercialStatusLabel('PLANNED'),'Planned');
+ assert.equal(context.commercialStatusLabel('NON_ISSUABLE'),'Preview, not payable');
+ context.state.lang='ru';assert.equal(context.commercialStatusLabel('AVAILABLE'),'Доступен');
+ context.state.lang='kg';assert.equal(context.commercialStatusLabel('AVAILABLE'),'Жеткиликтүү');
+ context.state.lang='en';
  assert.doesNotMatch(html,/data-sku-price|catalog-new/);
  assert.match(await versions(),/5000/);
  assert.deepEqual(requests,['/v1/platform/catalog','/v1/platform/catalog/skus/PMS/versions']);
