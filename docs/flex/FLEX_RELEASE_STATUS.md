@@ -368,3 +368,7 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## 2026-12-09 — PARTNER Console release
 - a07c56fb7839975b2bd55ecc4eb0afd0ffcff5c4, all 11 FLEX CI SUCCESS. Vercel Preview dpl_D3Kbm6zdZQGJn1fHL93Zz5LGzyNZ READY and canonical marina-smart-flex-qa.vercel.app assigned; previous dpl_3j4MaEYtMtxizZshRuu8fKrzQRaq preserved. Live Console exact SHA SAFE_QA, identity ready; live API unchanged b5bb8d1, isolated_neon and least privilege. Payment/payout/linking flags false. Partner proposal/contract/financial response guards published, actual PARTNER role acceptance remains open. Next INVESTOR per owner-approved post-audit sequence. No Production or database changes.
+
+
+## 2026-12-09 — INVESTOR Console release
+- 93a773c300d17a1dc924468bdb917892132e2da3, all 11 FLEX CI SUCCESS. Preview dpl_24zAGGkTMh9DjLzFAuypvnr5XqJQ READY, canonical QA alias assigned; previous dpl_D3Kbm6zdZQGJn1fHL93Zz5LGzyNZ preserved. Live Console exact SHA SAFE_QA; API unchanged b5bb8d1, isolated_neon, least privilege; linking, payments and payouts false. Investment plan and finance confirmation guards published. Actual INVESTOR role acceptance remains open. Next SUPER ADMIN per approved plan. No Production or DB changes.
