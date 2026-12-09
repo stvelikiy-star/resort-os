@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Text, TextInput } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { useLiveModules } from '../api/liveModules';
@@ -46,7 +46,10 @@ export function OwnerRefundReview({ modules }: { modules: Modules }) {
     setStatus('');
     setError('');
   }, []);
-  useFocusEffect(useCallback(() => () => { clear(); setCode(''); }, [clear, modules]));
+  const reset = useCallback(() => { clear(); setCode(''); }, [clear]);
+  useFocusEffect(useCallback(() => reset, [reset]));
+  // Reset before paint when the authenticated module client changes.
+  useLayoutEffect(() => reset, [modules, reset]);
 
   async function open() {
     clear();
