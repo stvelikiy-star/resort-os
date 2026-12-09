@@ -393,3 +393,7 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## 2026-12-09 — PMS linking interface clarification published
 - Console 832bdb4fe88d3b3e7fcaf9637d83d41b73670eae, all 11 FLEX CI SUCCESS; Preview dpl_DNbpuxNm2mbPnc1T5tBJfj4xUQJw READY and canonical QA alias assigned; previous dpl_7vWTvGSBRa57stxHGYkzdz3RSihp retained. Live exact SHA SAFE_QA, identity ready; API unchanged b5bb8d13402e1c55a1c87775053711e4297edf47, isolated Neon least privilege. Link, payment and payout flags remain false. Localized hotel header and clarified verified link does not change subscription or permissions. No actual PMS connection claimed. Current branch-level backup and recovery evidence d096d9b retained. Remaining dependency: approved PMS counterpart signer, actual enrollment and mapping; no further frontend changes can substitute for this. No application DB or Production mutations.
+
+
+## 2026-12-09 — confirmed defect fixes published
+- Console b259bd9c68758a7c3c80812a9ad5d1796ca2c2a1: all 11 FLEX CI SUCCESS. Preview dpl_D6VA35W1JKSZ1h9jKSQbkVUgYsgL READY, canonical QA alias assigned; previous dpl_DNbpuxNm2mbPnc1T5tBJfj4xUQJw retained. Live exact SHA SAFE_QA, identity ready; API unchanged b5bb8d1, isolated Neon, least privilege. Linking/payments/payouts false. Document context fixes e3a7f27, status localization 22354b6 and commercial module names b259bd9 accepted in CI and published. Authenticated full visual acceptance NOT RUN. No database or Production changes.
