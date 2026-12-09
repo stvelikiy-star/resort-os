@@ -704,3 +704,16 @@ test('all supported commercial statuses have localized labels in RU KG EN',()=>{
   assert.equal(label('__proto__'),label('UNKNOWN'));
  }
 });
+
+
+test('approved commercial module codes have readable localized names without changing identifiers',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function commercialModuleLabel('),end=src.indexOf('function packageProposalTitle(',start);
+ assert.ok(start>=0&&end>start);
+ const expected={"BASE_PMS":["Базовая PMS","Базалык PMS","Base PMS"],"QR_ZONE":["QR-зона","QR аймагы","QR zone"],"SERVICES":["Услуги","Кызматтар","Services"],"MARINA_AI":["MARINA AI","MARINA AI","MARINA AI"],"STAFF_PRO":["Управление персоналом Pro","Кызматкерлерди башкаруу Pro","Staff management Pro"],"WAREHOUSE":["Склад","Кампа","Inventory"],"RESTAURANT":["Ресторан","Ресторан","Restaurant"],"FINANCE_PRO":["Финансы Pro","Каржы Pro","Finance Pro"],"MULTI_HOTEL":["Управление сетью гостиниц","Мейманканалар тармагын башкаруу","Multi-hotel management"],"WHATSAPP_AI":["WhatsApp AI","WhatsApp AI","WhatsApp AI"],"HOUSEKEEPING":["Уборка номеров","Бөлмөлөрдү тазалоо","Housekeeping"],"ANALYTICS_PRO":["Аналитика Pro","Аналитика Pro","Analytics Pro"],"CRM_MARKETING":["CRM и маркетинг","CRM жана маркетинг","CRM and marketing"],"TRAVEL_AGENCY":["Туристическое агентство","Туристтик агенттик","Travel agency"],"ONLINE_BOOKING":["Онлайн-бронирование","Онлайн брондоо","Online booking"]};
+ for(const [i,lang] of ['ru','kg','en'].entries()){
+  const label=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state:{lang}});
+  for(const [code,values] of Object.entries(expected))assert.equal(label(code),values[i],lang+' '+code);
+  assert.equal(label('CUSTOM_UNKNOWN'),'CUSTOM_UNKNOWN');assert.equal(label('__proto__'),'__proto__');
+ }
+});
