@@ -1196,7 +1196,7 @@ async function submitCustomerOperation(form,kind){
  const button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
  if(button.disabled)return;
  const hotelId=form.dataset.hotelId,role=kind==='customer-agreement-acceptances'?'HOTEL_OWNER':'SUPER_ADMIN',subject=state.me?.subject_id;
- const current=()=>form.isConnected&&hotelId&&hotelId===state.hotelId&&state.me?.role===role&&state.me?.subject_id===subject;
+ const current=()=>form.isConnected&&hotelId&&hotelId===state.hotelId&&state.me?.role===role&&!!subject&&state.me?.subject_id===subject;
  if(!current()){status.textContent=contractBalancesLabels().scope;return;}
  const d=new FormData(form),ack=['agreement-internal-approvals','customer-agreement-acceptances'].includes(kind);
  if(ack&&!d.has('acknowledged')){status.textContent=contractBalancesLabels().scope;return;}
@@ -1209,12 +1209,16 @@ async function submitCustomerOperation(form,kind){
   if(!current())return;
   if(result?.hotel_id!==hotelId||result.payments_enabled===true||result.payouts_enabled===true)throw Error(contractBalancesLabels().scope);
   if(['agreement-internal-approvals','customer-agreement-acceptances','documented-acceptances','synthetic-activations'].includes(kind)&&result.agreement_id!==payload.agreement_id)throw Error(contractBalancesLabels().scope);
-  if(kind==='invoice-previews'&&result.agreement_version_id!==payload.agreement_id)throw Error(contractBalancesLabels().scope);
+  if(['agreement-internal-approvals','customer-agreement-acceptances','documented-acceptances','synthetic-activations'].includes(kind)&&(!/^[a-f0-9]{64}$/.test(payload.terms_digest)||result.terms_digest!==payload.terms_digest))throw Error(contractBalancesLabels().scope);
+  if(kind==='agreement-drafts'&&(!result.id||result.source_offer_id!==payload.offer_id||result.terms?.source_offer_id!==payload.offer_id||result.terms?.hotel_id!==hotelId||result.state!=='DRAFT'||!/^[a-f0-9]{64}$/.test(result.terms_digest)))throw Error(contractBalancesLabels().scope);
+  if(kind==='documented-acceptances'&&(result.signed_on!==payload.signed_on||result.document_ref!==String(payload.document_ref).trim()||result.payments_enabled!==false))throw Error(contractBalancesLabels().scope);
+  if(ack&&result.state!==(kind==='customer-agreement-acceptances'?'CUSTOMER_ACCEPTED':'INTERNALLY_APPROVED'))throw Error(contractBalancesLabels().scope);
+  if(kind==='invoice-previews'&&(result.agreement_version_id!==payload.agreement_id||result.status!=='NON_ISSUABLE'||result.currency!=='KGS'))throw Error(contractBalancesLabels().scope);
   if(ack&&(result.subscription_activated!==false||result.client_signed!==false||result.payments_enabled!==false))throw Error(contractBalancesLabels().scope);
   if(kind==='synthetic-activations'&&(result.state!=='ACTIVE_SYNTHETIC'||result.payments_enabled!==false))throw Error(contractBalancesLabels().scope);
   await render();
   if(kind==='customer-profile'&&state.hotelId===hotelId&&state.me?.role===role&&state.me?.subject_id===subject){const saved=main.querySelector('#customer-profile-form [role=status]');if(saved)saved.textContent=({ru:'Контакты сохранены',kg:'Байланыштар сакталды',en:'Contacts saved'})[state.lang]||'Contacts saved';}
- }catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)button.disabled=false;}
+ }catch(e){if(current())status.textContent=e.message;}finally{if(current())button.disabled=false;}
 }
 
 function simulationLabels(){
