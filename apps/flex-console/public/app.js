@@ -521,16 +521,19 @@ async function commercialHotelOfferForm(){
 }
 async function saveCommercialHotelOffer(form){
  const d=new FormData(form),button=form.querySelector('button[type=submit]'),status=form.querySelector('div[role=status]'),hotelId=form.dataset.hotelId,subject=state.me?.subject_id;
- const current=()=>form.isConnected&&state.view==='hotel'&&state.hotelId===hotelId&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ const current=()=>form.isConnected&&state.view==='hotel'&&state.hotelId===hotelId&&state.me?.role==='SUPER_ADMIN'&&!!subject&&state.me?.subject_id===subject;
  if(button.disabled||!form.reportValidity())return;
  if(!hotelId||!current()){status.textContent=contractBalancesLabels().scope;return;}
  button.disabled=true;
  try{
  const kind=String(d.get('package_kind')),custom=String(d.get('custom_monthly_price')||'').trim();
  if(custom&&(kind!=='CUSTOM'||Number(d.get('discount_pct'))!==0||d.has('standard_term_discount')||d.has('launch_offer')))throw Error(t('packagePriceOverride'));
- await saveQaCatalogAction('tariff-packages',{hotel_id:hotelId,package_kind:kind,title:kind,period_start:String(d.get('period_start')),skus:d.getAll('extras'),discount_pct:String(d.get('discount_pct')),trial_days:form.dataset.renewalPrepared==='true'?0:5,custom_monthly_price:custom||null,commercial_policy_version:Number(d.get('policy_version')),term_months:Number(d.get('term_months')),launch_offer:d.has('launch_offer'),standard_term_discount:d.has('standard_term_discount'),include_implementation:d.has('include_implementation')});
- if(current()){await render();const result=main.querySelector('#hotel-commercial-offer');if(state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.hotelId===hotelId&&result?.dataset.hotelId===hotelId)result.querySelector('div[role=status]').textContent=t('packageSaved');}
- }catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)button.disabled=false;}
+ const payload={hotel_id:hotelId,package_kind:kind,title:kind,period_start:String(d.get('period_start')),skus:d.getAll('extras'),discount_pct:String(d.get('discount_pct')),trial_days:form.dataset.renewalPrepared==='true'?0:5,custom_monthly_price:custom||null,commercial_policy_version:Number(d.get('policy_version')),term_months:Number(d.get('term_months')),launch_offer:d.has('launch_offer'),standard_term_discount:d.has('standard_term_discount'),include_implementation:d.has('include_implementation')};
+ const saved=await saveQaCatalogAction('tariff-packages',payload);
+ if(!current())return;
+ if(!saved?.id||saved.hotel_id!==hotelId||saved.package_kind!==kind||!Number.isInteger(saved.version)||saved.version<1||saved.period_start!==payload.period_start||saved.term_months!==payload.term_months||saved.trial_days!==payload.trial_days||saved.launch_offer_reserved!==payload.launch_offer||saved.currency!=='KGS'||saved.state!=='DRAFT'||saved.enforcement!=='OFF'||saved.subscription_activated!==false||saved.payments_enabled!==false||!Array.isArray(saved.items)||saved.items.some(x=>!x||x.commercial_policy_version!==payload.commercial_policy_version||x.currency!=='KGS')||!saved.items.some(x=>x.sku==='BASE_PMS')||payload.skus.some(k=>!saved.items.some(x=>x.sku===k))||(custom?partnerAmountCents(saved.custom_monthly_price)!==partnerAmountCents(custom):saved.custom_monthly_price!==null))throw Error(contractBalancesLabels().scope);
+ await render();const result=main.querySelector('#hotel-commercial-offer');if(state.view==='hotel'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.hotelId===hotelId&&result?.dataset.hotelId===hotelId)result.querySelector('div[role=status]').textContent=t('packageSaved');
+ }catch(e){if(current())status.textContent=e.message;}finally{if(current())button.disabled=false;}
 }
 async function subscriptionDraftForm(){
  if(state.me?.role!=='SUPER_ADMIN'||!state.status?.qa_catalog_admin_enabled)
