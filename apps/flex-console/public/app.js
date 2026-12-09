@@ -1669,17 +1669,17 @@ function investorJournalPanel(plans,admin=false,investors=[]){
  }).join('')||empty(t('noData')))+'</section>';
 }
 async function saveInvestorFinance(form){
- const b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id,plan=form.dataset.plan,revision=Number(form.dataset.revision);
- const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ const b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id,plan=form.dataset.plan,revision=Number(form.dataset.revision??NaN);
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!subject&&state.me?.subject_id===subject;
  if(b.disabled||!current())return;
  const d=new FormData(form),action=String(d.get('action')),amount=String(d.get('amount')).trim(),cents=partnerAmountCents(amount),limit=partnerAmountCents(form.dataset.limit),month=String(d.get('month')||''),field=form.elements.month;
  const invalid=({ru:'Проверьте сумму, основание и допустимый месяц операции.',kg:'Сумманы, негизди жана операциянын уруксат берилген айын текшериңиз.',en:'Check the amount, reference and permitted operation month.'})[state.lang],reference=String(d.get('reference')||'').trim();
- if(!plan||!Number.isInteger(revision)||revision<0||revision>999||!reference||reference.length>500||action!==form.dataset.action||cents===null||!['TEST_CONTRIBUTION','MONTHLY_REVENUE','TEST_PAYOUT'].includes(action)||(action==='TEST_CONTRIBUTION'&&(cents!==limit||cents<=0n))||(action==='TEST_PAYOUT'&&(limit===null||cents<=0n||cents>limit))||(action!=='TEST_CONTRIBUTION'&&(!field||!/^\d{4}-\d{2}$/.test(month)||month<field.min||month>field.max))){status.textContent=invalid;return;}
+ if(!plan||!String(form.dataset.revision??'').trim()||!Number.isInteger(revision)||revision<0||revision>999||!reference||reference.length>500||action!==form.dataset.action||cents===null||!['TEST_CONTRIBUTION','MONTHLY_REVENUE','TEST_PAYOUT'].includes(action)||(action==='TEST_CONTRIBUTION'&&(cents!==limit||cents<=0n))||(action==='TEST_PAYOUT'&&(limit===null||cents<=0n||cents>limit))||(action!=='TEST_CONTRIBUTION'&&(!field||!/^\d{4}-\d{2}$/.test(month)||month<field.min||month>field.max))){status.textContent=invalid;return;}
  b.disabled=true;
  try{const month_start=action==='TEST_CONTRIBUTION'?null:month+'-01',result=await saveQaCatalogAction('investor-financial-events',{plan_id:plan,expected_revision:revision,action,amount,month_start,reference});if(!current())return;
- if(result.plan_id!==plan||result.revision!==revision+1||result.action!==action||result.month_start!==month_start||result.payouts_enabled!==false||partnerAmountCents(result.amount)!==cents)throw Error(contractBalancesLabels().scope);
+ if(result?.plan_id!==plan||result.revision!==revision+1||result.action!==action||result.month_start!==month_start||result.payouts_enabled!==false||partnerAmountCents(result.amount)!==cents||result.reference!==reference)throw Error(contractBalancesLabels().scope);
  await render();}
- catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
+ catch(e){if(current())status.textContent=e.message;}finally{if(current())b.disabled=false;}
 }
 function investorPlanChoices(r){
  const latest=new Map(),funded=new Set();
@@ -1711,15 +1711,15 @@ async function investorPlanAdminPanel(){
 }
 async function saveInvestorPlan(form){
  const b=form.querySelector('button'),status=form.querySelector('[role=status]'),subject=state.me?.subject_id;
- const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject;
+ const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!subject&&state.me?.subject_id===subject;
  if(b.disabled||!current())return;
- const d=new FormData(form),id=String(d.get('investor_id')),hotel_ids=d.getAll('hotel_ids'),option=form.elements.investor_id.selectedOptions[0],revision=Number(option?.dataset.revision),principal=Number(d.get('principal_kg'));
+ const d=new FormData(form),id=String(d.get('investor_id')),hotel_ids=d.getAll('hotel_ids'),option=form.elements.investor_id.selectedOptions[0],revision=Number(option?.dataset.revision??NaN),principal=Number(d.get('principal_kg'));
  const allowed=new Set([...form.querySelectorAll('input[name=hotel_ids]')].filter(x=>!x.disabled&&(!x.dataset.reservedBy||x.dataset.reservedBy===id)).map(x=>x.value));
- if(!option||option.value!==id||!Number.isInteger(revision)||revision<0||revision>2147483646||![150000,250000,400000].includes(principal)||!hotel_ids.length||hotel_ids.length>50||new Set(hotel_ids).size!==hotel_ids.length||hotel_ids.some(h=>!allowed.has(h))){status.textContent=investorPlanControlLabels().invalid;return;}
+ if(!option||option.value!==id||!String(option.dataset.revision??'').trim()||!Number.isInteger(revision)||revision<0||revision>2147483646||![150000,250000,400000].includes(principal)||!hotel_ids.length||hotel_ids.length>50||new Set(hotel_ids).size!==hotel_ids.length||hotel_ids.some(h=>!allowed.has(h))){status.textContent=investorPlanControlLabels().invalid;return;}
  b.disabled=true;
  try{const result=await saveQaCatalogAction('investor-plans',{investor_id:id,expected_revision:revision,principal_kg:principal,hotel_ids});if(!current())return;
- if(result.investor_id!==id||result.revision!==revision+1||partnerAmountCents(result.principal)!==BigInt(principal)*100n||result.payouts_enabled!==false||!Array.isArray(result.hotels)||result.hotels.length!==hotel_ids.length||new Set(result.hotels.map(h=>h.hotel_id)).size!==hotel_ids.length||result.hotels.some(h=>!hotel_ids.includes(h.hotel_id)||h.investor_id!==id))throw Error(contractBalancesLabels().scope);
- await render();}catch(e){if(current())status.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
+ if(!result?.id||result.investor_id!==id||result.revision!==revision+1||partnerAmountCents(result.principal)!==BigInt(principal)*100n||result.share_bps!==({150000:2500,250000:3500,400000:5000})[principal]||result.payouts_enabled!==false||!Array.isArray(result.hotels)||result.hotels.length!==hotel_ids.length||new Set(result.hotels.map(h=>h.hotel_id)).size!==hotel_ids.length||result.hotels.some(h=>!hotel_ids.includes(h.hotel_id)||h.investor_id!==id||h.plan_id!==result.id))throw Error(contractBalancesLabels().scope);
+ await render();}catch(e){if(current())status.textContent=e.message;}finally{if(current())b.disabled=false;}
 }
 function projectionLabels(){
  return ({ru:{title:'Прогноз возврата инвестиции',note:'Сценарий: постоянная ежемесячная выручка закреплённых гостиниц без налогов и возвратов, выплаты в конце месяца. Не подтверждённые выплаты. Горизонт 120 месяцев.',revenue:'Подписочная выручка в месяц (сом)',start:'Месяц начала сценария',elapsed:'Месяцев прошло',calculate:'Рассчитать',monthly:'Доля в месяц',repaid:'Прогноз возврата',remaining:'Прогноз остатка вклада',bonus:'Прогноз бонусного дохода',total:'Всего по сценарию',date:'Предполагаемый возврат вклада',bonusPeriod:'Бонусный период (конец не включён)',RETURN:'Возврат вклада',BONUS:'Бонусный период',ENDED:'Сценарий завершён',unknown:'За пределами горизонта / не определено'},kg:{title:'Инвестицияны кайтаруу болжолу',note:'Сценарий: бекитилген мейманканалардын туруктуу айлык кирешеси, салыктарсыз жана кайтарууларсыз, айдын аягында төлөм. Ырасталган төлөм эмес. 120 ай.',revenue:'Айлык жазылуу кирешеси (сом)',start:'Сценарий башталган ай',elapsed:'Өткөн айлар',calculate:'Эсептөө',monthly:'Айлык үлүш',repaid:'Кайтаруу болжолу',remaining:'Салымдын калган суммасы',bonus:'Бонус кирешесинин болжолу',total:'Сценарий боюнча жалпы сумма',date:'Салым кайтарылуучу болжолдуу күн',bonusPeriod:'Бонус мөөнөтү (аягы кирбейт)',RETURN:'Салымды кайтаруу',BONUS:'Бонус мөөнөтү',ENDED:'Сценарий аяктады',unknown:'Мөөнөттөн тышкары / белгисиз'},en:{title:'Investment repayment forecast',note:'Scenario: constant monthly assigned-hotel subscription revenue excluding taxes and refunds, paid at month end. No verified payouts. 120-month horizon.',revenue:'Monthly subscription revenue (KGS)',start:'Scenario start month',elapsed:'Months elapsed',calculate:'Calculate',monthly:'Monthly share',repaid:'Projected principal repaid',remaining:'Projected principal remaining',bonus:'Projected bonus income',total:'Scenario total',date:'Estimated repayment date',bonusPeriod:'Bonus term (end exclusive)',RETURN:'Principal repayment',BONUS:'Bonus period',ENDED:'Scenario ended',unknown:'Outside horizon / unknown'}})[state.lang];
