@@ -461,7 +461,7 @@ function refreshDraftEstimate(form){
 // UI-only package classification; the API still stores a versioned DRAFT title
 // and explicit verified SKU IDs, never a made-up tariff entitlement.
 function commercialStatusLabel(code){
- const labels={AVAILABLE:['Доступен','Жеткиликтүү','Available'],PLANNED:['Запланирован','Пландалган','Planned'],ACTIVE:['Активна','Активдүү','Active'],PENDING:['Ожидает подключения','Туташууну күтүүдө','Pending connection'],ARCHIVED:['В архиве','Архивде','Archived'],DRAFT:['Черновик','Долбоор','Draft'],NON_ISSUABLE:['Предварительный, не к оплате','Алдын ала, төлөөгө болбойт','Preview, not payable'],ISSUED:['Выставлен','Берилди','Issued'],PARTIALLY_PAID:['Частично оплачен','Жарым-жартылай төлөндү','Partially paid'],PAID:['Оплачен','Төлөндү','Paid'],VOID:['Аннулирован','Жокко чыгарылды','Voided'],CANCELLED:['Отменён','Жокко чыгарылды','Cancelled'],OVERDUE:['Просрочен','Мөөнөтү өттү','Overdue'],OFF:['Отключён','Өчүрүлгөн','Disabled']};
+ const labels={BETA:["Бета-версия","Бета-нуска","Beta"],RETIRED:["Выведен из каталога","Каталогдон чыгарылган","Retired"],SIGNED:["Подписан","Кол коюлган","Signed"],SUPERSEDED:["Заменён новой версией","Жаңы нуска менен алмаштырылган","Superseded"],TRIAL:["Пробный период","Сыноо мөөнөтү","Trial"],PAYMENT_DUE:["Ожидает оплаты","Төлөмдү күтүүдө","Payment due"],GRACE:["Льготный период","Жеңилдетилген мөөнөт","Grace period"],SUSPENDED:["Приостановлена","Убактылуу токтотулган","Suspended"],GRANDFATHERED:["На прежних условиях","Мурунку шарттарда","Legacy terms"],SHADOW:["Наблюдение без ограничений","Чектөөсүз байкоо","Monitor only"],ENFORCE:["Контроль доступа включён","Кирүү көзөмөлү күйгүзүлгөн","Access enforcement enabled"],AVAILABLE:['Доступен','Жеткиликтүү','Available'],PLANNED:['Запланирован','Пландалган','Planned'],ACTIVE:['Активна','Активдүү','Active'],PENDING:['Ожидает подключения','Туташууну күтүүдө','Pending connection'],ARCHIVED:['В архиве','Архивде','Archived'],DRAFT:['Черновик','Долбоор','Draft'],NON_ISSUABLE:['Предварительный, не к оплате','Алдын ала, төлөөгө болбойт','Preview, not payable'],ISSUED:['Выставлен','Берилди','Issued'],PARTIALLY_PAID:['Частично оплачен','Жарым-жартылай төлөндү','Partially paid'],PAID:['Оплачен','Төлөндү','Paid'],VOID:['Аннулирован','Жокко чыгарылды','Voided'],CANCELLED:['Отменён','Жокко чыгарылды','Cancelled'],OVERDUE:['Просрочен','Мөөнөтү өттү','Overdue'],OFF:['Отключён','Өчүрүлгөн','Disabled']};
  const idx=({ru:0,kg:1,en:2})[state.lang]??0;
  return Object.hasOwn(labels,code)?labels[code][idx]:['Неизвестный статус','Белгисиз абал','Unknown status'][idx];
 }
@@ -732,7 +732,7 @@ function historicalJournalLabels(){
 function invoiceRegistryLabels(){
  return ({ru:{title:'Реестр счетов',note:'Предварительные счета не подлежат оплате. Выставленные счета относятся к реестру QA, не к банковской сверке.',all:'Все документы',preview:'Предварительный',issued:'Выставлен',partial:'Частично оплачен',paid:'Оплачен',search:'Поиск по номеру или ID',net:'Без налога',tax:'Налог',balance:'Остаток',credit:'Переплата',created:'Дата документа',scope:'Гостиница (текущая страница)',shown:'Документов',journal:'Экспорт истории операций',detail:'Открыть договоры',unresolved:'Не рассчитан'},kg:{title:'Эсептер реестри',note:'Алдын ала эсептер төлөнбөйт. Берилген эсептер QA реестрине тиешелүү, банктык салыштыруу эмес.',all:'Бардык документтер',preview:'Алдын ала',issued:'Берилди',partial:'Жарым-жартылай төлөндү',paid:'Төлөндү',search:'Номери же ID боюнча издөө',net:'Салыксыз',tax:'Салык',balance:'Калдык',credit:'Ашыкча төлөм',created:'Документтин күнү',scope:'Мейманкана (учурдагы бет)',shown:'Документтер',journal:'Операциялардын тарыхын экспорттоо',detail:'Келишимдерди ачуу',unresolved:'Эсептелген жок'},en:{title:'Invoice registry',note:'Previews are not payable. Issued invoices belong to the QA ledger and are not bank-reconciled.',all:'All documents',preview:'Preview',issued:'Issued',partial:'Partially paid',paid:'Paid',search:'Search by number or ID',net:'Net',tax:'Tax',balance:'Outstanding',credit:'Credit',created:'Document date',scope:'Hotel (current page)',shown:'Documents',journal:'Export event history',detail:'Open agreements',unresolved:'Not calculated'}})[state.lang];
 }
-function registryStatus(x,l){const discrepancy=({ru:'Расхождение',kg:'Айырма',en:'Discrepancy'})[state.lang];return ({NON_ISSUABLE:l.preview,ISSUED:l.issued,PARTIALLY_PAID:l.partial,PAID:l.paid,RECONCILIATION_ERROR:discrepancy})[x]||x;}
+function registryStatus(x,l){const discrepancy=({ru:'Расхождение',kg:'Айырма',en:'Discrepancy'})[state.lang];return ({NON_ISSUABLE:l.preview,ISSUED:l.issued,PARTIALLY_PAID:l.partial,PAID:l.paid,RECONCILIATION_ERROR:discrepancy})[x]||commercialStatusLabel(x);}
 async function invoiceRegistryPanel(hotel,hotels=null){
  const l=invoiceRegistryLabels();
  if(!hotel)return '';
@@ -1602,7 +1602,7 @@ async function hotelDetail(){
      packages.map(d=>'<tr><td>'+safe(packageKindLabel(d.package_kind))+'</td><td>v'+safe(d.version)+'</td>'+
      '<td>'+safe(d.title)+'</td><td>'+safe(d.discount_pct)+'%</td>'+
      '<td>'+safe(d.trial_days)+'</td><td>'+money(d.proposed_monthly_total,d.currency)+
-     '</td><td>'+safe(d.state==='DRAFT'?({ru:'Черновик',kg:'Долбоор',en:'Draft'})[state.lang]:d.state)+
+     '</td><td>'+safe(commercialStatusLabel(d.state))+
      (d.commercial_policy_version&&d.term_months?'<button type="button" data-agreement-offer="'+safe(d.id)+'">'+
       safe(({ru:'К договору',kg:'Келишимге өтүү',en:'Open agreement'})[state.lang])+'</button>':'')+(d.package_kind==='CUSTOM'?'':' <button type="button" data-publish-template="'+safe(d.id)+'">'+safe(t('publishTemplate'))+'</button>')+'</td></tr>')):empty(t('noDrafts')))+
     '</section>';
@@ -1610,8 +1610,8 @@ async function hotelDetail(){
   } catch(e){ draftHistory+=info(t('error')+': '+e.message,'error'); }
  }
 
- const summary='<div class="grid three spacing-top">'+metric(t('planStatus'),subscription?.status??'—')+
-  metric(t('enforcement'),subscription?.enforcement??'—')+
+ const summary='<div class="grid three spacing-top">'+metric(t('planStatus'),subscription?commercialStatusLabel(subscription.status):'—')+
+  metric(t('enforcement'),subscription?commercialStatusLabel(subscription.enforcement):'—')+
   metric(t('expires'),date(subscription?.period_end))+'</div>';
  const qaAdmin=state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled;
  let qaPlans=null,qaSummary='';

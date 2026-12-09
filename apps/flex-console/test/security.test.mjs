@@ -691,3 +691,16 @@ test('commercial document downloads are bound to the initiating administrator an
   }
  }
 });
+
+
+test('all supported commercial statuses have localized labels in RU KG EN',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function commercialStatusLabel('),end=src.indexOf('function packageKindLabel(',start);
+ assert.ok(start>=0&&end>start);
+ const codes=["AVAILABLE","BETA","PLANNED","RETIRED","PENDING","ACTIVE","ARCHIVED","DRAFT","SIGNED","SUPERSEDED","NON_ISSUABLE","ISSUED","PARTIALLY_PAID","PAID","VOID","TRIAL","PAYMENT_DUE","GRACE","SUSPENDED","CANCELLED","GRANDFATHERED","OFF","SHADOW","ENFORCE","OVERDUE"];
+ for(const lang of ['ru','kg','en']){
+  const label=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state:{lang}});
+  for(const code of codes){assert.ok(label(code)&&label(code)!==code&&label(code)!==label('UNKNOWN'),lang+' '+code);}
+  assert.equal(label('__proto__'),label('UNKNOWN'));
+ }
+});
