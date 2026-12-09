@@ -1,5 +1,5 @@
 -- FLEX audit 3.3. Read-only catalog contract, ONLY disposable PostgreSQL 16.
--- Run after the migration runner applies 0038 with 0009 frozen, before rollback.
+-- Run after the migration runner applies 0039 with 0009 frozen, before rollback.
 BEGIN TRANSACTION READ ONLY;
 DO $guard$
 BEGIN
@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 38
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 37
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 39
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 38
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
