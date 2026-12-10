@@ -191,6 +191,18 @@ jobs:
           '''
           path.write_text("import Foundation\n" + source.replace(query, query + instrumentation, 1))
           PYTHON
+      - name: Boot iPhone Simulator before Release build
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; j=json.load(sys.stdin); d=[x for a in j["devices"].values() for x in a if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(d[0]["udid"] if d else "")')
+          test -n "$udid"
+          echo "IOS_SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          echo IOS_SIMULATOR_BOOT_BEGIN
+          xcrun simctl boot "$udid"
+          echo IOS_SIMULATOR_BOOTSTATUS_BEGIN
+          xcrun simctl bootstatus "$udid" -b
+          echo IOS_SIMULATOR_READY
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
         run: |
@@ -224,17 +236,17 @@ jobs:
           path: ios-simulator-evidence/MARINA_SMART_iOS_Simulator.zip
           retention-days: 14
           if-no-files-found: warn
-      - name: Boot iPhone Simulator, install app, capture native proof
+      - name: Install Release app and capture native proof
+        timeout-minutes: 10
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; j=json.load(sys.stdin); d=[x for a in j["devices"].values() for x in a if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(d[0]["udid"] if d else "")')
-          test -n "$udid"
-          echo "IOS_SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          udid="${IOS_SIMULATOR_UDID:?}"
+          echo IOS_SIMULATOR_INSTALL_BEGIN
           xcrun simctl install "$udid" "$IOS_APP_PATH"
+          echo IOS_SIMULATOR_LAUNCH_BEGIN
           xcrun simctl launch "$udid" kg.go.ms.staff
           sleep 16
+          echo IOS_SIMULATOR_SCREENSHOT_BEGIN
           xcrun simctl io "$udid" screenshot ios-simulator-evidence/ios-first-launch.png
           test -s ios-simulator-evidence/ios-first-launch.png
           echo 'IOS_NATIVE_INSTALL_LAUNCH_SCREENSHOT_PASS'
