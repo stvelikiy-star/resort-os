@@ -2061,6 +2061,81 @@ async def append_partner_financial_event(payload: PartnerFinancialEventRequest,r
             return {**dict(saved),"amount":str(saved["amount"]),"hotel_id":payload.hotel_id,"payouts_enabled":False}
 
 
+
+class PlatformExpenseEvent(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    event_id: uuid.UUID
+    kind: str=Field(pattern=r"^(EXPENSE|REVERSAL)$")
+    amount: str=Field(pattern=r"^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$")
+    description: str=Field(min_length=1,max_length=500)
+    reverses_event_id: uuid.UUID | None=None
+
+
+def expense_event_response(row):
+    return {**dict(row),"amount":format(row["amount"],".2f")}
+
+
+@app.get("/v1/platform/qa-platform-expenses")
+async def platform_expenses(request: Request,period: str=Query("month",pattern="^(day|week|month)$"),
+    offset: int=Query(0,ge=0,le=1000000),principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Synthetic platform cash only; not profit or an accounting ledger."""
+    from .flex_partner_portal import _window
+    require_admin(principal)
+    start,end=_window(period)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await as_writer(conn,principal)
+            totals=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE kind='EXPENSE'),0) AS expenses,
+                coalesce(sum(amount) FILTER (WHERE kind='REVERSAL'),0) AS reversals,count(*) AS event_count
+                FROM flex_qa_platform_expense_events WHERE created_at >= $1 AND created_at <= $2""",start,end)
+            cash=await conn.fetchval("""SELECT coalesce(sum(CASE WHEN kind='PAYMENT' THEN amount WHEN kind='REFUND' THEN -amount ELSE 0 END),0)
+                FROM flex_qa_cash_events WHERE created_at >= $1 AND created_at <= $2""",start,end)
+            rows=await conn.fetch("""SELECT event_id,kind,amount,description,reverses_event_id,created_at
+                FROM flex_qa_platform_expense_events WHERE created_at >= $1 AND created_at <= $2
+                ORDER BY created_at DESC,event_id DESC LIMIT 100 OFFSET $3""",start,end,offset)
+            net=totals["expenses"]-totals["reversals"]
+            return {"mode":"SYNTHETIC_QA_ONLY","currency":"KGS","period":period,"offset":offset,
+                "event_count":totals["event_count"],"events":[expense_event_response(row) for row in rows],
+                "expenses":format(totals["expenses"],".2f"),"reversals":format(totals["reversals"],".2f"),
+                "net_expenses":format(net,".2f"),"net_simulated_cash":format(cash,".2f"),
+                "simulated_cash_after_expenses":format(cash-net,".2f"),
+                "actual_profit":None,"actual_expenses":None,"payments_enabled":False,"payouts_enabled":False}
+
+
+@app.post("/v1/platform/qa-platform-expenses",status_code=201)
+async def append_platform_expense(payload: PlatformExpenseEvent,request: Request,
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    require_admin(principal)
+    amount=Decimal(payload.amount)
+    if amount<=0 or ((payload.kind=="EXPENSE") != (payload.reverses_event_id is None)):
+        raise HTTPException(422,detail="Invalid synthetic expense or reversal")
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction():
+            await as_writer(conn,principal)
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('FLEX_QA_PLATFORM_EXPENSE'))")
+            fields="event_id,kind,amount,description,reverses_event_id,created_at"
+            row=await conn.fetchrow("SELECT "+fields+",created_by FROM flex_qa_platform_expense_events WHERE event_id=$1",payload.event_id)
+            if row is not None:
+                if (row["kind"]!=payload.kind or row["amount"]!=amount or row["description"]!=payload.description
+                    or row["reverses_event_id"]!=payload.reverses_event_id or row["created_by"]!=principal.subject_id):
+                    raise HTTPException(409,detail="Synthetic expense event ID already used")
+                result=dict(row)
+                result.pop("created_by")
+            else:
+                try:
+                    row=await conn.fetchrow("""INSERT INTO flex_qa_platform_expense_events
+                        (event_id,kind,amount,description,reverses_event_id,created_by)
+                        VALUES($1,$2,$3,$4,$5,$6) RETURNING """+fields,
+                        payload.event_id,payload.kind,amount,payload.description,payload.reverses_event_id,principal.subject_id)
+                except (asyncpg.ForeignKeyViolationError,asyncpg.CheckViolationError):
+                    raise HTTPException(422,detail="Reversal must reference an original expense of the same amount") from None
+                except asyncpg.UniqueViolationError:
+                    raise HTTPException(409,detail="Expense already reversed") from None
+                result=dict(row)
+            return {"mode":"SYNTHETIC_QA_ONLY","event":expense_event_response(result),
+                "payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/commercial-analytics")
 async def commercial_analytics(request: Request,period: str=Query("month",pattern="^(day|week|month)$"),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):

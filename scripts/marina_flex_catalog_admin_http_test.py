@@ -807,5 +807,30 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         self.assertEqual(self.get(path+"?hotel_id="+HOTEL_A+"&agreement_id="+contract["id"]).json(),refund)
 
 
+    def test_zz_platform_expense_journal(self):
+        path="/v1/platform/qa-platform-expenses"
+        entry={"event_id":str(uuid.uuid4()),"kind":"EXPENSE","amount":"125.50","description":"Synthetic expense CI"}
+        self.assertEqual(self.get(path,who="owner-a").status_code,403)
+        self.assertEqual(self.post(path,entry,who="owner-a").status_code,403)
+        self.assertEqual(self.post(path,{**entry,"amount":"0"}).status_code,422)
+        first=self.post(path,entry)
+        self.assertEqual(first.status_code,201,first.text)
+        self.assertEqual(self.post(path,entry).json(),first.json())
+        self.assertEqual(self.post(path,{**entry,"amount":"125.51"}).status_code,409)
+        rev={"event_id":str(uuid.uuid4()),"kind":"REVERSAL","amount":"125.50","description":"Synthetic reversal CI","reverses_event_id":entry["event_id"]}
+        self.assertEqual(self.post(path,{**rev,"amount":"125.51"}).status_code,422)
+        r=self.post(path,rev)
+        self.assertEqual(r.status_code,201,r.text)
+        self.assertEqual(self.post(path,{**rev,"event_id":str(uuid.uuid4())}).status_code,409)
+        result=self.get(path).json()
+        self.assertEqual(result["expenses"],"125.50")
+        self.assertEqual(result["reversals"],"125.50")
+        self.assertEqual(result["net_expenses"],"0.00")
+        self.assertEqual(result["simulated_cash_after_expenses"],result["net_simulated_cash"])
+        self.assertIsNone(result["actual_profit"])
+        self.assertFalse(result["payments_enabled"])
+        self.assertFalse(result["payouts_enabled"])
+
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
