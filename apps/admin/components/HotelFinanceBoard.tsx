@@ -200,6 +200,13 @@ type FinanceResponse = {
     supplier_documents: {
       gross_obligations_kgs: string;
       manual_settlements_kgs: string;
+      recent_settlements?: Array<{
+        id: string;
+        amount_kgs: string;
+        paid_on: string;
+        supplier_name: string;
+        document_reference: string;
+      }>;
       credit_notes_kgs: string;
       outstanding_payables_kgs: string;
       return_stock_carrying_cost_kgs: string;
@@ -725,6 +732,16 @@ export default function HotelFinanceBoard() {
               <div><span>Неоплаченная задолженность</span><strong>{exactSom(data.owner_supplier_stock_snapshot.supplier_documents.outstanding_payables_kgs)}</strong></div>
               <div><span>Разница кредита и стоимости возврата</span><strong>{exactSom(data.owner_supplier_stock_snapshot.supplier_documents.return_credit_minus_stock_cost_kgs)}</strong></div>
             </div>
+            {!!data.owner_supplier_stock_snapshot.supplier_documents.recent_settlements?.length && <>
+              <h3>Последние оплаты поставщикам</h3>
+              <ul>
+                {data.owner_supplier_stock_snapshot.supplier_documents.recent_settlements.map((payment) => (
+                  <li key={payment.id}>
+                    {payment.paid_on} · {payment.supplier_name} · {payment.document_reference} · {exactSom(payment.amount_kgs)}
+                  </li>
+                ))}
+              </ul>
+            </>}
             <p className="finance-footnote">
               Прибыль не рассчитана. Сначала нужна сверка признанной выручки,
               хозяйственных расходов и корректировок себестоимости.

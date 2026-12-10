@@ -29,7 +29,7 @@ const pinned = {
   'owner_cash_reconciliation.py': 'd35423df92c85d30c2a0023e76e01b373d6c9016',
   'owner_expenses.py': '7a6835a7e7a5d0926d0a1f36d5dcb41f291d0ea2',
   'owner_kitchen_management.py': '2fb4df2ee07b69498417feba200c660461050f0e',
-  'owner_kitchen_reconciliation.py': 'cf1a944b5b88ce10347dac5bb33fc7681a94885f',
+  'owner_kitchen_reconciliation.py': '3730a87ee12ff4b724af1b76fbe43eb164a85f5f',
   'owner_accrual_readiness.py': 'a6484821beaae10aa3f3de3bbf5011e38389872f',
   'owner_revenue_source_journal.py': 'a748840fcce9904dbb4e52fe20c9ff6163bd9375',
   'owner_revenue_corrections.py': '10f52e7f916598620c73fa2d3a61f08bed435aaa',
