@@ -9,6 +9,9 @@ test('GET allowlist is narrowly scoped to read-only FLEX routes',()=>{
  const empty=new URLSearchParams();
  assert.equal(testRouteAllowed('/v1/me',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels',empty),'core');
+ assert.equal(testRouteAllowed('/v1/hotels',new URLSearchParams('offset=100')),'core');
+ for(const q of ['offset=-1','offset=1000001','offset=1&offset=2','offset=1&hotel_id=any'])
+   assert.equal(testRouteAllowed('/v1/hotels',new URLSearchParams(q)),null);
  assert.equal(testRouteAllowed('/v1/catalog',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels/123e4567-e89b-12d3-a456-426614174000/subscription',empty),'core');
  assert.equal(testRouteAllowed('/v1/hotels/123e4567-e89b-12d3-a456-426614174000/invoices',empty),'core');
@@ -322,4 +325,477 @@ test('shared template proxy accepts only a source package and a validated refere
  assert.equal(testValidateCatalogAdminAction('template',{package_id:'invalid'}),null);
  assert.equal(testRouteAllowed('/v1/platform/tariff-templates',new URLSearchParams()),'catalog_admin');
  assert.equal(testRouteAllowed('/v1/platform/tariff-templates',new URLSearchParams('hotel_id='+id)),null);
+});
+
+
+test('legacy admin catalog history remains visible with every editor disabled',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const server=readFileSync(new URL('../server.mjs',import.meta.url),'utf8');
+ const extract=(start,end)=>{
+   const a=src.indexOf(start),b=src.indexOf(end,a+1);
+   assert.ok(a>=0&&b>a);
+   return src.slice(a,b).trim();
+ };
+ const requests=[];
+ const context={
+   state:{lang:'en',me:{role:'SUPER_ADMIN'},status:{qa_catalog_read_only_enabled:true,qa_catalog_admin_enabled:false},priceSku:'PMS'},
+   safe:String,t:String,heading:()=>'',toolbar:()=>'',metric:()=>'',empty:()=>'',info:()=>'',money:String,
+   table:(_headers,rows)=>rows.join(''),
+   api:async path=>{
+     requests.push(path);
+     if(path==='/v1/platform/catalog')return [{sku:'PMS',name:'PMS',status:'AVAILABLE',current_price:{monthly_price:'5000',currency:'KGS'},latest_price:{monthly_price:'6000',currency:'KGS'}}];
+     if(path==='/v1/platform/catalog/skus/PMS/versions')return {versions:[{version:1,monthly_price:'5000',currency:'KGS',valid_from:'2026-11-01',valid_to:null}]};
+     throw Error('unexpected request '+path);
+   }
+ };
+ context.commercialStatusLabel=vm.runInNewContext('('+extract('function commercialStatusLabel(code){','function packageKindLabel(kind){')+')',context);
+ context.adminCatalogButtons=vm.runInNewContext('('+extract('function adminCatalogButtons(){','function skuForm(){')+')',context);
+ const catalog=vm.runInNewContext('('+extract('async function catalog(){','function earningsSummary(')+')',context);
+ const versions=vm.runInNewContext('('+extract('async function versionsPage(){','function dateValue(')+')',context);
+ const html=await catalog();
+ assert.match(html,/data-sku-versions="PMS"/);
+ assert.match(html,/5000/);
+ assert.match(html,/6000/);
+ assert.match(html,/>Available<\/span>/);
+ assert.equal(context.commercialStatusLabel('PLANNED'),'Planned');
+ assert.equal(context.commercialStatusLabel('NON_ISSUABLE'),'Preview, not payable');
+ context.state.lang='ru';assert.equal(context.commercialStatusLabel('AVAILABLE'),'Доступен');
+ context.state.lang='kg';assert.equal(context.commercialStatusLabel('AVAILABLE'),'Жеткиликтүү');
+ context.state.lang='en';
+ assert.doesNotMatch(html,/data-sku-price|catalog-new/);
+ assert.match(await versions(),/5000/);
+ assert.deepEqual(requests,['/v1/platform/catalog','/v1/platform/catalog/skus/PMS/versions']);
+ assert.match(server,/qa_catalog_read_only_enabled:configured&&qaEnvironment/);
+ assert.match(server,/if\(target==='catalog_admin'&&!qaCatalogAdmin&&!readOnlyCatalog\)/);
+ assert.match(server,/target==='catalog_admin'&&qaCatalogAdmin\?catalogAdminApiOrigin:apiOrigin/);
+});
+
+test('canonical recovery retains three locales, clears URL token and first login bypasses enrollment in password mode',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const enroll=readFileSync(new URL('../public/enroll.js',import.meta.url),'utf8');
+ const match=src.match(/const recoveryCopy=(\{[^\n]+\});/);
+ assert.ok(match);
+ const copy=JSON.parse(match[1]),keys=Object.keys(copy.ru).sort();
+ for(const lang of ['ru','kg','en']){
+   assert.deepEqual(Object.keys(copy[lang]).sort(),keys);
+   for(const value of Object.values(copy[lang]))assert.ok(typeof value==='string'&&value.length>2);
+ }
+ assert.match(src,/if\(recoveryToken\)history\.replaceState\(null,'',location\.pathname\+location\.search\)/);
+ assert.match(src,/identityRequest\('reset-password'/);
+ assert.match(src,/autocomplete="new-password"/);
+ const success=enroll.indexOf('if(session.platform_session)'),totp=enroll.indexOf("post('two-factor/enable'");
+ assert.ok(success>=0&&totp>success);
+ assert.match(enroll.slice(success,totp),/location\.replace\('\/'\);return;/);
+});
+
+
+test('all local Console responses preserve the security header contract',async()=>{
+ const server=createServer(handler);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key.toLowerCase(),x.value]));
+ try{
+  for(const [path,method,status] of [
+   ['/', 'GET',200],['/app.js','GET',200],['/styles.css','GET',200],
+   ['/enroll','GET',200],['/enroll.js','GET',200],['/api/status','GET',200],
+   ['/api/session','GET',401],['/api/data/v1/hotels','GET',503],
+   ['/api/identity/get-session','GET',503],['/api/auth/logout','GET',302],
+   ['/prototype.html','GET',404],['/api/data/v1/hotels','POST',405],
+   ['/api/actions/hotels','POST',503]
+  ]){
+   const response=await fetch(base+path,{method,redirect:'manual'});
+   assert.equal(response.status,status,path);
+   for(const key of ['x-content-type-options','x-frame-options','referrer-policy','permissions-policy','cross-origin-resource-policy','content-security-policy']){
+    assert.equal(response.headers.get(key),expected[key],path+' '+key);
+   }
+   assert.ok(response.headers.get('cache-control')?.includes('no-store'),path+' no-store');
+   assert.ok(response.headers.get('cache-control')?.includes('private'),path+' private');
+   assert.equal(response.headers.get('pragma'),'no-cache',path);
+   assert.equal(response.headers.get('strict-transport-security'),null,'No HSTS for HTTP loopback');
+   await response.arrayBuffer();
+  }
+ }finally{await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));}
+});
+
+test('HTTPS header policy matches the Vercel configuration, without broadening HSTS to other domains',async()=>{
+ const {consoleSecurityHeaders}=await import('../auth/identity-gate.mjs');
+ const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const expected=Object.fromEntries(config.headers[0].headers.map(x=>[x.key,x.value]));
+ const actual=consoleSecurityHeaders('https://flex.example.invalid');
+ for(const [key,value] of Object.entries(expected)){
+  if(key==='Cache-Control'){
+   assert.deepEqual(actual[key].split(',').map(x=>x.trim()).sort(),value.split(',').map(x=>x.trim()).sort());
+  }else assert.equal(actual[key],value,key);
+ }
+ assert.equal(consoleSecurityHeaders('http://127.0.0.1:3407')['Strict-Transport-Security'],undefined);
+ assert.equal(actual['Strict-Transport-Security'],'max-age=31536000');
+});
+
+test('SUPER_ADMIN hotel registry loads all pages and fails closed on duplicate rows',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('async function loadHotelRegistry(){'),src.indexOf('async function exportVisible(){'));
+ const records=Array.from({length:205},(_,i)=>({id:String(i),status:i%2?'ACTIVE':'PENDING'}));
+ const requests=[];
+ const context={t:String,api:async path=>{requests.push(path);const offset=Number(path.split('offset=')[1]||0);return records.slice(offset,offset+100);}};
+ const load=vm.runInNewContext('('+code.trim()+')',context);
+ const result=await load();
+ assert.equal(result.length,205);
+ assert.equal(result[204].id,'204');
+ assert.deepEqual(requests,['/v1/hotels','/v1/hotels?offset=100','/v1/hotels?offset=200']);
+ context.api=async()=>records.slice(0,100);
+ await assert.rejects(load(),/error/);
+});
+
+test('agent assignment is bound to its original hotel and ignores stale submits',async()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const fragment=source.slice(source.indexOf('async function saveAgentAssignment(form){'),source.indexOf('function employmentLabels(){'));
+ const state={hotelId:'A',me:{role:'SUPER_ADMIN',subject_id:'admin-1'}},button={disabled:false},status={textContent:''},requests=[];
+ const form={dataset:{hotel:'A'},isConnected:true,querySelector:s=>s==='button'?button:status};
+ let renders=0,mode='valid';
+ const context={state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class {get(k){return {agent_id:'agent',expected_revision:'1',action:'ASSIGN'}[k];}},saveQaCatalogAction:async(k,v)=>{
+  requests.push([k,v]);
+  const result={hotel_id:'A',agent_id:'agent',revision:2,action:'ASSIGN',payments_enabled:false,payouts_enabled:false};
+  if(mode==='foreign')result.agent_id='other';
+  if(mode==='hotel')state.hotelId='B';
+  if(mode==='subject')state.me.subject_id='admin-2';
+  return result;
+ },render:async()=>{renders++;}};
+ const save=vm.runInNewContext('('+fragment.trim()+')',context);
+ state.hotelId='B';await save(form);assert.equal(requests.length,0);assert.equal(status.textContent,'scope');
+ state.hotelId='A';state.me.role='HOTEL_OWNER';await save(form);assert.equal(requests.length,0);
+ state.me.role='SUPER_ADMIN';delete state.me.subject_id;await save(form);assert.equal(requests.length,0);
+ state.me.subject_id='admin-1';await save(form);assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(renders,1);
+ mode='foreign';status.textContent='';await save(form);assert.equal(requests.length,2);assert.equal(status.textContent,'scope');assert.equal(renders,1);
+ mode='hotel';await save(form);assert.equal(requests.length,3);assert.equal(renders,1);assert.equal(button.disabled,true);
+ state.hotelId='A';await save(form);assert.equal(requests.length,3);
+ // A new render replaces the old disabled form.
+ button.disabled=false;mode='subject';await save(form);assert.equal(requests.length,4);assert.equal(renders,1);assert.equal(button.disabled,true);
+ state.me.subject_id='admin-1';await save(form);assert.equal(requests.length,4);
+});
+
+test('agent portfolio retains released earnings and distinguishes no period entries',()=>{
+ const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('function agentPortfolioRows(r){'),source.indexOf('function agentPortfolioLabels(){'));
+ const rows=vm.runInNewContext('('+code.trim()+')')({qa_assignments:[{hotel_id:'A',display_name:'Alpha',status:'ACTIVE',assigned_at:'2026-12-01'},{hotel_id:'B',display_name:'Beta',status:'PENDING'}],agent_hotel_earnings:[{hotel_id:'A',display_name:'Alpha',gross:'10.00',reversed:'2.00',net:'8.00',events:2},{hotel_id:'C',display_name:'Gamma',gross:'5.00',reversed:'5.00',net:'0.00',events:2}]});
+ assert.equal(rows.length,3);
+ assert.equal(rows[0].hotel_id,'A');assert.equal(rows[0].net,'8.00');assert.equal(rows[0].current,true);
+ assert.equal(rows[1].hotel_id,'B');assert.equal(rows[1].net,null);assert.equal(rows[1].events,0);
+ assert.equal(rows[2].hotel_id,'C');assert.equal(rows[2].net,'0.00');assert.equal(rows[2].current,false);
+ assert.match(source,/report\.period,x\.hotel_id/);
+ assert.match(source,/x\.net\?\?''/);
+});
+
+test('partner journal shows remaining reversible amounts with exact cents',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function partnerAmountCents(value,aggregate=false){'),src.indexOf('function partnerFinanceValidationLabels(){'));
+ const {calc,format,parse}=vm.runInNewContext(code+';({calc:partnerJournalAmounts,format:partnerCentsText,parse:partnerAmountCents})');
+ assert.equal(parse('999999999999990.00'),null);
+ assert.equal(format(parse('999999999999990.00',true)),'999999999999990.00');
+ const events=[{revision:1,action:'ACCRUAL',amount:'100.00'},{revision:2,action:'ACCRUAL',amount:'30.00'},{revision:3,action:'REVERSAL',source_revision:1,amount:'100.00'},{revision:4,action:'REVERSAL',source_revision:2,amount:'10.00'},{revision:5,action:'TEST_PAYOUT',amount:'20.00'}];
+ const r=calc(events);
+ assert.equal(r.sources.length,1);assert.equal(r.sources[0][0],2);assert.equal(format(r.sources[0][1]),'20.00');assert.equal(format(r.balance),'0.00');
+ assert.throws(()=>calc([...events,{revision:6,action:'REVERSAL',source_revision:1,amount:'0.01'}]),/INVALID_PARTNER_JOURNAL/);
+ assert.equal(format(calc([...events,{revision:6,action:'REVERSAL',source_revision:2,amount:'5.01'}]).balance),'-5.01');
+ assert.equal(format(calc(Array.from({length:1000},(_,i)=>({revision:i+1,action:'ACCRUAL',amount:'999999999999.99'}))).gross),'999999999999990.00');
+ const status=src.slice(src.indexOf('function partnerDocumentState('),src.indexOf('function partnerProposalTable('));
+ const state=vm.runInNewContext('('+status.trim()+')');
+ assert.equal(state([],'a'),'draft');
+ assert.equal(state([{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'}],'a'),'recorded');
+ assert.equal(state([{proposal_id:'a',revision:2,action:'END'},{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'},{proposal_id:'b',revision:3,action:'RECORD_DOCUMENT'}],'a'),'ended');
+});
+
+test('investor journal permits only current contributions and completed-month operations',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function investorMonth('),src.indexOf('function investorJournalPanel('));
+ const next=vm.runInNewContext(code+';investorNextEvent');
+ const i=[{id:'i',status:'ACTIVE'}],draft={id:'a',investor_id:'i',revision:1,principal:'150000.00',test_journal:{received:'0.00',revision:0}};
+ assert.equal(next(draft,[draft],i,'2026-12').action,'TEST_CONTRIBUTION');
+ assert.equal(next(draft,[draft,{...draft,id:'b',revision:2}],i,'2026-12'),null);
+ assert.equal(next(draft,[draft],[{id:'i',status:'DISABLED'}],'2026-12'),null);
+ const funded={...draft,test_journal:{received:'150000.00',revision:1,months:[],events:[{action:'TEST_CONTRIBUTION',created_at:'2026-11-30T20:00:00Z'}]}};
+ assert.equal(next(funded,[funded],i,'2026-12'),null);
+ assert.equal(next(funded,[funded],i,'2027-01').min,'2026-12');
+ funded.test_journal.months=[{month:'2026-12-01',available:'50.00'}];
+ assert.equal(next(funded,[funded],i,'2027-01').action,'TEST_PAYOUT');
+ assert.equal(next(funded,[funded],i,'2027-01').max,'2026-12');
+ funded.test_journal.months=[{month:'2026-12-01',available:'0.00'}];
+ funded.test_journal.bonus_end_exclusive='2027-01-01';
+ assert.equal(next(funded,[funded],i,'2027-02'),null);
+});
+
+test('commercial cross-cabinet operations preserve original hotel and authorized role',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('async function submitCustomerOperation('),src.indexOf('function simulationLabels('));
+ const state={hotelId:'A',me:{role:'SUPER_ADMIN',subject_id:'admin-A'}},button={disabled:false},status={textContent:''},requests=[];
+ const form={dataset:{hotelId:'A'},isConnected:true,querySelector:s=>s==='button[type=submit]'?button:status};
+ const digest='a'.repeat(64);let renders=0,mode='switchHotel';
+ const save=vm.runInNewContext('('+code.trim()+')',{state,contractBalancesLabels:()=>({scope:'scope'}),FormData:class extends Map{constructor(){super([['agreement_id','offer-A'],['terms_digest',digest],['acknowledged','on']]);}},saveQaCatalogAction:async(k,p)=>{requests.push([k,p]);if(mode==='switchHotel')state.hotelId='B';if(mode==='switchSubject')state.me.subject_id='owner-B';return {hotel_id:'A',agreement_id:'offer-A',terms_digest:mode==='wrongDigest'?'b'.repeat(64):digest,state:'CUSTOMER_ACCEPTED',subscription_activated:false,client_signed:false,payments_enabled:false};},render:async()=>{renders++;}});
+ for(const kind of ['agreement-drafts','agreement-internal-approvals','documented-acceptances','invoice-previews','synthetic-activations','customer-profile','customer-agreement-acceptances']){
+  state.hotelId='B';await save(form,kind);assert.equal(requests.length,0);
+ }
+ state.hotelId='A';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,0);
+ state.me.role='HOTEL_OWNER';state.me.subject_id='owner-A';await save(form,'documented-acceptances');assert.equal(requests.length,0);
+ await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);assert.equal(requests[0][1].hotel_id,'A');assert.equal(requests[0][1].acknowledged,true);assert.equal(renders,0);assert.equal(button.disabled,true);
+ state.hotelId='A';state.me.role='SUPER_ADMIN';button.disabled=true;await save(form,'invoice-previews');assert.equal(requests.length,1);
+ state.me.role='HOTEL_OWNER';state.me.subject_id=null;button.disabled=false;await save(form,'customer-agreement-acceptances');assert.equal(requests.length,1);
+ state.me.subject_id='owner-A';mode='wrongDigest';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,2);assert.equal(renders,0);assert.equal(status.textContent,'scope');assert.equal(button.disabled,false);
+ mode='switchSubject';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,3);assert.equal(renders,0);assert.equal(button.disabled,true);
+ state.me.subject_id='owner-A';button.disabled=false;mode='valid';await save(form,'customer-agreement-acceptances');assert.equal(requests.length,4);assert.equal(renders,1);assert.equal(button.disabled,false);
+});
+
+test('FLEX UI retains safe preferences and consistent QA labels in all three locales',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const fragment=src.slice(src.indexOf('function savedUiChoice('),src.indexOf('const state={'));
+ const choice=vm.runInNewContext('('+fragment.trim()+')');
+ assert.equal(choice('kg',['ru','kg','en'],'ru'),'kg');
+ assert.equal(choice('invalid',['ru','kg','en'],'ru'),'ru');
+ assert.equal(choice(null,['dark','light'],'dark'),'dark');
+ for(const text of ['Среда QA','QA чөйрөсү','QA environment'])assert.ok(src.includes(text));
+ assert.match(src,/aria-current="\x27\+\(activeView===id/);
+ assert.match(src,/aria-pressed/);
+ const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+ assert.match(css,/body\.light\{color-scheme:light\}/);
+ assert.match(css,/\.table td\{vertical-align:top;white-space:normal;overflow-wrap:anywhere\}/);
+});
+
+test('partner contract actions and proposal revision reflect the loaded commercial snapshot',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const status=src.slice(src.indexOf('function partnerDocumentState('),src.indexOf('function partnerProposalTable('));
+ const code=src.slice(src.indexOf('function partnerContractAvailability('),src.indexOf('function partnerContractPanel('));
+ const {available,revision}=vm.runInNewContext(status+code+';({available:partnerContractAvailability,revision:partnerProposalRevision})');
+ const a={id:'a',partner_subject_id:'p',hotel_id:'h',revision:1},b={...a,id:'b',revision:2},c={...a,id:'c',hotel_id:'other',revision:3};
+ const r={partners:[{subject_id:'p',active:true}],proposals:[a,b,c],contract_events:[{proposal_id:'a',revision:1,action:'RECORD_DOCUMENT'}]};
+ assert.equal(available(r,a),'END');assert.equal(available(r,b),'existing');assert.equal(available(r,c),'RECORD_DOCUMENT');
+ r.partners[0].active=false;assert.equal(available(r,a),'inactive');assert.equal(available(r,b),'inactive');
+ r.partners[0].active=true;r.contract_events.push({proposal_id:'a',revision:2,action:'END'});
+ assert.equal(available(r,a),'ended');assert.equal(available(r,b),'RECORD_DOCUMENT');
+ assert.equal(revision(r.proposals,'p','h'),2);assert.equal(revision(r.proposals,'p','other'),3);assert.equal(revision(r.proposals,'q','h'),0);
+ const save=src.slice(src.indexOf('async function savePartnerProposal('),src.indexOf('async function partner(){'));
+ assert.doesNotMatch(save,/await api\(/);
+ assert.match(save,/expected_revision:revision/);
+});
+
+test('investor plan choices preserve funded history and reserve hotels only from current versions',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function investorPlanChoices('),src.indexOf('async function investorPlanAdminPanel('));
+ const {choices,refresh}=vm.runInNewContext(code+';({choices:investorPlanChoices,refresh:refreshInvestorPlanHotels})',{state:{lang:'en'}});
+ const plan=(id,revision,hotels,received=0)=>({investor_id:id,revision,hotels:hotels.map(h=>({hotel_id:h})),test_journal:{received}});
+ const r={investors:[{id:'A',status:'ACTIVE'},{id:'B',status:'ACTIVE'},{id:'C',status:'INACTIVE'},{id:'D',status:'ACTIVE'}],plans:[plan('A',1,['old'],150000),plan('A',2,['one']),plan('B',1,['two']),plan('B',2,['three']),plan('C',1,['four'])]};
+ const x=choices(r);assert.equal(x.eligible.map(i=>i.id+':'+i.revision).join(','),'B:2,D:0');assert.equal(x.reserved.get('one'),'A');assert.equal(x.reserved.get('three'),'B');assert.equal(x.reserved.get('four'),'C');assert.equal(x.reserved.has('old'),false);assert.equal(x.reserved.has('two'),false);
+ const boxes=[{value:'one',dataset:{reservedBy:'A'},checked:true},{value:'three',dataset:{reservedBy:'B'},checked:true},{value:'free',dataset:{reservedBy:''},checked:true}].map(x=>({...x,closest:()=>({})}));
+ const form={elements:{investor_id:{value:'B'}},querySelectorAll:()=>boxes};refresh(form);assert.equal(boxes[0].disabled,true);assert.equal(boxes[0].checked,false);assert.equal(boxes[1].disabled,false);assert.equal(boxes[2].disabled,false);form.elements.investor_id.value='D';refresh(form);assert.equal(boxes[1].disabled,true);assert.equal(boxes[1].checked,false);assert.equal(boxes[2].checked,true);
+});
+
+test('subscription lifecycle uses explicit transitions and Bishkek future grace dates',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const helpers=src.slice(src.indexOf('function lifecycleActions('),src.indexOf('function lifecycleControl('));
+ const save=src.slice(src.indexOf('async function saveLifecycle('),src.indexOf('function subscriptionLifecycleCell('));
+ const state={hotelId:'h',me:{role:'SUPER_ADMIN'},lang:'en'},calls=[],button={disabled:false},status={textContent:''};
+ let rendered=0,values={action:'SUSPEND',reason:'  required  '};
+ const form={isConnected:true,dataset:{hotel:'h',agreement:'a',revision:'1',lifecycle:'NORMAL'},querySelector:s=>s==='button'?button:status};
+ const ctx={state,Intl,Date,FormData:class{get(k){return values[k];}},saveQaCatalogAction:async(name,payload)=>{calls.push({name,payload});state.hotelId='other';},render:async()=>{rendered++;}};
+ const {actions,tomorrow,submit}=vm.runInNewContext(helpers+save+';({actions:lifecycleActions,tomorrow:lifecycleTomorrow,submit:saveLifecycle})',ctx);
+ assert.equal(tomorrow(new Date('2026-12-07T17:59:00Z')),'2026-12-08');
+ assert.equal(tomorrow(new Date('2026-12-07T18:00:00Z')),'2026-12-09');
+ assert.equal(actions('UNKNOWN').length,0);assert.equal(actions('CANCELLED').length,0);assert.equal(actions('SUSPENDED').join(','),'RESUME,CANCEL');
+ form.isConnected=false;await submit(form);form.isConnected=true;state.me.role='HOTEL_OWNER';await submit(form);state.me.role='SUPER_ADMIN';button.disabled=true;await submit(form);button.disabled=false;assert.equal(calls.length,0);
+ values={action:'GRACE',reason:'reason',grace_end_exclusive:'2000-01-01'};await submit(form);assert.equal(calls.length,0);assert.ok(status.textContent);
+ values={action:'RESUME',reason:'reason'};await submit(form);assert.equal(calls.length,0);
+ values={action:'SUSPEND',reason:'  required  '};await submit(form);assert.equal(calls.length,1);assert.equal(calls[0].payload.hotel_id,'h');assert.equal(calls[0].payload.reason,'required');assert.equal(calls[0].payload.grace_end_exclusive,null);assert.equal(rendered,0);
+});
+
+test('profile forms use shared responsive layout and theme controls maintain readable contrast',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('const profileCopy='),src.indexOf('async function saveProfile('));
+ const state={lang:'ru',me:{role:'HOTEL_OWNER'}};
+ const profile=vm.runInNewContext(code+';profile',{state,identitySession:async()=>({user:{name:'QA Example',email:'qa@example.invalid'}}),heading:x=>x,info:x=>x,safe:String});
+ for(const lang of ['ru','kg','en']){
+  state.lang=lang;const html=await profile();
+  assert.match(html,/id="flex-profile-form" class="admin-form"/);
+  assert.match(html,/id="profile-email" class="admin-form"/);
+  assert.match(html,/id="profile-password" class="admin-form spacing-top"/);
+  assert.equal((html.match(/class="outline" type="submit"/g)||[]).length,2);
+  assert.doesNotMatch(html,/undefined/);
+ }
+ const lum=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0);
+ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+ assert.match(css,/button\.primary\{background:linear-gradient\(135deg,var\(--cyan\),#0f9b8f\)/);
+ assert.match(css,/body\.light button\.primary\{background:linear-gradient\(135deg,#0f766e,#115e59\);color:#fff\}/);
+ assert.match(css,/body\.light \.period button\.active\{color:#fff\}/);
+ for(const [fg,bg] of [['0b1f2a','14b8a6'],['0b1f2a','0f9b8f'],['ffffff','0f766e'],['ffffff','115e59']])assert.ok(contrast(fg,bg)>=4.5,fg+'/'+bg);
+ assert.doesNotMatch(css,/\.identity-card \.primary[^{}]*\{[^}]*color:#fff/);
+});
+
+test('financial QA freeze and provenance are explicit and localized in every financial cabinet',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const state={lang:'ru'};
+ const code=src.slice(src.indexOf('function frozenFinanceBadge('),src.indexOf('function billingHold('));
+ const {badge,provenance}=vm.runInNewContext(code+';({badge:frozenFinanceBadge,provenance:qaFinancialProvenance})',{state,safe:String,t:k=>({ru:{frozen:'Заморожено',footerFrozen:'Платежи отключены'},kg:{frozen:'Тоңдурулган',footerFrozen:'Төлөмдөр өчүрүлгөн'},en:{frozen:'Frozen',footerFrozen:'Payments disabled'}})[state.lang][k]});
+ const translations=new Set();
+ for(const lang of ['ru','kg','en']){
+  state.lang=lang;assert.match(badge(),/class="financial-freeze"/);assert.match(badge(),/class="frozen-badge"/);assert.doesNotMatch(badge(),/undefined/);
+  const message=provenance('QA_ONLY_NOT_BANK_RECONCILED');translations.add(message);
+  assert.doesNotMatch(message,/QA_ONLY_NOT_BANK_RECONCILED/);
+  assert.notEqual(provenance('QA_ONLY'),message);
+  assert.notEqual(provenance('unknown'),message);
+ }
+ assert.equal(translations.size,3);
+ for(const name of ['billingHold','obligations','earnings','partner']){
+  const i=src.indexOf('function '+name+'(');assert.ok(i>=0,name);
+  assert.match(src.slice(i,i+950),/frozenFinanceBadge\(\)/,name);
+ }
+ assert.match(src,/const invoicesInfo=[^\n]*frozenFinanceBadge\(\)/);
+});
+
+
+test('commercial document downloads are bound to the initiating administrator and view',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ for(const kind of ['agreement','invoice']){
+  const name=kind==='agreement'?'downloadAgreementTerms':'downloadInvoicePreview';
+  const code=extract('documentDownloadScope')+'\nasync '+extract(name);
+  for(const scenario of ['valid','subject','role','principal','hotel','view','tab','serial','language','document','previewHotel','detached','missingSubject','duplicate','error','staleError']){
+   const state={me:{role:'SUPER_ADMIN',subject_id:'admin-A'},view:'hotel',hotelId:'hotel-A',hotelTab:'history',serial:1,lang:'en'};
+   const button={dataset:kind==='agreement'?{agreementDocument:'agreement-A'}:{invoicePreview:'preview-A',previewHotel:'hotel-A'},isConnected:true,disabled:false};
+   const agreement={id:'agreement-A',hotel_id:'hotel-A',source_offer_id:'offer-A',state:'DRAFT',terms:{source_offer_id:'offer-A',currency:'KGS',items:[],package_kind:'BASE'},terms_digest:'a'.repeat(64)};
+   const preview={id:'preview-A',hotel_id:'hotel-A',agreement_version_id:'agreement-A',status:'NON_ISSUABLE',quote_sha256:'a'.repeat(64),currency:'KGS'};
+   let resolve,reject,requests=0,downloads=0,errors=0;
+   const ctx={state,api:()=>{requests++;return new Promise((yes,no)=>{resolve=yes;reject=no;})},invoiceDocumentLabels:()=>({error:'invalid'}),agreementDocumentLabels:()=>({error:'invalid'}),agreementDocumentHtml:()=>'<html>document</html>',safe:String,t:String,Blob:class{},URL:{createObjectURL:()=> 'blob:document',revokeObjectURL(){}},document:{createElement:()=>({click(){downloads++},remove(){}}),body:{append(){}}},setTimeout:()=>{},main:{insertAdjacentHTML(){errors++}},info:String};
+   const handler=vm.runInNewContext(code+'\n'+name,ctx);
+   if(scenario==='missingSubject')state.me.subject_id='';
+   const task=handler(button);
+   if(scenario==='missingSubject'){await task;assert.equal(requests,0);continue;}
+   if(scenario==='subject')state.me.subject_id='admin-B';
+   if(scenario==='role')state.me.role='HOTEL_OWNER';
+   if(scenario==='principal')state.me={...state.me};
+   if(scenario==='hotel')state.hotelId='hotel-B';
+   if(scenario==='view')state.view='overview';
+   if(scenario==='tab')state.hotelTab='finance';
+   if(scenario==='serial')state.serial++;
+   if(scenario==='language')state.lang='ru';
+   if(scenario==='document')button.dataset[kind==='agreement'?'agreementDocument':'invoicePreview']='different';
+   if(scenario==='previewHotel')button.dataset.previewHotel='hotel-B';
+   if(scenario==='detached')button.isConnected=false;
+   if(scenario==='duplicate')await handler(button);
+   if(scenario==='staleError'){state.me={role:'SUPER_ADMIN',subject_id:'admin-B'};reject(Error('old response'));}
+   else if(scenario==='error')reject(Error('network'));
+   else resolve({agreements:[agreement],previews:[preview]});
+   await task;
+   assert.equal(requests,1,kind+' '+scenario);
+   const valid=['valid','duplicate'].includes(scenario);
+   assert.equal(downloads,valid?1:0,kind+' '+scenario);
+   assert.equal(errors,scenario==='error'?1:0,kind+' '+scenario);
+   assert.equal(button.disabled,!valid&&scenario!=='error',kind+' '+scenario);
+  }
+ }
+});
+
+
+test('all supported commercial statuses have localized labels in RU KG EN',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function commercialStatusLabel('),end=src.indexOf('function packageKindLabel(',start);
+ assert.ok(start>=0&&end>start);
+ const codes=["AVAILABLE","BETA","PLANNED","RETIRED","PENDING","ACTIVE","ARCHIVED","DRAFT","SIGNED","SUPERSEDED","NON_ISSUABLE","ISSUED","PARTIALLY_PAID","PAID","VOID","TRIAL","PAYMENT_DUE","GRACE","SUSPENDED","CANCELLED","GRANDFATHERED","OFF","SHADOW","ENFORCE","OVERDUE"];
+ for(const lang of ['ru','kg','en']){
+  const label=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state:{lang}});
+  for(const code of codes){assert.ok(label(code)&&label(code)!==code&&label(code)!==label('UNKNOWN'),lang+' '+code);}
+  assert.equal(label('__proto__'),label('UNKNOWN'));
+ }
+});
+
+
+test('approved commercial module codes have readable localized names without changing identifiers',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function commercialModuleLabel('),end=src.indexOf('function packageProposalTitle(',start);
+ assert.ok(start>=0&&end>start);
+ const expected={"BASE_PMS":["Базовая PMS","Базалык PMS","Base PMS"],"QR_ZONE":["QR-зона","QR аймагы","QR zone"],"SERVICES":["Услуги","Кызматтар","Services"],"MARINA_AI":["MARINA AI","MARINA AI","MARINA AI"],"STAFF_PRO":["Управление персоналом Pro","Кызматкерлерди башкаруу Pro","Staff management Pro"],"WAREHOUSE":["Склад","Кампа","Inventory"],"RESTAURANT":["Ресторан","Ресторан","Restaurant"],"FINANCE_PRO":["Финансы Pro","Каржы Pro","Finance Pro"],"MULTI_HOTEL":["Управление сетью гостиниц","Мейманканалар тармагын башкаруу","Multi-hotel management"],"WHATSAPP_AI":["WhatsApp AI","WhatsApp AI","WhatsApp AI"],"HOUSEKEEPING":["Уборка номеров","Бөлмөлөрдү тазалоо","Housekeeping"],"ANALYTICS_PRO":["Аналитика Pro","Аналитика Pro","Analytics Pro"],"CRM_MARKETING":["CRM и маркетинг","CRM жана маркетинг","CRM and marketing"],"TRAVEL_AGENCY":["Туристическое агентство","Туристтик агенттик","Travel agency"],"ONLINE_BOOKING":["Онлайн-бронирование","Онлайн брондоо","Online booking"]};
+ for(const [i,lang] of ['ru','kg','en'].entries()){
+  const label=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state:{lang}});
+  for(const [code,values] of Object.entries(expected))assert.equal(label(code),values[i],lang+' '+code);
+  assert.equal(label('CUSTOM_UNKNOWN'),'CUSTOM_UNKNOWN');assert.equal(label('__proto__'),'__proto__');
+ }
+});
+
+
+test('commercial package contents use policy membership and reject unknown or duplicate modules',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const policy={"monthly_packages":{"BASE":{"price":5000,"modules":[]},"BUSINESS":{"price":15000,"modules":["QR_ZONE","RESTAURANT"]},"PREMIUM":{"price":25000,"modules":["QR_ZONE","RESTAURANT","WHATSAPP_AI"]},"CUSTOM":{"base_price":5000,"modules":[]}},"module_monthly_prices":{"QR_ZONE":2000,"RESTAURANT":3000,"WHATSAPP_AI":5000}};
+ for(const lang of ['ru','kg','en']){
+  const render=vm.runInNewContext(['packageKindLabel','commercialModuleLabel','commercialPackageContents'].map(extract).join('\n')+'\ncommercialPackageContents',{state:{lang},safe:String,t:String,table:(headers,rows)=>headers.join('|')+rows.join(''),info:String});
+  const html=render(policy);assert.equal((html.match(/<tr>/g)||[]).length,4);assert.ok(html.includes('WhatsApp AI'));assert.ok(!html.includes('WHATSAPP_AI'));
+  for(const modules of [['QR_ZONE','QR_ZONE'],['UNKNOWN']])assert.throws(()=>render({...policy,monthly_packages:{...policy.monthly_packages,BASE:{modules}}}));
+ }
+});
+
+
+test('commercial offer add-ons exclude included modules on tariff changes and renewal',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function refreshCommercialExtras('),end=src.indexOf('async function commercialHotelOfferForm(',start);
+ assert.ok(start>=0&&end>start);
+ const refresh=vm.runInNewContext('('+src.slice(start,end).trim()+')',{});
+ const input=(includedIn,checked)=>{const label={textContent:''};return {checked,disabled:false,dataset:{includedIn:JSON.stringify(includedIn),includedLabel:'Included',extraPrice:'2 000 KGS'},closest:()=>({querySelector:()=>label}),label};};
+ const restaurant=input(['BUSINESS','PREMIUM'],true),ai=input(['PREMIUM'],true),multi=input([],true),boxes=[restaurant,ai,multi];
+ const form={elements:{package_kind:{value:'BASE'}},querySelectorAll:()=>boxes};
+ refresh(form);assert.ok(boxes.every(x=>x.checked&&!x.disabled));
+ form.elements.package_kind.value='BUSINESS';refresh(form);assert.equal(restaurant.checked,false);assert.equal(restaurant.disabled,true);assert.equal(restaurant.label.textContent,'Included');assert.ok(ai.checked&&!ai.disabled&&multi.checked&&!multi.disabled);
+ form.elements.package_kind.value='PREMIUM';refresh(form);assert.ok(ai.disabled&&!ai.checked);assert.ok(restaurant.disabled&&!restaurant.checked);assert.ok(multi.checked&&!multi.disabled);
+ form.elements.package_kind.value='CUSTOM';refresh(form);assert.ok(boxes.every(x=>!x.disabled));assert.ok(!restaurant.checked&&!ai.checked&&multi.checked);assert.equal(restaurant.label.textContent,'2 000 KGS');
+ assert.match(src,/for\(const input of extras\)input\.checked=plan\.skus\.includes\(input\.value\);\s*refreshCommercialExtras\(form\);/);
+});
+
+
+test('owner contract modules distinguish included services and paid add-ons without claiming PMS activation',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const items=[{sku:'BASE_PMS',monthly_price:'5000.00',currency:'KGS'},{sku:'RESTAURANT',monthly_price:'0.00',currency:'KGS',included_in_package:true},{sku:'WHATSAPP_AI',monthly_price:'5000.00',currency:'KGS',included_in_package:false}];
+ for(const [lang,included,extra] of [['ru','Включён в тариф','Дополнительный модуль'],['kg','Тарифке кирет','Кошумча модуль'],['en','Included in package','Add-on']]){
+  const render=vm.runInNewContext(extract('commercialModuleLabel')+'\n'+extract('customerContractModules')+'\ncustomerContractModules',{state:{lang},safe:String,t:String,table:(headers,rows)=>headers.join('|')+rows.join(''),money:(x,c)=>x+' '+c,info:String,empty:String,contractBalancesLabels:()=>({scope:'scope'})});
+  const html=render(items);assert.equal((html.match(/<tr>/g)||[]).length,3);assert.ok(html.includes(included)&&html.includes(extra)&&html.includes('0.00 KGS')&&html.includes('WhatsApp AI'));assert.ok(!html.includes('WHATSAPP_AI'));
+  assert.throws(()=>render([...items,items[0]]));assert.throws(()=>render([{...items[0],currency:'USD'}]));assert.throws(()=>render([{...items[0],monthly_price:null}]));
+ }
+});
+
+
+test('owner invoice download scope is limited to the current granted hotel',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function documentDownloadScope('),end=src.indexOf('async function downloadInvoicePreview(',start);
+ assert.ok(start>=0&&end>start);
+ const state={me:{role:'HOTEL_OWNER',subject_id:'owner-A',hotels:['A']},hotelId:'A',view:'subscription',hotelTab:'finance',serial:1,lang:'ru'};
+ const scope=vm.runInNewContext('('+src.slice(start,end).trim()+')',{state});
+ const b={dataset:{invoicePreview:'p'},isConnected:true,disabled:false};
+ assert.equal(scope(b,'B','p','invoicePreview'),null);
+ assert.equal(scope(b,'A','p','agreementDocument'),null);
+ const current=scope(b,'A','p','invoicePreview');assert.ok(current&&current());
+ state.me.hotels=[];assert.equal(current(),false);
+ state.me.hotels=['A'];state.me.subject_id='owner-B';assert.equal(current(),false);
+});
+
+test('platform expense proxy permits only explicit QA requests',()=>{
+ const path='/v1/platform/qa-platform-expenses',id='123e4567-e89b-12d3-a456-426614174000';
+ assert.equal(testRouteAllowed(path,new URLSearchParams('period=month&offset=0')),'catalog_admin');
+ for(const q of ['period=year&offset=0','period=month&offset=-1','period=month&offset=1000001','period=month&offset=0&hotel_id=x','period=month&offset=0&offset=1','period=month'])assert.equal(testRouteAllowed(path,new URLSearchParams(q)),null);
+ const p={event_id:id,kind:'EXPENSE',amount:'125.50',description:' QA expense ',reverses_event_id:null};
+ assert.equal(testValidateCatalogAdminAction('qa-platform-expenses',p).description,'QA expense');
+ for(const bad of [{...p,amount:'0'},{...p,amount:'0.001'},{...p,kind:'PAYMENT'},{...p,reverses_event_id:id},{...p,kind:'REVERSAL',reverses_event_id:id},{...p,description:' '},{...p,actual:true}])assert.equal(testValidateCatalogAdminAction('qa-platform-expenses',bad),null);
+ assert.ok(testValidateCatalogAdminAction('qa-platform-expenses',{...p,kind:'REVERSAL',reverses_event_id:'123e4567-e89b-12d3-a456-426614174001'}));
+});
+test('platform expense summary reconciles exact cents and never claims profit',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const validate=vm.runInNewContext(extract('partnerAmountCents')+'\n'+extract('platformExpenseTotalsValid')+'\nplatformExpenseTotalsValid');
+ const r={mode:'SYNTHETIC_QA_ONLY',currency:'KGS',period:'month',offset:0,period_start:'2026-12-01',period_end:'2026-12-10',event_count:0,events:[],expenses:'100.25',reversals:'10.25',net_expenses:'90.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-40.00',actual_profit:null,actual_expenses:null,payments_enabled:false,payouts_enabled:false};
+ assert.equal(validate(r,'month',0),true);
+ for(const bad of [{...r,actual_profit:'0.00'},{...r,simulated_cash_after_expenses:'-39.99'},{...r,net_expenses:'91.00'},{...r,payments_enabled:true},{...r,event_count:1}])assert.equal(validate(bad,'month',0),false);
+});
+
+test('expense report preserves period-wide QA provenance and unknown actual profit',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function platformExpenseReport('),end=src.indexOf('\n}',start)+2;
+ assert.ok(start>=0&&end>start);
+ const report=vm.runInNewContext('('+src.slice(start,end)+')',{platformExpenseLabels:()=>({gross:'Expenses',reversed:'Reversed',net:'Net',cash:'Cash',balance:'Balance',profit:'Actual profit',unknown:'Unknown',amount:'Amount'}),t:String});
+ const r=report({period:'month',period_start:'2026-12-01',period_end:'2026-12-10',expenses:'100.00',reversals:'0.00',net_expenses:'100.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-50.00'},'admin');
+ assert.equal(r.subject,'admin');assert.equal(r.rows.length,6);assert.ok(r.rows.every(x=>x[0]==='QA_ONLY'&&x[7]==='QA_ONLY_NOT_BANK_RECONCILED'));assert.equal(r.rows[5][5],'Unknown');
 });

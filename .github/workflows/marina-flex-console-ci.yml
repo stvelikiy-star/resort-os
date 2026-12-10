@@ -54,7 +54,22 @@ jobs:
           FLEX_AUTH_SCHEMA_DRY_RUN: "true"
           BETTER_AUTH_SECRET: "github-ci-only-test-secret-not-for-deployment-123456789"
         run: |
-          npx --yes auth@1.7.27 generate --config auth/schema-config.mjs --output /tmp/flex-auth-schema.sql --yes
+          # Compile using the already lockfile-pinned Better Auth library; no CLI download or migration writes.
+          node --input-type=module <<'NODE'
+          import { writeFile } from 'node:fs/promises';
+          import { getMigrations } from 'better-auth/db/migration';
+          import { auth } from './auth/schema-config.mjs';
+          try {
+            const { compileMigrations } = await getMigrations(auth.options);
+            const sql = await compileMigrations();
+            if (typeof sql !== 'string' || !/CREATE TABLE/i.test(sql)) {
+              throw new Error('Expected non-empty isolated authentication schema');
+            }
+            await writeFile('/tmp/flex-auth-schema.sql', sql);
+          } finally {
+            await auth.options.database.end();
+          }
+          NODE
           test -s /tmp/flex-auth-schema.sql
           echo "FLEX_AUTH_SCHEMA_GENERATED"
           cat /tmp/flex-auth-schema.sql
