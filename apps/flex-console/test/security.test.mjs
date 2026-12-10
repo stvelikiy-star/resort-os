@@ -772,3 +772,21 @@ test('owner invoice download scope is limited to the current granted hotel',()=>
  state.me.hotels=[];assert.equal(current(),false);
  state.me.hotels=['A'];state.me.subject_id='owner-B';assert.equal(current(),false);
 });
+
+test('platform expense proxy permits only explicit QA requests',()=>{
+ const path='/v1/platform/qa-platform-expenses',id='123e4567-e89b-12d3-a456-426614174000';
+ assert.equal(testRouteAllowed(path,new URLSearchParams('period=month&offset=0')),'catalog_admin');
+ for(const q of ['period=year&offset=0','period=month&offset=-1','period=month&offset=1000001','period=month&offset=0&hotel_id=x','period=month&offset=0&offset=1','period=month'])assert.equal(testRouteAllowed(path,new URLSearchParams(q)),null);
+ const p={event_id:id,kind:'EXPENSE',amount:'125.50',description:' QA expense ',reverses_event_id:null};
+ assert.equal(testValidateCatalogAdminAction('qa-platform-expenses',p).description,'QA expense');
+ for(const bad of [{...p,amount:'0'},{...p,amount:'0.001'},{...p,kind:'PAYMENT'},{...p,reverses_event_id:id},{...p,kind:'REVERSAL',reverses_event_id:id},{...p,description:' '},{...p,actual:true}])assert.equal(testValidateCatalogAdminAction('qa-platform-expenses',bad),null);
+ assert.ok(testValidateCatalogAdminAction('qa-platform-expenses',{...p,kind:'REVERSAL',reverses_event_id:'123e4567-e89b-12d3-a456-426614174001'}));
+});
+test('platform expense summary reconciles exact cents and never claims profit',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const validate=vm.runInNewContext(extract('partnerAmountCents')+'\n'+extract('platformExpenseTotalsValid')+'\nplatformExpenseTotalsValid');
+ const r={mode:'SYNTHETIC_QA_ONLY',currency:'KGS',period:'month',offset:0,event_count:0,events:[],expenses:'100.25',reversals:'10.25',net_expenses:'90.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-40.00',actual_profit:null,actual_expenses:null,payments_enabled:false,payouts_enabled:false};
+ assert.equal(validate(r,'month',0),true);
+ for(const bad of [{...r,actual_profit:'0.00'},{...r,simulated_cash_after_expenses:'-39.99'},{...r,net_expenses:'91.00'},{...r,payments_enabled:true},{...r,event_count:1}])assert.equal(validate(bad,'month',0),false);
+});

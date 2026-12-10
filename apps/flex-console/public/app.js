@@ -817,6 +817,50 @@ async function exportAllHotelFinance(button){
  }catch(e){if(current())main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}
  finally{if(button.isConnected)button.disabled=false;}
 }
+
+function platformExpenseLabels(){
+ return ({ru:{title:'Расходы платформы · QA',note:'Только тестовые операции всех гостиниц за выбранный период. Остаток после расходов не является прибылью; реальные выплаты и платежи отключены.',expense:'Расход',reversal:'Сторно',description:'Назначение расхода / причина сторно',amount:'Сумма, сом',gross:'Расходы',reversed:'Сторно расходов',net:'Чистые тестовые расходы',cash:'Нетто тестовых поступлений',balance:'Тестовый остаток после расходов',profit:'Фактическая прибыль',unknown:'Не подтверждена',save:'Записать тестовый расход',reverse:'Сторнировать',confirm:'Подтвердить полное сторно тестового расхода?',invalid:'Проверьте сумму и назначение.',previous:'Назад',next:'Далее'},kg:{title:'Платформанын чыгымдары · QA',note:'Тандалган мезгилдеги бардык мейманканалардын сыноо операциялары гана. Чыгымдардан кийинки калдык пайда эмес; чыныгы төлөмдөр өчүрүлгөн.',expense:'Чыгым',reversal:'Кайтарым жазуу',description:'Чыгымдын максаты / жокко чыгаруунун себеби',amount:'Сумма, сом',gross:'Чыгымдар',reversed:'Жокко чыгарылган чыгымдар',net:'Таза сыноо чыгымдары',cash:'Таза сыноо түшүүлөрү',balance:'Чыгымдардан кийинки сыноо калдыгы',profit:'Чыныгы пайда',unknown:'Ырасталган жок',save:'Сыноо чыгымын жазуу',reverse:'Жокко чыгаруу',confirm:'Сыноо чыгымын толук жокко чыгарууну ырастайсызбы?',invalid:'Сумманы жана максатын текшериңиз.',previous:'Артка',next:'Алдыга'},en:{title:'Platform expenses · QA',note:'Synthetic operations across all hotels for the selected period only. Cash after expenses is not profit; live payments and payouts remain disabled.',expense:'Expense',reversal:'Reversal',description:'Expense purpose / reversal reason',amount:'Amount, KGS',gross:'Expenses',reversed:'Expense reversals',net:'Net synthetic expenses',cash:'Net simulated receipts',balance:'Simulated cash after expenses',profit:'Actual profit',unknown:'Not verified',save:'Record test expense',reverse:'Reverse',confirm:'Confirm full reversal of this test expense?',invalid:'Check amount and description.',previous:'Previous',next:'Next'}})[state.lang];
+}
+function platformExpenseTotalsValid(r,period,offset){
+ const signed=v=>typeof v==='string'&&v.startsWith('-')?(()=>{const n=partnerAmountCents(v.slice(1),true);return n===null?null:-n;})():typeof v==='string'?partnerAmountCents(v,true):null;
+ if(!r||r.mode!=='SYNTHETIC_QA_ONLY'||r.currency!=='KGS'||r.period!==period||r.offset!==offset||r.actual_profit!==null||r.actual_expenses!==null||r.payments_enabled!==false||r.payouts_enabled!==false||!Array.isArray(r.events)||!Number.isSafeInteger(r.event_count)||r.event_count<0||r.events.length!==Math.min(100,Math.max(0,r.event_count-offset)))return false;
+ const [g,v,n,c,b]=[r.expenses,r.reversals,r.net_expenses,r.net_simulated_cash,r.simulated_cash_after_expenses].map(signed);
+ return [g,v,n,c,b].every(x=>x!==null)&&g>=0n&&v>=0n&&g-v===n&&c-n===b&&new Set(r.events.map(e=>e.event_id)).size===r.events.length&&r.events.every(e=>typeof e.event_id==='string'&&['EXPENSE','REVERSAL'].includes(e.kind)&&typeof e.description==='string'&&partnerAmountCents(e.amount)>0n&&(e.kind==='EXPENSE'?e.reverses_event_id===null:typeof e.reverses_event_id==='string'));
+}
+async function platformExpensePanel(){
+ const l=platformExpenseLabels(),period=state.period,offset=state.expenseOffset||0,subject=state.me?.subject_id,serial=state.serial;
+ if(state.me?.role!=='SUPER_ADMIN'||!subject||!state.status?.qa_catalog_admin_enabled)return '';
+ const r=await api('/v1/platform/qa-platform-expenses?period='+period+'&offset='+offset);
+ if(state.view!=='finance-center'||state.serial!==serial||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject||state.period!==period||(state.expenseOffset||0)!==offset)return '';
+ if(!platformExpenseTotalsValid(r,period,offset))throw Error(contractBalancesLabels().scope);
+ const reversed=new Set(r.events.filter(e=>e.kind==='REVERSAL').map(e=>e.reverses_event_id));
+ const fields='<label>'+safe(l.description)+'<input name="description" required maxlength="500"></label>';
+ const status='<div role="status" aria-live="polite"></div>';
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+periodButtons()+
+ '<div class="grid two">'+kv(l.gross,money(r.expenses))+kv(l.reversed,money(r.reversals))+kv(l.net,money(r.net_expenses))+kv(l.cash,money(r.net_simulated_cash))+kv(l.balance,money(r.simulated_cash_after_expenses))+kv(l.profit,l.unknown)+'</div>'+
+ '<form class="platform-expense-form admin-form"><label>'+safe(l.amount)+'<input name="amount" required inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?"></label>'+fields+'<button class="primary" type="submit">'+safe(l.save)+'</button>'+status+'</form>'+
+ (r.events.length?table([t('period'),t('status'),l.description,l.amount,t('actions')],r.events.map(e=>'<tr><td>'+safe(e.created_at)+'</td><td>'+safe(e.kind==='EXPENSE'?l.expense:l.reversal)+'</td><td>'+safe(e.description)+'</td><td>'+money(e.amount)+'</td><td>'+(e.kind==='EXPENSE'&&!reversed.has(e.event_id)?'<form class="platform-expense-form" data-reverse="'+safe(e.event_id)+'" data-amount="'+safe(e.amount)+'">'+fields+'<button type="submit" class="outline">'+safe(l.reverse)+'</button>'+status+'</form>':'—')+'</td></tr>')):empty(t('noData')))+
+ '<div class="formbar"><button type="button" class="outline" data-expense-offset="'+Math.max(0,offset-100)+'" '+(offset===0?'disabled':'')+'>'+safe(l.previous)+'</button><span>'+safe(r.events.length?offset+1:0)+' — '+safe(offset+r.events.length)+' / '+safe(r.event_count)+'</span><button type="button" class="outline" data-expense-offset="'+(offset+100)+'" '+(offset+100>=r.event_count?'disabled':'')+'>'+safe(l.next)+'</button></div></section>';
+}
+async function savePlatformExpense(form){
+ const l=platformExpenseLabels(),subject=state.me?.subject_id,serial=state.serial,b=form.querySelector('button'),status=form.querySelector('[role=status]');
+ const current=()=>form.isConnected&&state.view==='finance-center'&&state.serial===serial&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&!!subject;
+ if(!current()||b.disabled)return;
+ const data=new FormData(form),source=form.dataset.reverse||null,amount=String(source?form.dataset.amount:data.get('amount')||'').trim(),description=String(data.get('description')||'').trim();
+ const cents=partnerAmountCents(amount);
+ if(cents===null||cents<=0n||!description||description.length>500){status.textContent=l.invalid;return;}
+ if(source&&!confirm(l.confirm))return;
+ const signature=JSON.stringify([source,amount,description]);
+ if(form.dataset.expenseSignature!==signature){form.dataset.expenseSignature=signature;form.dataset.expenseKey=crypto.randomUUID();}
+ const payload={event_id:form.dataset.expenseKey,kind:source?'REVERSAL':'EXPENSE',amount,description,reverses_event_id:source};
+ b.disabled=true;
+ try{const r=await saveQaCatalogAction('qa-platform-expenses',payload);
+ if(!current())return;
+ if(r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.event?.event_id!==payload.event_id||r.event.kind!==payload.kind||partnerAmountCents(r.event.amount)!==cents||r.event.description!==description||r.event.reverses_event_id!==source)throw Error(contractBalancesLabels().scope);
+ state.expenseOffset=0;await render();
+ }catch(e){if(current())status.textContent=e.message;}finally{if(current())b.disabled=false;}
+}
+
 async function financeCenter(){
  const l=financeCenterLabels(),offset=state.financeOffset||0,subject=state.me?.subject_id,serial=state.serial;
  if(state.me?.role!=='SUPER_ADMIN')throw Error(t('accessDenied'));
@@ -827,6 +871,7 @@ async function financeCenter(){
  const d=r.test_plan_totals,g=r.ledger_totals,c=r.participant_counts,j=r.test_journal_totals,jl=historicalJournalLabels(),f=financeBreakdownLabels();
  const chosen=r.rows.find(h=>h.id===state.invoiceRegistryHotel)?.id||r.rows[0]?.id;
  const registry=chosen?await invoiceRegistryPanel(chosen,r.rows).catch(e=>info(e.message,'error')):'';
+ const expenses=await platformExpensePanel().catch(e=>info(platformExpenseLabels().title+': '+e.message,'error'));
  if(!current())return '';
  return heading(t('financeCenter'),t('helpQa'))+toolbar(false)+info(l.note,'info')+(r.rows.length?'<div class="formbar"><button type="button" class="outline" data-finance-report="'+safe(JSON.stringify(financeReportData(r)))+'">'+safe(financeReportLabels().export)+'</button><button type="button" class="outline" data-finance-report-all>'+safe(({ru:'Отчёт по всем гостиницам',kg:'Бардык мейманканалар боюнча отчёт',en:'Report for all hotels'})[state.lang])+'</button></div>':'')+
  '<div class="grid spacing-top">'+metric(l.all,r.hotel_count)+metric(l.agents,c.active_agents)+metric(l.investors,c.active_investors)+metric(l.partners,c.active_partners)+'</div>'+
@@ -834,7 +879,7 @@ async function financeCenter(){
  (j?'<section class="panel"><h2>'+safe(jl.title)+'</h2>'+info(jl.note,'info')+'<div class="grid two">'+kv(jl.count,r.test_journal_agreement_count)+kv(l.subscription,money(j.subscription))+kv(l.setup,money(j.implementation))+kv(f.gross,money(j.gross_simulated_receipts))+kv(f.refunded,money(j.total_simulated_refunds))+kv(l.cash,money(j.net_simulated_cash))+kv(l.debt,money(j.outstanding))+kv(l.credit,money(j.credit))+'</div></section>':'')+
  '<section class="panel"><h2>'+safe(l.ledger)+'</h2><div class="grid two">'+kv(t('invoices'),r.ledger_invoice_count)+kv(l.invoiceDebt,money(g.outstanding))+kv(l.invoiceCash,money(g.net_confirmed_cash))+kv(financeReportLabels().ledgerCredit,money(g.unapplied_cash_credit))+kv(l.reconcile,r.ledger_reconciled?l.ok:l.bad)+'</div></section>'+
  '<section class="panel"><h2>'+safe(t('hotels'))+'</h2>'+(r.rows.length?table([t('hotel'),t('status'),l.testPlan,l.debt,l.credit,jl.journal+' · '+f.gross,jl.journal+' · '+f.refunded,jl.journal+' · '+l.debt,jl.journal+' · '+l.credit,l.invoiceDebt,financeReportLabels().ledgerCredit,t('actions')],r.rows.map(h=>'<tr><td>'+safe(h.display_name)+'</td><td>'+safe(commercialStatusLabel(h.status))+'</td><td>'+safe(h.test_plan?packageKindLabel(h.test_plan.package_kind)+' · v'+h.test_plan.version:'—')+'</td><td>'+money(h.test_plan?.outstanding)+'</td><td>'+money(h.test_plan?.credit)+'</td><td>'+money(h.test_journal_totals?.gross_simulated_receipts)+'</td><td>'+money(h.test_journal_totals?.total_simulated_refunds)+'</td><td>'+money(h.test_journal_totals?.outstanding)+'</td><td>'+money(h.test_journal_totals?.credit)+'</td><td>'+money(h.ledger.outstanding)+'</td><td>'+money(h.ledger.unapplied_cash_credit)+'</td><td><button class="outline" type="button" data-finance-hotel="'+safe(h.id)+'">'+safe(t('open'))+'</button></td></tr>')):empty(t('noData')))+'<div class="formbar"><button class="outline" data-finance-offset="'+Math.max(0,offset-r.limit)+'" '+(offset===0?'disabled':'')+'>'+safe(l.previous)+'</button><span>'+safe(r.page_count?offset+1:0)+' — '+safe(offset+r.page_count)+' / '+safe(r.hotel_count)+'</span><button class="outline" data-finance-offset="'+(offset+r.limit)+'" '+(offset+r.limit>=r.hotel_count?'disabled':'')+'>'+safe(l.next)+'</button></div></section>'+
- registry+'<section class="panel"><div class="grid two">'+kv(l.actual,l.unknown)+kv(l.actualPayout,l.unknown)+kv(l.liability,l.unknown)+'</div><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
+ expenses+registry+'<section class="panel"><div class="grid two">'+kv(l.actual,l.unknown)+kv(l.actualPayout,l.unknown)+kv(l.liability,l.unknown)+'</div><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
 }
 function subscriptionNoticeLabels(){
  return ({ru:{title:'Сроки подписок',TERM_EXPIRED:'Подписка завершена',TERM_END:'Окончание подписки',GRACE_EXPIRED:'Льгота завершена',GRACE_END:'Окончание льготы',days:'дн. осталось',overdue:'дн. после окончания',today:'Сегодня',none:'Нет уведомлений на ближайшие 30 дней',scope:'Внутренние уведомления FLEX за 30 дней. Без отправки сообщений и блокировки PMS.',limit:'Показано'},kg:{title:'Жазылуулардын мөөнөтү',TERM_EXPIRED:'Жазылуу аяктады',TERM_END:'Жазылуунун аягы',GRACE_EXPIRED:'Жеңилдик аяктады',GRACE_END:'Жеңилдиктин аягы',days:'күн калды',overdue:'күн өттү',today:'Бүгүн',none:'Алдыдагы 30 күнгө билдирүү жок',scope:'FLEX ичиндеги 30 күндүк билдирүүлөр. PMS бөгөттөлбөйт, билдирүү жөнөтүлбөйт.',limit:'Көрсөтүлдү'},en:{title:'Subscription deadlines',TERM_EXPIRED:'Subscription ended',TERM_END:'Subscription ends',GRACE_EXPIRED:'Grace period ended',GRACE_END:'Grace period ends',days:'days remaining',overdue:'days past deadline',today:'Today',none:'No notices for the next 30 days',scope:'Internal FLEX notices for 30 days. No external delivery or PMS restriction.',limit:'Showing'}})[state.lang];
@@ -2110,7 +2155,8 @@ main.addEventListener('click',e=>{
  if(b.dataset.hotelTab && ['overview','subscription','finance','usage','relations','history'].includes(b.dataset.hotelTab)){state.hotelTab=b.dataset.hotelTab;render();}
  if(b.dataset.link){state.hotelId=b.dataset.link;state.view='hotel-link';state.linkChallenge=null;state.linkSuccess=false;render();}
  if(b.hasAttribute('data-link-restart')&&state.view==='hotel-link'&&state.me?.role==='SUPER_ADMIN'){state.linkChallenge=null;state.linkSuccess=false;render();return;}
- if(b.dataset.period){state.period=b.dataset.period;render();}
+ if(b.dataset.expenseOffset!==undefined){if(state.view==='finance-center'&&state.me?.role==='SUPER_ADMIN'){state.expenseOffset=Number(b.dataset.expenseOffset);render();}return;}
+ if(b.dataset.period){state.period=b.dataset.period;state.expenseOffset=0;render();}
  if(b.dataset.skuPrice){state.priceSku=b.dataset.skuPrice;state.view='catalog-price';render();}
  if(b.dataset.skuVersions){state.priceSku=b.dataset.skuVersions;state.view='catalog-versions';render();}
  if(b.dataset.publishTemplate){
@@ -2177,6 +2223,7 @@ async function submitCommercialPrice(form){
  catch(err){status.textContent=err.message;button.disabled=false;}
 }
 main.addEventListener('submit',e=>{
+ if(e.target.classList.contains('platform-expense-form')){e.preventDefault();savePlatformExpense(e.target);return;}
  if(e.target.classList.contains('investor-finance-form')){e.preventDefault();saveInvestorFinance(e.target);return;}
  if(e.target.classList.contains('partner-finance-form')){e.preventDefault();savePartnerFinance(e.target);return;}
  if(e.target.classList.contains('partner-contract-form')){e.preventDefault();savePartnerContract(e.target);return;}
