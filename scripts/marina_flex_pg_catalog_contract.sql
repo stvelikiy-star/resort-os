@@ -1,5 +1,5 @@
 -- FLEX audit 3.3. Read-only catalog contract, ONLY disposable PostgreSQL 16.
--- Run after the migration runner applies 0039 with 0009 frozen, before rollback.
+-- Run after the migration runner applies 0040 with 0009 frozen, before rollback.
 BEGIN TRANSACTION READ ONLY;
 DO $guard$
 BEGIN
@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 39
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 38
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 40
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 39
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
@@ -30,7 +30,7 @@ BEGIN
   -- do not conflate that fixture with business tables or the deployed private registry.
   SELECT count(*) INTO business_tables FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relkind IN ('r','p') AND left(c.relname,5)='flex_' AND c.relname<>'flex_schema_migrations';
-  IF business_tables<>55 THEN RAISE EXCEPTION 'FLEX_CATALOG_EXPECTED_55_BUSINESS_TABLES: %',business_tables; END IF;
+  IF business_tables<>56 THEN RAISE EXCEPTION 'FLEX_CATALOG_EXPECTED_56_BUSINESS_TABLES: %',business_tables; END IF;
 
   SELECT string_agg(c.relname,', ' ORDER BY c.relname) INTO bad
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -100,7 +100,8 @@ BEGIN
     ('flex_qa_partner_proposals','flex_qa_partner_proposals_immutable'),
     ('flex_qa_partner_contract_events','flex_qa_partner_contract_history_immutable'),
     ('flex_qa_partner_financial_events','flex_qa_partner_financial_history_immutable'),
-    ('flex_qa_investor_financial_events','flex_qa_investor_financial_immutable')
+    ('flex_qa_investor_financial_events','flex_qa_investor_financial_immutable'),
+    ('flex_qa_platform_expense_events','flex_qa_platform_expense_immutable')
   )
   SELECT string_agg(r.table_name,', ') INTO bad FROM required r
     WHERE NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
@@ -126,7 +127,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relname IN ('properties','reservations','guests','folio','staff_users'))
   THEN RAISE EXCEPTION 'FLEX_CATALOG_PMS_OBJECT_PRESENT'; END IF;
-  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 9 NOLOGIN roles; 12 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
+  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 9 NOLOGIN roles; 13 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
 END $catalog$;
 
 SELECT c.relname AS table_name,c.relrowsecurity AS rls,c.relforcerowsecurity AS force_rls,
