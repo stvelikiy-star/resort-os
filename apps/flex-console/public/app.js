@@ -823,9 +823,14 @@ function platformExpenseLabels(){
 }
 function platformExpenseTotalsValid(r,period,offset){
  const signed=v=>typeof v==='string'&&v.startsWith('-')?(()=>{const n=partnerAmountCents(v.slice(1),true);return n===null?null:-n;})():typeof v==='string'?partnerAmountCents(v,true):null;
- if(!r||r.mode!=='SYNTHETIC_QA_ONLY'||r.currency!=='KGS'||r.period!==period||r.offset!==offset||r.actual_profit!==null||r.actual_expenses!==null||r.payments_enabled!==false||r.payouts_enabled!==false||!Array.isArray(r.events)||!Number.isSafeInteger(r.event_count)||r.event_count<0||r.events.length!==Math.min(100,Math.max(0,r.event_count-offset)))return false;
+ if(!r||r.mode!=='SYNTHETIC_QA_ONLY'||r.currency!=='KGS'||r.period!==period||r.offset!==offset||r.actual_profit!==null||r.actual_expenses!==null||r.payments_enabled!==false||r.payouts_enabled!==false||!Array.isArray(r.events)||!Number.isSafeInteger(r.event_count)||r.event_count<0||r.events.length!==Math.min(100,Math.max(0,r.event_count-offset))||!/^\d{4}-\d{2}-\d{2}$/.test(r.period_start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(r.period_end||'')||r.period_start>r.period_end)return false;
  const [g,v,n,c,b]=[r.expenses,r.reversals,r.net_expenses,r.net_simulated_cash,r.simulated_cash_after_expenses].map(signed);
- return [g,v,n,c,b].every(x=>x!==null)&&g>=0n&&v>=0n&&g-v===n&&c-n===b&&new Set(r.events.map(e=>e.event_id)).size===r.events.length&&r.events.every(e=>typeof e.event_id==='string'&&['EXPENSE','REVERSAL'].includes(e.kind)&&typeof e.description==='string'&&partnerAmountCents(e.amount)>0n&&(e.kind==='EXPENSE'?e.reverses_event_id===null:typeof e.reverses_event_id==='string'));
+ return [g,v,n,c,b].every(x=>x!==null)&&g>=0n&&v>=0n&&g-v===n&&c-n===b&&new Set(r.events.map(e=>e.event_id)).size===r.events.length&&r.events.every(e=>typeof e.event_id==='string'&&['EXPENSE','REVERSAL'].includes(e.kind)&&typeof e.description==='string'&&typeof e.reversed==='boolean'&&partnerAmountCents(e.amount)>0n&&(e.kind==='EXPENSE'?e.reverses_event_id===null:typeof e.reverses_event_id==='string'));
+}
+function platformExpenseReport(r,subject){
+ const l=platformExpenseLabels();
+ return {subject,period:r.period,start:r.period_start,end:r.period_end,columns:['QA ONLY',t('period'),'Start','End',t('status'),l.amount,'Currency','Provenance'],
+ rows:[[l.gross,r.expenses],[l.reversed,r.reversals],[l.net,r.net_expenses],[l.cash,r.net_simulated_cash],[l.balance,r.simulated_cash_after_expenses],[l.profit,l.unknown]].map(([label,value])=>['QA_ONLY',r.period,r.period_start,r.period_end,label,value,'KGS','QA_ONLY_NOT_BANK_RECONCILED'])};
 }
 async function platformExpensePanel(){
  const l=platformExpenseLabels(),period=state.period,offset=state.expenseOffset||0,subject=state.me?.subject_id,serial=state.serial;
@@ -833,13 +838,13 @@ async function platformExpensePanel(){
  const r=await api('/v1/platform/qa-platform-expenses?period='+period+'&offset='+offset);
  if(state.view!=='finance-center'||state.serial!==serial||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject||state.period!==period||(state.expenseOffset||0)!==offset)return '';
  if(!platformExpenseTotalsValid(r,period,offset))throw Error(contractBalancesLabels().scope);
- const reversed=new Set(r.events.filter(e=>e.kind==='REVERSAL').map(e=>e.reverses_event_id));
+ const report=platformExpenseReport(r,subject);
  const fields='<label>'+safe(l.description)+'<input name="description" required maxlength="500"></label>';
  const status='<div role="status" aria-live="polite"></div>';
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+periodButtons()+
- '<div class="grid two">'+kv(l.gross,money(r.expenses))+kv(l.reversed,money(r.reversals))+kv(l.net,money(r.net_expenses))+kv(l.cash,money(r.net_simulated_cash))+kv(l.balance,money(r.simulated_cash_after_expenses))+kv(l.profit,l.unknown)+'</div>'+
+ '<div class="grid two">'+kv(l.gross,money(r.expenses))+kv(l.reversed,money(r.reversals))+kv(l.net,money(r.net_expenses))+kv(l.cash,money(r.net_simulated_cash))+kv(l.balance,money(r.simulated_cash_after_expenses))+kv(l.profit,l.unknown)+'</div><button type="button" class="outline" data-expense-report="'+safe(JSON.stringify(report))+'">'+safe(t('export'))+' · '+safe(t('period'))+'</button>'+
  '<form class="platform-expense-form admin-form"><label>'+safe(l.amount)+'<input name="amount" required inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,2})?"></label>'+fields+'<button class="primary" type="submit">'+safe(l.save)+'</button>'+status+'</form>'+
- (r.events.length?table([t('period'),t('status'),l.description,l.amount,t('actions')],r.events.map(e=>'<tr><td>'+safe(e.created_at)+'</td><td>'+safe(e.kind==='EXPENSE'?l.expense:l.reversal)+'</td><td>'+safe(e.description)+'</td><td>'+money(e.amount)+'</td><td>'+(e.kind==='EXPENSE'&&!reversed.has(e.event_id)?'<form class="platform-expense-form" data-reverse="'+safe(e.event_id)+'" data-amount="'+safe(e.amount)+'">'+fields+'<button type="submit" class="outline">'+safe(l.reverse)+'</button>'+status+'</form>':'—')+'</td></tr>')):empty(t('noData')))+
+ (r.events.length?table([t('period'),t('status'),l.description,l.amount,t('actions')],r.events.map(e=>'<tr><td>'+safe(e.created_at)+'</td><td>'+safe(e.kind==='EXPENSE'?l.expense:l.reversal)+'</td><td>'+safe(e.description)+'</td><td>'+money(e.amount)+'</td><td>'+(e.kind==='EXPENSE'&&!e.reversed?'<form class="platform-expense-form" data-reverse="'+safe(e.event_id)+'" data-amount="'+safe(e.amount)+'">'+fields+'<button type="submit" class="outline">'+safe(l.reverse)+'</button>'+status+'</form>':'—')+'</td></tr>')):empty(t('noData')))+
  '<div class="formbar"><button type="button" class="outline" data-expense-offset="'+Math.max(0,offset-100)+'" '+(offset===0?'disabled':'')+'>'+safe(l.previous)+'</button><span>'+safe(r.events.length?offset+1:0)+' — '+safe(offset+r.events.length)+' / '+safe(r.event_count)+'</span><button type="button" class="outline" data-expense-offset="'+(offset+100)+'" '+(offset+100>=r.event_count?'disabled':'')+'>'+safe(l.next)+'</button></div></section>';
 }
 async function savePlatformExpense(form){
@@ -2155,6 +2160,10 @@ main.addEventListener('click',e=>{
  if(b.dataset.hotelTab && ['overview','subscription','finance','usage','relations','history'].includes(b.dataset.hotelTab)){state.hotelTab=b.dataset.hotelTab;render();}
  if(b.dataset.link){state.hotelId=b.dataset.link;state.view='hotel-link';state.linkChallenge=null;state.linkSuccess=false;render();}
  if(b.hasAttribute('data-link-restart')&&state.view==='hotel-link'&&state.me?.role==='SUPER_ADMIN'){state.linkChallenge=null;state.linkSuccess=false;render();return;}
+ if(b.dataset.expenseReport){
+  if(state.view!=='finance-center'||state.me?.role!=='SUPER_ADMIN'||!state.me?.subject_id)return;
+  try{const r=JSON.parse(b.dataset.expenseReport);if(r.subject!==state.me.subject_id||r.period!==state.period||!Array.isArray(r.columns)||!Array.isArray(r.rows))throw Error(contractBalancesLabels().scope);saveCsv('marina_flex_QA_expenses_'+r.start+'_'+r.end,r.columns,r.rows);}catch(e){main.insertAdjacentHTML('afterbegin',info(e.message,'error'));}return;
+ }
  if(b.dataset.expenseOffset!==undefined){if(state.view==='finance-center'&&state.me?.role==='SUPER_ADMIN'){state.expenseOffset=Number(b.dataset.expenseOffset);render();}return;}
  if(b.dataset.period){state.period=b.dataset.period;state.expenseOffset=0;render();}
  if(b.dataset.skuPrice){state.priceSku=b.dataset.skuPrice;state.view='catalog-price';render();}

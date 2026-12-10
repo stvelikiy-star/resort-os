@@ -786,7 +786,16 @@ test('platform expense summary reconciles exact cents and never claims profit',(
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
  const validate=vm.runInNewContext(extract('partnerAmountCents')+'\n'+extract('platformExpenseTotalsValid')+'\nplatformExpenseTotalsValid');
- const r={mode:'SYNTHETIC_QA_ONLY',currency:'KGS',period:'month',offset:0,event_count:0,events:[],expenses:'100.25',reversals:'10.25',net_expenses:'90.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-40.00',actual_profit:null,actual_expenses:null,payments_enabled:false,payouts_enabled:false};
+ const r={mode:'SYNTHETIC_QA_ONLY',currency:'KGS',period:'month',offset:0,period_start:'2026-12-01',period_end:'2026-12-10',event_count:0,events:[],expenses:'100.25',reversals:'10.25',net_expenses:'90.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-40.00',actual_profit:null,actual_expenses:null,payments_enabled:false,payouts_enabled:false};
  assert.equal(validate(r,'month',0),true);
  for(const bad of [{...r,actual_profit:'0.00'},{...r,simulated_cash_after_expenses:'-39.99'},{...r,net_expenses:'91.00'},{...r,payments_enabled:true},{...r,event_count:1}])assert.equal(validate(bad,'month',0),false);
+});
+
+test('expense report preserves period-wide QA provenance and unknown actual profit',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=src.indexOf('function platformExpenseReport('),end=src.indexOf('\n}',start)+2;
+ assert.ok(start>=0&&end>start);
+ const report=vm.runInNewContext('('+src.slice(start,end)+')',{platformExpenseLabels:()=>({gross:'Expenses',reversed:'Reversed',net:'Net',cash:'Cash',balance:'Balance',profit:'Actual profit',unknown:'Unknown',amount:'Amount'}),t:String});
+ const r=report({period:'month',period_start:'2026-12-01',period_end:'2026-12-10',expenses:'100.00',reversals:'0.00',net_expenses:'100.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-50.00'},'admin');
+ assert.equal(r.subject,'admin');assert.equal(r.rows.length,6);assert.ok(r.rows.every(x=>x[0]==='QA_ONLY'&&x[7]==='QA_ONLY_NOT_BANK_RECONCILED'));assert.equal(r.rows[5][5],'Unknown');
 });

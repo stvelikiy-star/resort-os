@@ -2090,11 +2090,14 @@ async def platform_expenses(request: Request,period: str=Query("month",pattern="
                 FROM flex_qa_platform_expense_events WHERE created_at >= $1 AND created_at <= $2""",start,end)
             cash=await conn.fetchval("""SELECT coalesce(sum(CASE WHEN kind='PAYMENT' THEN amount WHEN kind='REFUND' THEN -amount ELSE 0 END),0)
                 FROM flex_qa_cash_events WHERE created_at >= $1 AND created_at <= $2""",start,end)
-            rows=await conn.fetch("""SELECT event_id,kind,amount,description,reverses_event_id,created_at
-                FROM flex_qa_platform_expense_events WHERE created_at >= $1 AND created_at <= $2
-                ORDER BY created_at DESC,event_id DESC LIMIT 100 OFFSET $3""",start,end,offset)
+            rows=await conn.fetch("""SELECT e.event_id,e.kind,e.amount,e.description,e.reverses_event_id,e.created_at,
+                EXISTS(SELECT 1 FROM flex_qa_platform_expense_events rev WHERE rev.reverses_event_id=e.event_id) AS reversed
+                FROM flex_qa_platform_expense_events e WHERE e.created_at >= $1 AND e.created_at <= $2
+                ORDER BY e.created_at DESC,e.event_id DESC LIMIT 100 OFFSET $3""",start,end,offset)
             net=totals["expenses"]-totals["reversals"]
             return {"mode":"SYNTHETIC_QA_ONLY","currency":"KGS","period":period,"offset":offset,
+                "period_start":start.astimezone(ZoneInfo("Asia/Bishkek")).date(),
+                "period_end":end.astimezone(ZoneInfo("Asia/Bishkek")).date(),
                 "event_count":totals["event_count"],"events":[expense_event_response(row) for row in rows],
                 "expenses":format(totals["expenses"],".2f"),"reversals":format(totals["reversals"],".2f"),
                 "net_expenses":format(net,".2f"),"net_simulated_cash":format(cash,".2f"),
