@@ -118,7 +118,6 @@ jobs:
           xcodebuild -version
           xcode_major=$(xcodebuild -version | awk '/^Xcode / {split($2,parts,"."); print parts[1]}')
           test "${xcode_major:-0}" -ge 26 || { echo "FAIL: Expo 58 needs Xcode 26.4+"; exit 1; }
-          xcrun simctl list devices available
           mkdir -p ios-simulator-evidence
       - name: Prepare simulator-only iOS bundle identifier (no App Store signing)
         working-directory: apps/mobile
@@ -203,13 +202,24 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; j=json.load(sys.stdin); d=[x for a in j["devices"].values() for x in a if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(d[0]["udid"] if d else "")')
-          test -n "$udid"
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          matches = sorted(
+              device["udid"]
+              for device in devices.get("com.apple.CoreSimulator.SimRuntime.iOS-26-4", [])
+              if device.get("isAvailable") and device.get("name") == "iPhone 17 Pro"
+          )
+          if not matches:
+              sys.exit("Required Simulator unavailable: iPhone 17 Pro / iOS 26.4")
+          print(matches[0])
+          ')
+          echo 'IOS_SIMULATOR_TARGET=iPhone 17 Pro / iOS 26.4'
           echo "IOS_SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
           echo IOS_SIMULATOR_BOOT_BEGIN
-          xcrun simctl boot "$udid"
+          xcrun simctl boot "$udid" >/dev/null 2>&1 || { echo IOS_SIMULATOR_BOOT_FAIL >&2; exit 1; }
           echo IOS_SIMULATOR_BOOTSTATUS_BEGIN
-          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1 || { echo IOS_SIMULATOR_BOOTSTATUS_FAIL >&2; exit 1; }
           echo IOS_SIMULATOR_READY
       - name: Verify XCTest transport on the booted iPhone Simulator
         timeout-minutes: 10
