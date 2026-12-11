@@ -211,6 +211,17 @@ jobs:
           echo IOS_SIMULATOR_BOOTSTATUS_BEGIN
           xcrun simctl bootstatus "$udid" -b
           echo IOS_SIMULATOR_READY
+      - name: Verify XCTest transport on the booted iPhone Simulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          udid="${IOS_SIMULATOR_UDID:?}"
+          echo IOS_OFFLINE_XCTEST_PREFLIGHT_BEGIN
+          if ! maestro --device "$udid" hierarchy >/dev/null 2>&1; then
+            echo IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL >&2
+            exit 1
+          fi
+          echo IOS_OFFLINE_XCTEST_PREFLIGHT_PASS
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
         run: |
@@ -284,7 +295,7 @@ jobs:
               timeout: 30000
           EOF
             echo "IOS_MAESTRO_ROLE_BEGIN role=$role"
-            if ! maestro test /tmp/marina-native-demo.yaml; then
+            if ! maestro --device "${IOS_SIMULATOR_UDID:?}" test /tmp/marina-native-demo.yaml; then
               xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/failure-$role.png" || true
               # A separate post-failure snapshot, never a retry or a passing assertion.
               python3 - "$IOS_SIMULATOR_UDID" "$role" <<'PYTHON' || true
