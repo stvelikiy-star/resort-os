@@ -217,10 +217,27 @@ jobs:
           set -euo pipefail
           udid="${IOS_SIMULATOR_UDID:?}"
           echo IOS_OFFLINE_XCTEST_PREFLIGHT_BEGIN
-          if ! maestro --device "$udid" hierarchy >/dev/null 2>&1; then
-            echo IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL >&2
-            exit 1
-          fi
+          probe_log=$(mktemp "$RUNNER_TEMP/marina-xctest-probe.XXXXXX")
+          trap 'rm -f "$probe_log"' EXIT
+          maestro --device "$udid" hierarchy > /dev/null 2>"$probe_log" || {
+            status=$?
+            python3 - "$probe_log" "$status" <<'PYTHON'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          categories = {
+              "driver_timeout": r"IOSDriverTimeoutException|iOS driver not ready in time",
+              "runner_launch_error": r"Failed to (?:launch|install).*runner|test-without-building.*failed",
+              "connection_refused": r"Connection refused|ConnectException",
+              "simulator_error": r"SimError|CoreSimulatorError|Invalid device|Unable to boot",
+          }
+          matches = [name for name, regex in categories.items() if re.search(regex, log, re.I)]
+          print(f"IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL exit={int(sys.argv[2])} categories={','.join(matches) or 'unknown'}")
+          PYTHON
+            exit "$status"
+          }
           echo IOS_OFFLINE_XCTEST_PREFLIGHT_PASS
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
