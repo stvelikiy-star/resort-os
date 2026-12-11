@@ -296,6 +296,7 @@ jobs:
           udid="${IOS_SIMULATOR_UDID:?}"
           echo IOS_SIMULATOR_INSTALL_BEGIN
           xcrun simctl install "$udid" "$IOS_APP_PATH"
+          printf 'IOS_KEYCHAIN_LOG_START=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
           echo IOS_SIMULATOR_LAUNCH_BEGIN
           xcrun simctl launch "$udid" kg.go.ms.staff
           sleep 16
@@ -379,16 +380,39 @@ jobs:
             echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (Simulator did not boot)'
             exit 0
           fi
-          if ! xcrun simctl spawn "$IOS_SIMULATOR_UDID" log show --last 3h --info --style compact \
-              --predicate 'eventMessage BEGINSWITH "MARINA_OFFLINE_BINDING_OSSTATUS="' 2>/dev/null \
-              | sed -nE 's/^.*MARINA_OFFLINE_BINDING_OSSTATUS=(-?[0-9]+)$/MARINA_OFFLINE_BINDING_OSSTATUS=\1/p' \
-              | sort -u > ios-simulator-evidence/keychain-status.txt; then
-            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read failed)'
-          elif [ ! -s ios-simulator-evidence/keychain-status.txt ]; then
-            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (no matching event)'
-          else
-            cat ios-simulator-evidence/keychain-status.txt
+          if [ -z "${IOS_KEYCHAIN_LOG_START:-}" ]; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (app launch not reached)'
+            exit 0
           fi
+          python3 - "$IOS_SIMULATOR_UDID" "$IOS_KEYCHAIN_LOG_START" <<'PYTHON'
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryFile() as captured:
+              try:
+                  subprocess.run(
+                      ["xcrun", "simctl", "spawn", sys.argv[1], "log", "show",
+                       "--start", sys.argv[2], "--info", "--style", "compact",
+                       "--predicate", 'eventMessage BEGINSWITH "MARINA_OFFLINE_BINDING_OSSTATUS="'],
+                      stdout=captured, stderr=subprocess.DEVNULL, timeout=75, check=True,
+                  )
+              except subprocess.TimeoutExpired:
+                  sys.exit("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read timed out)")
+              except (OSError, subprocess.CalledProcessError):
+                  sys.exit("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read failed)")
+              captured.seek(0)
+              statuses = sorted({match.group().decode() for line in captured
+                                 if (match := re.search(rb"MARINA_OFFLINE_BINDING_OSSTATUS=-?[0-9]+$", line.rstrip()))})
+          if statuses:
+              result = "\n".join(statuses)
+              Path("ios-simulator-evidence/keychain-status.txt").write_text(result + "\n")
+              print(result)
+          else:
+              print("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (no matching event)")
+          PYTHON
       - name: Upload iOS native evidence
         if: always()
         uses: actions/upload-artifact@v4
