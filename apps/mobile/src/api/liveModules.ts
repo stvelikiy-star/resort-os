@@ -413,7 +413,7 @@ export interface KitchenProductionTarget {
   updated_at: string;
 }
 export interface KitchenProductionTargets {
-  from_date: string; through_date: string; items: KitchenProductionTarget[];
+  from_date: string; through_date: string; items: KitchenProductionTarget[]; new_operation_id?: string;
   ingredient_requirements?: IngredientRequirements;
 }
 export type KitchenProductionInput = {
@@ -1227,6 +1227,7 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
           service_date: safeIsoDate(String(row.service_date)) } as KitchenProductionTarget;
       });
       return { from_date: String(payload.from_date), through_date: String(payload.through_date), items,
+        new_operation_id: typeof payload.new_operation_id === 'string' ? safeRouteId(payload.new_operation_id) : undefined,
         ingredient_requirements: ingredientRequirements(payload.ingredient_requirements) };
     },
     saveKitchenRecipe: async (menuItemId: string, input: RecipeInput): Promise<void> => {
@@ -1238,7 +1239,7 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
         throw new ApiError('UNKNOWN', 'Recipe acknowledgement mismatch');
       }
     },
-    saveKitchenProductionTarget: async (target: KitchenProductionInput): Promise<void> => {
+    saveKitchenProductionTarget: async (target: KitchenProductionInput, operationId?: string): Promise<void> => {
       reviewGate();
       if (!Number.isSafeInteger(target.planned_quantity) || target.planned_quantity < 0 ||
           target.planned_quantity > 10000 || !Number.isSafeInteger(target.prepared_quantity) ||
@@ -1247,12 +1248,24 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
       }
       const payload = { ...target, menu_item_id: safeRouteId(target.menu_item_id),
         service_date: safeIsoDate(target.service_date) };
-      const result = objectResponse(await request<unknown>('PUT', p + '/kitchen/production-targets', payload), 'production target');
-      if (result.planned_quantity !== payload.planned_quantity ||
+      const result = objectResponse(await request<unknown>('PUT', p + '/kitchen/production-targets', operationId ? { ...payload, operation_id: safeRouteId(operationId) } : payload), 'production target');
+      if ((operationId && (result.operation_id !== operationId || result.menu_item_id !== payload.menu_item_id ||
+          result.service_date !== payload.service_date || result.meal_type !== payload.meal_type)) ||
+          result.planned_quantity !== payload.planned_quantity ||
           result.prepared_quantity !== payload.prepared_quantity ||
           result.remaining_quantity !== payload.planned_quantity - payload.prepared_quantity) {
         throw new ApiError('UNKNOWN', 'Production target acknowledgement mismatch');
       }
+    },
+    confirmKitchenProductionTarget: async (operationId: string, input: KitchenProductionInput): Promise<boolean> => {
+      reviewGate();
+      const response = objectResponse(await request<unknown>('GET',
+        p + '/kitchen/production-targets/operations/' + safeRouteId(operationId)), 'production operation');
+      return response.operation_id === operationId && response.menu_item_id === input.menu_item_id &&
+        response.service_date === input.service_date && response.meal_type === input.meal_type &&
+        response.planned_quantity === input.planned_quantity && response.prepared_quantity === input.prepared_quantity &&
+        response.remaining_quantity === input.planned_quantity - input.prepared_quantity &&
+        response.financial_posting === 'NONE_AUTOMATIC';
     },
     createKitchenMenuDraft: async (draft: KitchenMenuDraft) => {
       reviewGate();
