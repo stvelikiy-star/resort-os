@@ -102,6 +102,19 @@ jobs:
           changed="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
           echo "$changed"
           web_changed="$(printf '%s\n' "$changed" | grep '^apps/web/' || true)"
+          # PR #615 may carry only the reviewed authenticated Guest runtime.
+          if [ "$branch" = 'fix/marina-platform-mobile-20261126' ] && [ -n "$web_changed" ]; then
+            guest_path='apps/web/components/GuestConciergeRuntime.tsx'
+            if [ "$web_changed" != "$guest_path" ] || \
+               [ "$(git hash-object -- "$guest_path")" != '3030228bf9c5b736df176903329a0e78e277c15e' ]; then
+              echo 'BLOCKED: unapproved MARINA platform guest runtime change.' >&2
+              exit 1
+            fi
+            printf '%s  %s\n' '24678424bf13e4a983f6225fa72c3a73cabc573205832652ee39ed7b27f15356' 'apps/web/public/marina-smart-approved.png' | sha256sum --check --status
+            node scripts/guest_concierge_v2_browser_contract.mjs
+            echo 'PASS: exact MARINA platform Guest runtime; marketing site frozen.'
+            exit 0
+          fi
           # C12 Guest OS: allow only four exact guest files on explicit review
           # branches. Public Three Crowns marketing paths remain frozen.
           # The integration review branch must meet the same hash and guest

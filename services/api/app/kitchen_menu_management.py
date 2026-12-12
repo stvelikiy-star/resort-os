@@ -283,6 +283,7 @@ async def set_menu_availability(
 # All queries require a validated property identity; composite FK in zz115
 # prevents cross-property references even if a caller bypasses API code.
 class ProductionTargetWrite(BaseModel):
+    operation_id: uuid.UUID | None = None
     service_date: date
     meal_type: Literal["BREAKFAST", "LUNCH", "DINNER", "OTHER"]
     menu_item_id: uuid.UUID
@@ -361,8 +362,50 @@ async def production_targets(
         row["deducted_portions"] == row["preparedQuantity"] for row in prepared_rows
     )
     return {"from_date": start.isoformat(), "through_date": end.isoformat(),
+            "new_operation_id": str(uuid.uuid4()),
             "items": [_production_item(r) for r in rows],
             "ingredient_requirements": requirements}
+
+
+def _production_receipt(row, operation_id):
+    if row is None:
+        return None
+    snapshot = row["afterJson"]
+    if isinstance(snapshot, str):
+        snapshot = json.loads(snapshot)
+    if not isinstance(snapshot, dict) or snapshot.get("operation_id") != str(operation_id):
+        return None
+    return {"id": row["resourceId"], **{
+        key: snapshot[key] for key in (
+            "operation_id", "menu_item_id", "service_date", "meal_type",
+            "planned_quantity", "prepared_quantity", "remaining_quantity",
+        )
+    }, "financial_posting": "NONE_AUTOMATIC"}
+
+
+async def _read_production_receipt(conn, operation_id, pid, actor):
+    row = await conn.fetchrow(
+        '''SELECT "resourceId","afterJson" FROM audit_logs
+           WHERE id=$1 AND "propertyId"=$2 AND "actorId"=$3 AND "actorType"='STAFF'
+             AND action='UPSERT_KITCHEN_PRODUCTION_TARGET'
+             AND resource='KitchenProductionTarget' AND result='SUCCESS'
+        ''',
+        operation_id, pid, actor,
+    )
+    return _production_receipt(row, operation_id)
+
+
+@router.get("/production-targets/operations/{operation_id}")
+async def production_operation_receipt(
+    operation_id: uuid.UUID, request: Request,
+    user: dict[str, Any] = Depends(production_write_access),
+):
+    async with request.app.state.db.acquire() as conn:
+        pid = await _property_id(conn, user)
+        receipt = await _read_production_receipt(conn, operation_id, pid, user["id"])
+    if receipt is None:
+        raise HTTPException(404, detail="Production operation not confirmed")
+    return receipt
 
 
 @router.put("/production-targets")
@@ -372,11 +415,29 @@ async def upsert_production_target(
     user: dict[str, Any] = Depends(production_write_access),
 ):
     # Idempotent replacement for one meal/dish/day, with audit trail.
+    if payload.operation_id is not None and payload.notes is not None:
+        raise HTTPException(422, detail="Notes are not supported for receipt-bearing production writes")
     if payload.prepared_quantity > payload.planned_quantity:
         raise HTTPException(status_code=422, detail="Prepared portions exceed plan")
     async with request.app.state.db.acquire() as conn:
         async with conn.transaction():
             pid = await _property_id(conn, user)
+            if payload.operation_id is not None:
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))",
+                                   "kitchen-production-target:" + str(payload.operation_id))
+                receipt = await _read_production_receipt(conn, payload.operation_id, pid, user["id"])
+                if receipt is not None:
+                    if (receipt["menu_item_id"] != str(payload.menu_item_id)
+                            or receipt["service_date"] != payload.service_date.isoformat()
+                            or receipt["meal_type"] != payload.meal_type
+                            or receipt["planned_quantity"] != payload.planned_quantity
+                            or receipt["prepared_quantity"] != payload.prepared_quantity):
+                        raise HTTPException(409, detail="Production operation conflict")
+                    # Receipt-bearing clients do not submit notes.
+                    return receipt
+                if await conn.fetchval("SELECT EXISTS(SELECT 1 FROM audit_logs WHERE id=$1)",
+                                       payload.operation_id):
+                    raise HTTPException(409, detail="Production operation conflict")
             menu = await conn.fetchrow(
                 '''SELECT id FROM kitchen_menu_items
                    WHERE id=$1 AND "propertyId"=$2
@@ -408,6 +469,15 @@ async def upsert_production_target(
                 payload.meal_type, payload.planned_quantity,
                 payload.prepared_quantity, payload.notes, user["id"],
             )
+            snapshot = {
+                "planned_quantity": row["plannedQuantity"],
+                "prepared_quantity": row["preparedQuantity"],
+                "service_date": payload.service_date.isoformat(),
+                "meal_type": payload.meal_type,
+            }
+            if payload.operation_id is not None:
+                snapshot.update(operation_id=str(payload.operation_id), menu_item_id=str(payload.menu_item_id),
+                                remaining_quantity=row["plannedQuantity"] - row["preparedQuantity"])
             await conn.execute(
                 '''INSERT INTO audit_logs
                      (id,"propertyId","actorType","actorId",action,resource,"resourceId",
@@ -415,13 +485,12 @@ async def upsert_production_target(
                    VALUES ($1,$2,'STAFF',$3,'UPSERT_KITCHEN_PRODUCTION_TARGET',
                            'KitchenProductionTarget',$4,'CHEF_OS','SUCCESS',
                            $5::jsonb,$6::jsonb,now())''',
-                uuid.uuid4(), pid, user["id"], str(row["id"]),
+                payload.operation_id or uuid.uuid4(), pid, user["id"], str(row["id"]),
                 json.dumps(dict(existing) if existing else None, default=str),
-                json.dumps({"planned_quantity": row["plannedQuantity"],
-                            "prepared_quantity": row["preparedQuantity"],
-                            "service_date": payload.service_date.isoformat(),
-                            "meal_type": payload.meal_type}, default=str),
+                json.dumps(snapshot),
             )
+    if payload.operation_id is not None:
+        return _production_receipt({"resourceId": str(row["id"]), "afterJson": snapshot}, payload.operation_id)
     return {"id": str(row["id"]), "service_date": payload.service_date.isoformat(),
             "meal_type": payload.meal_type,
             "planned_quantity": row["plannedQuantity"],

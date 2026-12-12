@@ -95,7 +95,8 @@ jobs:
   ios-simulator:
     name: iOS simulator offline build + Maestro demo roles
     runs-on: macos-26-intel
-    timeout-minutes: 140
+    # Leave time for simulator boot and the four role checks after Xcode.
+    timeout-minutes: 200
     env:
       CI: 'true'
       EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS: ''
@@ -140,6 +141,157 @@ jobs:
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
         run: pod install
+      - name: Embed Keychain entitlement into Simulator Mach-O linker section
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/marina-qa-sim-linked.entitlements" <<'ENTITLEMENTS'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>kg.go.ms.staff</string>
+            <key>keychain-access-groups</key><array><string>kg.go.ms.staff</string></array>
+          </dict></plist>
+          ENTITLEMENTS
+          export MARINA_QA_SIM_ENTITLEMENTS="$RUNNER_TEMP/marina-qa-sim-linked.entitlements"
+          ruby - <<'RUBY'
+          require 'xcodeproj'
+          project_path = Dir.glob('ios/*.xcodeproj').fetch(0)
+          project = Xcodeproj::Project.open(project_path)
+          app_targets = project.targets.select { |t| t.respond_to?(:product_type) && t.product_type == 'com.apple.product-type.application' }
+          raise "Expected exactly one main iOS app target" unless app_targets.size == 1
+          target = app_targets.first
+          target.build_configurations.each do |cfg|
+            original = cfg.build_settings['OTHER_LDFLAGS']
+            flags = original.is_a?(Array) ? original.join(' ') : (original || '$(inherited)').to_s
+            args = %W[-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker #{ENV.fetch('MARINA_QA_SIM_ENTITLEMENTS')}]
+            cfg.build_settings['OTHER_LDFLAGS'] = flags + ' ' + args.join(' ')
+          end
+          project.save
+          puts 'IOS_SIMULATOR_LINKER_ENTITLEMENTS_CONFIGURED'
+          RUBY
+      - name: Instrument offline Simulator binding read status
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          path = Path("node_modules/expo-secure-store/ios/SecureStoreModule.swift")
+          source = path.read_text()
+          query = "    let status = SecItemCopyMatching(query as CFDictionary, &item)\n"
+          if source.count(query) != 1:
+              raise SystemExit("Expected one SecureStore Keychain read seam")
+          instrumentation = '''
+              #if targetEnvironment(simulator)
+              if key == "marina.hotels" {
+                NSLog("MARINA_OFFLINE_BINDING_OSSTATUS=%d", status)
+              }
+              #endif
+          '''
+          path.write_text("import Foundation\n" + source.replace(query, query + instrumentation, 1))
+          PYTHON
+      - name: Install and verify Maestro CLI for iOS
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          "$HOME/.maestro/bin/maestro" --version
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          echo IOS_MAESTRO_CLI_READY
+      - name: Boot iPhone Simulator before Release build
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; j=json.load(sys.stdin); d=[x for a in j["devices"].values() for x in a if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(d[0]["udid"] if d else "")')
+          test -n "$udid"
+          echo "IOS_SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          echo IOS_SIMULATOR_BOOT_BEGIN
+          xcrun simctl boot "$udid"
+          echo IOS_SIMULATOR_BOOTSTATUS_BEGIN
+          xcrun simctl bootstatus "$udid" -b
+          echo IOS_SIMULATOR_READY
+      - name: Verify XCTest transport on the booted iPhone Simulator
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          python3 - "${IOS_SIMULATOR_UDID:?}" <<'PYTHON'
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          from pathlib import Path
+
+          udid = sys.argv[1]
+
+          def probe():
+              echo = "IOS_OFFLINE_XCTEST_PREFLIGHT"
+              print(f"{echo}_BEGIN", flush=True)
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+                  state = Path(temp)
+                  with (state / "stderr").open("wb") as captured:
+                      try:
+                          status = subprocess.run(
+                              ["maestro", "--device", udid, "hierarchy"],
+                              env={**os.environ, "XDG_STATE_HOME": temp},
+                              stdout=subprocess.DEVNULL, stderr=captured, timeout=570,
+                          ).returncode
+                      except subprocess.TimeoutExpired:
+                          sys.exit(f"{echo}_FAIL probe_process_timeout")
+                  if status == 0:
+                      return 0, False
+                  log = (state / "stderr").read_text(errors="replace")
+                  installer = [
+                      line for file in state.glob("maestro/tests/*/maestro.log")
+                      for line in file.read_text(errors="replace").splitlines()
+                      if "xcuitest.installer.LocalXCTestInstaller." in line
+                  ]
+                  stages = {
+                      "runner_start": "[Start] Install XCUITest runner",
+                      "runner_setup_returned": "[Done] Install XCUITest runner",
+                      "status_http_response": "[Done] Perform XCUITest driver status check",
+                      "status_io_failure": "[Failed] Perform XCUITest driver status check",
+                  }
+                  counts = {name: sum(marker in line for line in installer) for name, marker in stages.items()}
+                  summary = " ".join(f"{name}={count}" for name, count in counts.items())
+                  print(f"IOS_OFFLINE_XCTEST_INSTALLER lines={len(installer)} {summary}")
+                  categories = {
+                      "driver_timeout": r"IOSDriverTimeoutException|iOS driver not ready in time",
+                      "runner_launch_error": r"Failed to (?:launch|install).*runner|test-without-building.*failed",
+                      "connection_refused": r"Connection refused|ConnectException",
+                      "simulator_error": r"SimError|CoreSimulatorError|Invalid device|Unable to boot",
+                  }
+                  matches = [name for name, regex in categories.items() if re.search(regex, log, re.I)]
+                  print(f"IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL exit={status} categories={','.join(matches) or 'unknown'}")
+                  recoverable = (
+                      status == 1 and "driver_timeout" in matches
+                      and set(matches) <= {"driver_timeout", "connection_refused"}
+                      and counts["runner_start"] == counts["runner_setup_returned"] == 1
+                      and counts["status_http_response"] == 0
+                      and counts["status_io_failure"] > 0
+                  )
+                  return status, recoverable
+
+          status, recoverable = probe()
+          if recoverable:
+              print("IOS_OFFLINE_XCTEST_RECOVERY_BEGIN", flush=True)
+              deadline = time.monotonic() + 300
+              for command in (["shutdown", udid], ["boot", udid], ["bootstatus", udid, "-b"]):
+                  try:
+                      subprocess.run(
+                          ["xcrun", "simctl", *command], check=True,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=max(0, deadline - time.monotonic()),
+                      )
+                  except (OSError, subprocess.SubprocessError):
+                      sys.exit(f"IOS_OFFLINE_XCTEST_RECOVERY_FAIL operation={command[0]}")
+              status, _ = probe()
+          if status:
+              sys.exit(status if status > 0 else 128 - status)
+          print("IOS_OFFLINE_XCTEST_PREFLIGHT_PASS")
+          PYTHON
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
         run: |
@@ -147,11 +299,16 @@ jobs:
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
           test -n "$workspace"
           scheme=$(basename "$workspace" .xcworkspace)
+          test "$(uname -m)" = x86_64
           echo "XCODE_WORKSPACE=$workspace SCHEME=$scheme"
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/MarinaDerived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > "$RUNNER_TEMP/marina-xcodebuild.log" 2>&1 || { grep -Ein "error:|fatal error|failed" "$RUNNER_TEMP/marina-xcodebuild.log" | tail -45 || true; tail -75 "$RUNNER_TEMP/marina-xcodebuild.log"; exit 1; }
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/MarinaDerived" ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > "$RUNNER_TEMP/marina-xcodebuild.log" 2>&1 || { grep -Ein "error:|fatal error|failed" "$RUNNER_TEMP/marina-xcodebuild.log" | tail -45 || true; tail -75 "$RUNNER_TEMP/marina-xcodebuild.log"; exit 1; }
           app=$(find "$RUNNER_TEMP/MarinaDerived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "kg.go.ms.staff"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test "$(xcrun lipo -archs "$app/$exe")" = x86_64
+          xcrun otool -l "$app/$exe" > "$RUNNER_TEMP/marina-offline-mach-o.txt"
+          grep -F -A 4 'sectname __entitlements' "$RUNNER_TEMP/marina-offline-mach-o.txt" | grep -F 'segname __TEXT'
           echo "IOS_APP_PATH=$app" >> "$GITHUB_ENV"
           echo 'IOS_UNSIGNED_SIMULATOR_BUILD_PASS'
       - name: Package unsigned iOS Simulator app for review
@@ -170,37 +327,26 @@ jobs:
           path: ios-simulator-evidence/MARINA_SMART_iOS_Simulator.zip
           retention-days: 14
           if-no-files-found: warn
-      - name: Boot iPhone Simulator, install app, capture native proof
+      - name: Install Release app and capture native proof
+        timeout-minutes: 10
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; j=json.load(sys.stdin); d=[x for a in j["devices"].values() for x in a if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(d[0]["udid"] if d else "")')
-          test -n "$udid"
-          echo "IOS_SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          udid="${IOS_SIMULATOR_UDID:?}"
+          echo IOS_SIMULATOR_INSTALL_BEGIN
           xcrun simctl install "$udid" "$IOS_APP_PATH"
+          printf 'IOS_KEYCHAIN_LOG_START=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
+          echo IOS_SIMULATOR_LAUNCH_BEGIN
           xcrun simctl launch "$udid" kg.go.ms.staff
           sleep 16
+          echo IOS_SIMULATOR_SCREENSHOT_BEGIN
           xcrun simctl io "$udid" screenshot ios-simulator-evidence/ios-first-launch.png
           test -s ios-simulator-evidence/ios-first-launch.png
           echo 'IOS_NATIVE_INSTALL_LAUNCH_SCREENSHOT_PASS'
       - name: Maestro iOS demo owner/reception/cook/waiter
+        timeout-minutes: 45
         run: |
           set -euo pipefail
-          curl -fsSL https://get.maestro.mobile.dev | bash
-          export PATH="$HOME/.maestro/bin:$PATH"
-          maestro --version
           for role in owner reception cook waiter; do
-            # The actual iOS QA screenshot showed Cook/Waiter visibly rendered,
-            # yet Maestro failed to expose their testID accessibility nodes.
-            # Only the lower-row roles use the visible text selector; this is
-            # a test-only adjustment, not a change to the application itself.
-            case "$role" in
-              cook) selector='text: "Cook"' ;;
-              waiter) selector='text: "Waiter"' ;;
-              owner|reception) selector="id: \"connect-demo-$role\"" ;;
-              *) echo 'UNEXPECTED_DEMO_ROLE'; exit 1 ;;
-            esac
             cat > /tmp/marina-native-demo.yaml <<EOF
           appId: kg.go.ms.staff
           ---
@@ -209,23 +355,102 @@ jobs:
               clearKeychain: true
           - scrollUntilVisible:
               element:
-                $selector
+                id: "connect-demo-$role"
               direction: DOWN
               timeout: 60000
               visibilityPercentage: 30
           - tapOn:
-              $selector
+              id: "connect-demo-$role"
           - extendedWaitUntil:
               visible: ".*DEMO.*"
               timeout: 30000
           EOF
-            if ! maestro test /tmp/marina-native-demo.yaml; then
+            echo "IOS_MAESTRO_ROLE_BEGIN role=$role"
+            if ! maestro --device "${IOS_SIMULATOR_UDID:?}" test /tmp/marina-native-demo.yaml; then
               xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/failure-$role.png" || true
+              # A separate post-failure snapshot, never a retry or a passing assertion.
+              python3 - "$IOS_SIMULATOR_UDID" "$role" <<'PYTHON' || true
+          import json
+          import re
+          import subprocess
+          import sys
+
+          device, role = sys.argv[1:]
+          label = {"owner": "Owner", "reception": "Reception", "cook": "Cook", "waiter": "Waiter"}[role]
+          try:
+              captured = subprocess.run(
+                  ["maestro", "--device", device, "hierarchy", "--no-reinstall-driver"],
+                  capture_output=True, text=True, timeout=25, check=True,
+              )
+              root = json.loads(captured.stdout)
+              if not isinstance(root, dict):
+                  raise ValueError("No hierarchy")
+              pending = [root]
+              ids = labels = 0
+              bounds = []
+              while pending:
+                  node = pending.pop()
+                  attributes = node.get("attributes", {})
+                  if attributes.get("resource-id") == "connect-demo-" + role:
+                      ids += 1
+                      frame = attributes.get("bounds", "")
+                      if re.fullmatch(r"\[-?\d+,-?\d+\]\[-?\d+,-?\d+\]", frame):
+                          bounds.append(frame)
+                  if attributes.get("text") == label:
+                      labels += 1
+                  pending.extend(node.get("children", []))
+              print(f"IOS_OFFLINE_POST_FAILURE_HIERARCHY role={role} id_count={ids} label_count={labels} bounds={','.join(bounds) or 'unavailable'}")
+          except (subprocess.SubprocessError, OSError, TypeError, ValueError, AttributeError):
+              print(f"IOS_OFFLINE_POST_FAILURE_HIERARCHY role={role} unavailable")
+          PYTHON
               exit 1
             fi
             xcrun simctl io "$IOS_SIMULATOR_UDID" screenshot "ios-simulator-evidence/maestro-$role.png"
+            echo "IOS_MAESTRO_ROLE_PASS role=$role"
           done
           echo 'IOS_NATIVE_DEMO_4_ROLES_PASS (not live hotel E2E)'
+      - name: Report anonymized offline Keychain read status
+        timeout-minutes: 2
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -z "${IOS_SIMULATOR_UDID:-}" ]; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (Simulator did not boot)'
+            exit 0
+          fi
+          if [ -z "${IOS_KEYCHAIN_LOG_START:-}" ]; then
+            echo 'MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (app launch not reached)'
+            exit 0
+          fi
+          python3 - "$IOS_SIMULATOR_UDID" "$IOS_KEYCHAIN_LOG_START" <<'PYTHON'
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryFile() as captured:
+              try:
+                  subprocess.run(
+                      ["xcrun", "simctl", "spawn", sys.argv[1], "log", "show",
+                       "--start", sys.argv[2], "--info", "--style", "compact",
+                       "--predicate", 'eventMessage BEGINSWITH "MARINA_OFFLINE_BINDING_OSSTATUS="'],
+                      stdout=captured, stderr=subprocess.DEVNULL, timeout=75, check=True,
+                  )
+              except subprocess.TimeoutExpired:
+                  sys.exit("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read timed out)")
+              except (OSError, subprocess.CalledProcessError):
+                  sys.exit("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (log read failed)")
+              captured.seek(0)
+              statuses = sorted({match.group().decode() for line in captured
+                                 if (match := re.search(rb"MARINA_OFFLINE_BINDING_OSSTATUS=-?[0-9]+$", line.rstrip()))})
+          if statuses:
+              result = "\n".join(statuses)
+              Path("ios-simulator-evidence/keychain-status.txt").write_text(result + "\n")
+              print(result)
+          else:
+              print("MARINA_OFFLINE_BINDING_OSSTATUS_UNAVAILABLE (no matching event)")
+          PYTHON
       - name: Upload iOS native evidence
         if: always()
         uses: actions/upload-artifact@v4

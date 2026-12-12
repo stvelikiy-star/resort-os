@@ -20,16 +20,21 @@ const messages = {
 const meals = ['BREAKFAST', 'LUNCH', 'DINNER', 'OTHER'] as const;
 type Meal = typeof meals[number];
 
-export function KitchenProductionPlanner({
-  live, menu, targets, reload, reloadMenu, readOnly,
-}: {
+type PlannerProps = {
   live: ReturnType<typeof createLiveModules>;
   menu: KitchenProductionMenuItem[];
   targets: KitchenProductionTargets;
   reload: () => Promise<unknown>;
   reloadMenu: () => Promise<unknown>;
   readOnly: boolean;
-}) {
+};
+
+export function KitchenProductionPlanner(props: PlannerProps) {
+  const { user, hotel } = useSession();
+  return <ProductionPlanner key={JSON.stringify([hotel?.id, user?.id, user?.role])} {...props}/>;
+}
+
+function ProductionPlanner({live, menu, targets, reload, reloadMenu, readOnly}: PlannerProps) {
   const { locale, user, hotel } = useSession();
   const { c } = useTheme();
   const t = messages[locale];
@@ -65,14 +70,16 @@ export function KitchenProductionPlanner({
     lock.current = true; setBusy(true); setStatus('');
     let recorded = false;
     try {
-      await beginPendingDiningWrite(identity.hotelId, identity.userId, 'PRODUCTION_TARGET');
-      recorded = true;
-      await pending.reload();
       const input: KitchenProductionInput = {
         menu_item_id: dish, service_date: date, meal_type: meal,
         planned_quantity: Number(planned), prepared_quantity: Number(prepared),
       };
-      await live.saveKitchenProductionTarget(input);
+      const { new_operation_id: id } = await live.kitchenProductionTargets();
+      await beginPendingDiningWrite(identity.hotelId, identity.userId, 'PRODUCTION_TARGET',
+        id ? { id, input } : undefined);
+      recorded = true;
+      await pending.reload();
+      await live.saveKitchenProductionTarget(input, id);
       await clearPendingDiningWrite(identity.hotelId, identity.userId);
       await pending.reload();
       await reload();
@@ -89,6 +96,29 @@ export function KitchenProductionPlanner({
       setStatus(e instanceof Error ? e.message : 'Unknown write outcome');
     } finally {
       lock.current = false; setBusy(false);
+    }
+  };
+  const confirm = async () => {
+    if (readOnly || !identity || busy || lock.current) return;
+    const record = pending.data;
+    if (record?.operation !== 'PRODUCTION_TARGET' || !record.production) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const { id, input } = record.production;
+      if (!await live.confirmKitchenProductionTarget(id, input)) return;
+      const current = await readPendingDiningWrite(identity.hotelId, identity.userId);
+      if (current?.operation !== 'PRODUCTION_TARGET' || current.production?.id !== id) return;
+      await clearPendingDiningWrite(identity.hotelId, identity.userId);
+      setUnknown(false);
+      setStatus(t[6]);
+      await pending.reload();
+      await reload();
+    } catch {
+      // Without an authoritative receipt the original journal remains pending.
+    } finally {
+      lock.current = false;
+      setBusy(false);
     }
   };
   return <GlassCard style={{gap:10}} testID="kitchen-production-planner">
@@ -123,6 +153,9 @@ export function KitchenProductionPlanner({
         <Field label={t[2]} value={planned} onChangeText={setPlanned} keyboardType="number-pad" maxLength={5}/>
         <Field label={t[3]} value={prepared} onChangeText={setPrepared} keyboardType="number-pad" maxLength={5}/>
         <Button label={t[4]} disabled={!valid || blocked || busy} onPress={() => void save()}/>
+        {pending.data?.operation === 'PRODUCTION_TARGET' && pending.data.production
+          ? <Button label={{ru:'Проверить сохранение',kg:'Сакталганын текшерүү',en:'Check saved plan',kz:'Сақталғанын тексеру'}[locale]}
+              disabled={busy} onPress={() => void confirm()}/> : null}
         {blocked ? <Text accessibilityRole="alert" style={{color:c.warning}}>Результат предыдущего сохранения требует проверки</Text> : null}
         {status ? <Text accessibilityRole="alert" style={{color:c.text}}>{status}</Text> : null}
       </> : <Text style={{color:c.textMuted}}>{t[5]}</Text>}

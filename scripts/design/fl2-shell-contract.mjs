@@ -7,7 +7,15 @@ const baseline = execFileSync('git', ['show', 'eb7384c9bdeb8471b1dc3a11c6d8e27aa
 const source = fs.readFileSync('apps/admin/components/AdminShell.tsx', 'utf8');
 const legacy = s => s.slice(s.indexOf('<nav className="admin-tabs"'), s.indexOf('</nav>', s.indexOf('<nav className="admin-tabs"')) + 6);
 assert.equal(legacy(source), legacy(baseline), 'Legacy nav changed');
-assert.equal(source.slice(source.indexOf('{user.module_permissions.length === 0'), source.indexOf('      {uiPreference === "legacy" && <MarinaAiAssistant')), baseline.slice(baseline.indexOf('{user.module_permissions.length === 0'), baseline.indexOf('      <MarinaAiAssistant screen={tab}')), 'Board rendering/RBAC gates changed');
+// Explicit closure P0 exceptions: forward the actual Inbox role and use permission-checked navigation.
+assert.ok(source.includes('<InboxBoard role={user.role} />'));
+assert.ok(source.includes('if (availableTabs.includes(destination as Tab)) setTab(destination as Tab);'));
+const actualBoards = source.slice(source.indexOf('{user.module_permissions.length === 0'), source.indexOf('      {uiPreference === "legacy" && <MarinaAiAssistant'));
+const expectedBoards = baseline.slice(baseline.indexOf('{user.module_permissions.length === 0'), baseline.indexOf('      <MarinaAiAssistant screen={tab}'))
+ .replace('<InboxBoard />','<InboxBoard role={user.role} />')
+ .replaceAll('onNavigate={(destination) => setTab(destination as Tab)}','onNavigate={navigateAllowed}')
+ .replaceAll('onNavigate={(destination) => setTab(destination)}','onNavigate={navigateAllowed}');
+assert.equal(actualBoards, expectedBoards, 'Board rendering/RBAC gates changed outside reviewed P0 exceptions');
 const declaration = source.slice(source.indexOf('const FL2_NAV_GROUPS'), source.indexOf('function initialTab'));
 const items = [...declaration.matchAll(/\{ tab: "([A-Z_]+)", label: "[^"]+", icon: \w+(?:, module: "([A-Z_]+)")? \}/g)].map(m => ({ tab: m[1], module: m[2] }));
 const oldItems = [...legacy(baseline).matchAll(/\{([^{}]+?)&& <button className=\{tab === "([A-Z_]+)"/g)].map(m => ({ tab:m[2], module: m[1].match(/moduleEnabled\("([A-Z_]+)"\)/)?.[1] }));
@@ -25,4 +33,4 @@ for(let mask=0;mask<2**modules.length;mask++) {
   assert.deepEqual(show(items),show(oldItems)); cases++;
  }
 }
-console.log(`C1 navigation contract PASS: 26 tabs, 6 groups, ${cases} permission/module combinations; Legacy nav and board gates byte-identical`);
+console.log(`C1 navigation contract PASS: 26 tabs, 6 groups, ${cases} permission/module combinations; Legacy nav and board gates preserved with explicit P0 role/navigation exceptions`);

@@ -90,6 +90,7 @@ export default function RateManagementBoard() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -136,6 +137,7 @@ export default function RateManagementBoard() {
   }
 
   function closeEditor() {
+    setSaveError(null);
     setEditing(null);
     setCreatingFor(null);
     setDraft(emptyDraft);
@@ -145,7 +147,7 @@ export default function RateManagementBoard() {
     event.preventDefault();
     if (!editing && !creatingFor) return;
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     setNotice(null);
     try {
       const price = Number(draft.price_kgs);
@@ -180,7 +182,7 @@ export default function RateManagementBoard() {
       setNotice(editing ? "Тариф обновлён. Новые расчёты используют актуальные периоды." : "Новый тарифный период создан.");
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка сохранения тарифа");
+      setSaveError(e instanceof Error ? e.message : "Ошибка сохранения тарифа");
     } finally {
       setSaving(false);
     }
@@ -257,6 +259,7 @@ export default function RateManagementBoard() {
           <div><p className="eyebrow">{editing ? "Редактирование" : "Новый период"}</p><h2>{editing ? editing.label : data.room_types.find((item) => item.id === creatingFor)?.name}</h2></div>
           <button type="button" className="btn mini" onClick={closeEditor}>Закрыть</button>
         </div>
+        {saveError && <div className="error-box" role="alert">{saveError}</div>}
         <div className="management-form-grid">
           <label><span>Название периода</span><input required minLength={2} value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Например: Осень 2026" /></label>
           <label><span>Цена, сом / ночь</span><input required type="number" min={0} step={1} value={draft.price_kgs} onChange={(e) => setDraft({ ...draft, price_kgs: e.target.value })} /></label>

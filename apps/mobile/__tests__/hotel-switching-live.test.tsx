@@ -1,10 +1,11 @@
 import React from 'react';
 import { AppState, Pressable, Text } from 'react-native';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SessionProvider, useSession } from '../src/state/session';
 import { ApiError, AuthUser, StaffApi } from '../src/api/types';
 import { DEMO_HOTELS } from '../src/api/hotels';
 import type { HotelConnection } from '../src/api/hotels';
+import * as SecureStore from 'expo-secure-store';
 
 const hotelA: HotelConnection = {id:'live-hotel-a.example',name:'Hotel A',city:'',baseUrl:'https://hotel-a.example',demo:false,accent:'#245E9A'};
 const hotelB: HotelConnection = {id:'live-hotel-b.example',name:'Hotel B',city:'',baseUrl:'https://hotel-b.example',demo:false,accent:'#245E9A'};
@@ -50,7 +51,6 @@ jest.mock('../src/lib/pendingLogout',()=>({
   hasUnrevokedCookieForHost:jest.fn(async()=>false),
   queueCookieLogout:jest.fn(async()=>{}),
 }));
-jest.mock('../src/lib/storage',()=>({getItem:jest.fn(async()=>null),setItem:jest.fn(async()=>{})}));
 let appStateSpy: jest.SpyInstance;
 const previousTrust=process.env.EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS;
 beforeAll(()=>{
@@ -63,13 +63,18 @@ afterAll(()=>{
 });
 beforeEach(()=>{
   process.env.EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS='https://hotel-a.example,https://hotel-b.example';
+  jest.mocked(SecureStore.getItemAsync).mockReset().mockResolvedValue(null);
+  jest.mocked(SecureStore.setItemAsync).mockClear();
   mockClients[hotelA.id]=fakeApi('A');mockClients[hotelB.id]=fakeApi('B');mockEvents.length=0;
 });
 function ViewPanel(){
-  const {hotel,user,addHotel,signIn,switchHotel,selectHotel,startDemo,api}=useSession();
+  const {hotelBindingReady,hotelBindingReadFailed,retryHotelBinding,hotel,user,addHotel,signIn,switchHotel,selectHotel,startDemo,api}=useSession();
   const [result,setResult]=React.useState('none');
   const [room,setRoom]=React.useState('none');
   return <>
+    <Text testID="binding-ready">{String(hotelBindingReady)}</Text>
+    <Text testID="binding-failed">{String(hotelBindingReadFailed)}</Text>
+    <Pressable testID="retry-binding" onPress={retryHotelBinding}><Text>Retry binding</Text></Pressable>
     <Text testID="hotel">{hotel?.id??'none'}</Text>
     <Text testID="owner">{user?.property_code??'none'}</Text>
     <Text testID="result">{result}</Text>
@@ -89,6 +94,64 @@ function ViewPanel(){
     <Pressable testID="switch-demo" onPress={()=>{void switchHotel(DEMO_HOTELS[0].id).then(()=>setResult("unexpected-switch-demo"),()=>setResult("switch-demo-denied"));}}><Text>Switch to demo</Text></Pressable>
   </>;
 }
+it('blocks DEMO and re-provisioning until the saved hotel binding is restored', async () => {
+  let restore: (value: string) => void = () => undefined;
+  const pending = new Promise<string>(resolve => { restore = resolve; });
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async key => key === 'marina.hotels' ? pending : null);
+  jest.mocked(SecureStore.setItemAsync).mockClear();
+  try {
+    const screen = await render(<SessionProvider><ViewPanel/></SessionProvider>);
+    expect(screen.getByTestId('binding-ready').props.children).toBe('false');
+    await fireEvent.press(screen.getByTestId('start-demo'));
+    await waitFor(() => expect(screen.getByTestId('result').props.children).toBe('demo-denied'));
+    await fireEvent.press(screen.getByTestId('select-demo'));
+    expect(screen.getByTestId('hotel').props.children).toBe('none');
+    await fireEvent.press(screen.getByTestId('add-b'));
+    expect(screen.getByTestId('result').props.children).toBe('add-denied');
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith('marina.hotels', expect.anything());
+    await act(async () => { restore(JSON.stringify([hotelA])); });
+    expect(screen.getByTestId('binding-ready').props.children).toBe('true');
+    await fireEvent.press(screen.getByTestId('start-demo'));
+    await waitFor(() => expect(screen.getByTestId('result').props.children).toBe('demo-denied'));
+    await fireEvent.press(screen.getByTestId('add-b'));
+    expect(screen.getByTestId('result').props.children).toBe('add-denied');
+    expect(mockEvents).not.toContain('login-B');
+  } finally {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+  }
+});
+it.each([true, false])('SecureStore failure blocks onboarding until retry confirms saved binding or absence (saved=%s)', async saved => {
+  let unavailable = true;
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async key => {
+    if (key !== 'marina.hotels') return null;
+    if (unavailable) throw new Error('Synthetic SecureStore read failure');
+    return saved ? JSON.stringify([hotelA]) : null;
+  });
+  const screen = await render(<SessionProvider><ViewPanel/></SessionProvider>);
+  await waitFor(() => expect(screen.getByTestId('binding-failed').props.children).toBe('true'));
+  expect(screen.getByTestId('binding-ready').props.children).toBe('false');
+  await fireEvent.press(screen.getByTestId('start-demo'));
+  await waitFor(() => expect(screen.getByTestId('result').props.children).toBe('demo-denied'));
+  await fireEvent.press(screen.getByTestId('add-b'));
+  expect(screen.getByTestId('result').props.children).toBe('add-denied');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  unavailable = false;
+  await fireEvent.press(screen.getByTestId('retry-binding'));
+  await waitFor(() => expect(screen.getByTestId('binding-ready').props.children).toBe('true'));
+  expect(screen.getByTestId('binding-failed').props.children).toBe('false');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  if (saved) {
+    await fireEvent.press(screen.getByTestId('start-demo'));
+    await waitFor(() => expect(screen.getByTestId('result').props.children).toBe('demo-denied'));
+    await fireEvent.press(screen.getByTestId('add-b'));
+    expect(screen.getByTestId('result').props.children).toBe('add-denied');
+  } else {
+    await fireEvent.press(screen.getByTestId('add-b'));
+    expect(screen.getByTestId('hotel').props.children).toBe(hotelB.id);
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('marina.hotels', expect.any(String));
+  }
+});
+
 it('LIVE device binds one origin and refuses a second hotel without losing session A',async()=>{
   const screen=await render(<SessionProvider initialLocale="ru"><ViewPanel/></SessionProvider>);
   fireEvent.press(screen.getByTestId('add-a'));

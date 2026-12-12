@@ -231,7 +231,28 @@ export interface OwnerAccrualReadiness {
     source_candidates_are_recognized:false;
   };
 }
+export interface OwnerLedgerCoverage {
+  scope:'PROPERTY_SCOPED_READ_ONLY_PERIOD_DIAGNOSTIC';
+  period:{from:string;to:string};
+  counts:Record<string,number>;
+  blockers:string[];
+  posted_ledger_subtotals:{
+    posting_line_count:number;revenue_kgs:string;expense_cogs_kgs:string;contribution_kgs:string;
+  };
+  period_completeness_verified:false;
+  recognized_profit_kgs:null;
+  currency:'KGS';
+}
+export interface OwnerLedgerClosedPeriod {
+  from_date:string;to_date:string;
+  status:'POSTED_LEDGER_CLOSED';period_sealed:true;scope:'POSTED_LEDGER_ONLY';currency:'KGS';
+  closed_ledger_revenue_kgs:string;closed_ledger_expenses_kgs:string;closed_ledger_profit_kgs:string;
+  recognized_profit_kgs:null;
+}
 export interface FinanceSummary {
+  owner_partial_refund_review_enabled?: true;
+  owner_ledger_closed_period?:OwnerLedgerClosedPeriod;
+  owner_ledger_period_coverage?:OwnerLedgerCoverage;
   owner_accrual_readiness_snapshot?:OwnerAccrualReadiness;
   kitchen_stock_cost?: {real_production_cost_kgs: string; sample_production_cost_kgs: string;
     movement_count: number; basis: 'EXPLICIT_STOCK_CONSUMPTION_NOT_PAYMENT_OR_PROFIT'};
@@ -392,7 +413,7 @@ export interface KitchenProductionTarget {
   updated_at: string;
 }
 export interface KitchenProductionTargets {
-  from_date: string; through_date: string; items: KitchenProductionTarget[];
+  from_date: string; through_date: string; items: KitchenProductionTarget[]; new_operation_id?: string;
   ingredient_requirements?: IngredientRequirements;
 }
 export type KitchenProductionInput = {
@@ -535,6 +556,19 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
     }
   };
   return {
+    ownerRefundImage: async (documentId: string) =>
+      http.request<string>('GET', p + '/admin/finance/owner/revenue-evidence/' + safeRouteId(documentId) + '/content',
+        undefined, undefined, 'refund-image'),
+    ownerReviewPartialRefund: async (packet: {
+      id: string; reservation_id: string; payment_id: string; evidence_document_id: string;
+      amount_kgs: number; refunded_at: string; reason: string; external_refund_already_completed: true;
+    }) => {
+      const result = objectResponse(await request<unknown>('POST', p + '/admin/finance/owner/accounting-journal/partial-refunds', packet), 'partial refund');
+      if (result.id !== packet.id || result.payment_id !== packet.payment_id || result.refund_executed_by_platform !== false ||
+          typeof result.remaining_received_kgs !== 'number' || !Number.isSafeInteger(result.remaining_received_kgs) || result.remaining_received_kgs < 0)
+        throw new ApiError('UNKNOWN', 'Invalid partial refund record');
+      return result.remaining_received_kgs;
+    },
     dashboard: async () => dashboardResponse(await request<unknown>('GET', p + '/admin/dashboard')),
     financeSummary: async (from: string, to: string): Promise<FinanceSummary> => {
       // Server OWNER/MANAGER + FINANCE permission guards remain authoritative;
@@ -1193,6 +1227,7 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
           service_date: safeIsoDate(String(row.service_date)) } as KitchenProductionTarget;
       });
       return { from_date: String(payload.from_date), through_date: String(payload.through_date), items,
+        new_operation_id: typeof payload.new_operation_id === 'string' ? safeRouteId(payload.new_operation_id) : undefined,
         ingredient_requirements: ingredientRequirements(payload.ingredient_requirements) };
     },
     saveKitchenRecipe: async (menuItemId: string, input: RecipeInput): Promise<void> => {
@@ -1204,7 +1239,7 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
         throw new ApiError('UNKNOWN', 'Recipe acknowledgement mismatch');
       }
     },
-    saveKitchenProductionTarget: async (target: KitchenProductionInput): Promise<void> => {
+    saveKitchenProductionTarget: async (target: KitchenProductionInput, operationId?: string): Promise<void> => {
       reviewGate();
       if (!Number.isSafeInteger(target.planned_quantity) || target.planned_quantity < 0 ||
           target.planned_quantity > 10000 || !Number.isSafeInteger(target.prepared_quantity) ||
@@ -1213,12 +1248,24 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
       }
       const payload = { ...target, menu_item_id: safeRouteId(target.menu_item_id),
         service_date: safeIsoDate(target.service_date) };
-      const result = objectResponse(await request<unknown>('PUT', p + '/kitchen/production-targets', payload), 'production target');
-      if (result.planned_quantity !== payload.planned_quantity ||
+      const result = objectResponse(await request<unknown>('PUT', p + '/kitchen/production-targets', operationId ? { ...payload, operation_id: safeRouteId(operationId) } : payload), 'production target');
+      if ((operationId && (result.operation_id !== operationId || result.menu_item_id !== payload.menu_item_id ||
+          result.service_date !== payload.service_date || result.meal_type !== payload.meal_type)) ||
+          result.planned_quantity !== payload.planned_quantity ||
           result.prepared_quantity !== payload.prepared_quantity ||
           result.remaining_quantity !== payload.planned_quantity - payload.prepared_quantity) {
         throw new ApiError('UNKNOWN', 'Production target acknowledgement mismatch');
       }
+    },
+    confirmKitchenProductionTarget: async (operationId: string, input: KitchenProductionInput): Promise<boolean> => {
+      reviewGate();
+      const response = objectResponse(await request<unknown>('GET',
+        p + '/kitchen/production-targets/operations/' + safeRouteId(operationId)), 'production operation');
+      return response.operation_id === operationId && response.menu_item_id === input.menu_item_id &&
+        response.service_date === input.service_date && response.meal_type === input.meal_type &&
+        response.planned_quantity === input.planned_quantity && response.prepared_quantity === input.prepared_quantity &&
+        response.remaining_quantity === input.planned_quantity - input.prepared_quantity &&
+        response.financial_posting === 'NONE_AUTOMATIC';
     },
     createKitchenMenuDraft: async (draft: KitchenMenuDraft) => {
       reviewGate();

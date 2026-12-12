@@ -1,39 +1,68 @@
 /* eslint-disable react-hooks/use-memo -- caller-supplied dependency list is intentional */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+
+type ReadState<T> = {
+  owner: () => Promise<T>;
+  data: T | null;
+  error: Error | null;
+  loading: boolean;
+};
 
 /**
- * Last-request-wins fetch hook. Switching hotels/tabs must never let a stale
- * response from a previous API instance overwrite the currently selected hotel.
+ * Last-request-wins fetch hook. A new read scope must also hide previously
+ * resolved data on its very first render, before effects start the next read.
  */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [loading, setLoading] = useState(true);
-  const mounted = useRef(false);
+  const [state, setState] = useState<ReadState<T> | null>(null);
+  const active = useRef<(() => Promise<T>) | null>(null);
   const generation = useRef(0);
-  const run = useCallback(async () => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const read = useCallback(fn, deps);
+  const run = useCallback(async (): Promise<void> => {
+    if (active.current !== read) return;
     const request = ++generation.current;
-    setLoading(true);
-    setData(null);
-    setError(null);
     try {
-      const result = await fn();
-      if (mounted.current && request === generation.current) setData(result);
-    } catch (e) {
-      if (mounted.current && request === generation.current) {
-        setError(e instanceof Error ? e : new Error(String(e)));
+      const data = await read();
+      if (active.current === read && request === generation.current) {
+        setState({ owner: read, data, error: null, loading: false });
       }
-    } finally {
-      if (mounted.current && request === generation.current) setLoading(false);
+    } catch (e) {
+      if (active.current === read && request === generation.current) {
+        const error = e instanceof Error ? e : new Error(String(e));
+        setState({ owner: read, data: null, error, loading: false });
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [read]);
 
-  useEffect(() => {
-    mounted.current = true;
-    void run();
-    return () => { mounted.current = false; };
-  }, [run]);
+  useLayoutEffect(() => {
+    active.current = read;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) return run();
+    });
+    return () => {
+      cancelled = true;
+      active.current = null;
+    };
+  }, [read, run]);
 
-  return { data, error, loading, reload: run, setData };
+  const reload = useCallback(async () => {
+    if (active.current !== read) return;
+    setState({ owner: read, data: null, error: null, loading: true });
+    await run();
+  }, [read, run]);
+
+  const setData = useCallback((data: T | null) => {
+    if (active.current !== read) return;
+    setState(previous => previous?.owner === read ? { ...previous, data } : previous);
+  }, [read]);
+
+  const current = state?.owner === read ? state : null;
+  return {
+    data: current?.data ?? null,
+    error: current?.error ?? null,
+    loading: current?.loading ?? true,
+    reload,
+    setData,
+  };
 }
