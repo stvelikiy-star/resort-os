@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "309830111b2cbbea8e4c2871fce6fd4b6ef3bc17",
+    "scripts/marina_rc3_additive_gate.py": "0d8dd80cf6a6af89a8fa1a9c39a64fc0de7c3b28",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -183,11 +183,11 @@ APPROVED_P0_BLOBS = {
     "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
     "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
     "services/api/app/owner_kitchen_reconciliation.py": "3730a87ee12ff4b724af1b76fbe43eb164a85f5f",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "d10c5a88dcf335c28c32fd0d62504947f3e1fcfd",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "c085af30405b3f075660a997106ca7324399ce43",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
-    "apps/mobile/src/api/liveModules.ts": "a9741205d6a7769b0d9cdb4c491e9ca263e3a718",
-    "services/api/app/kitchen_menu_management.py": "a7a07bcc47758ef44c721c30ff1563364cbf5681",
-    "apps/mobile/src/components/KitchenProductionPlanner.tsx": "518dafc119e20bcff7a4ea6ed0da495fb2fa06d7",
+    "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
+    "services/api/app/kitchen_menu_management.py": "d0735da85ab1b795e5293eaa39a60f7bfa0e872c",
+    "apps/mobile/src/components/KitchenProductionPlanner.tsx": "c232b494f76d75a67e71a18487c9cbd95e300677",
     "apps/mobile/src/lib/durableDiningWrites.ts": "99d79b9a8d3510bfe633c06e6234c9ab561bedda",
     "apps/mobile/__tests__/production-plan-recovery.test.tsx": "46ec32ea3dd4a8f85e200bca11cb313ba334dd47",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",

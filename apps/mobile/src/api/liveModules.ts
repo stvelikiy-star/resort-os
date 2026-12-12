@@ -1213,9 +1213,9 @@ export function createLiveModules(baseUrl: string, transport: typeof fetch = fet
           name_en: String(row.name_en), name_kz: String(row.name_kz), recipe: kitchenRecipe(row.recipe) };
       });
     },
-    kitchenProductionTargets: async (): Promise<KitchenProductionTargets> => {
+    kitchenProductionTargets: async (issueOperationId = false): Promise<KitchenProductionTargets> => {
       reviewGate();
-      const payload = objectResponse(await request<unknown>('GET', p + '/kitchen/production-targets'), 'production targets');
+      const payload = objectResponse(await request<unknown>('GET', p + '/kitchen/production-targets' + (issueOperationId ? '?issue_operation_id=true' : '')), 'production targets');
       if (!Array.isArray(payload.items) || typeof payload.from_date !== 'string' ||
           typeof payload.through_date !== 'string') throw new ApiError('UNKNOWN', 'Invalid production targets');
       const items = payload.items.map(value => {

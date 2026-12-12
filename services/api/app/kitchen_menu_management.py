@@ -329,6 +329,7 @@ async def production_targets(
     request: Request,
     from_date: date | None = None,
     through_date: date | None = None,
+    issue_operation_id: bool = False,
     user: dict[str, Any] = Depends(production_read_access),
 ):
     async with request.app.state.db.acquire() as conn:
@@ -362,7 +363,7 @@ async def production_targets(
         row["deducted_portions"] == row["preparedQuantity"] for row in prepared_rows
     )
     return {"from_date": start.isoformat(), "through_date": end.isoformat(),
-            "new_operation_id": str(uuid.uuid4()),
+            **({"new_operation_id": str(uuid.uuid4())} if issue_operation_id else {}),
             "items": [_production_item(r) for r in rows],
             "ingredient_requirements": requirements}
 

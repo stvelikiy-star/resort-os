@@ -74,7 +74,7 @@ function ProductionPlanner({live, menu, targets, reload, reloadMenu, readOnly}: 
         menu_item_id: dish, service_date: date, meal_type: meal,
         planned_quantity: Number(planned), prepared_quantity: Number(prepared),
       };
-      const { new_operation_id: id } = await live.kitchenProductionTargets();
+      const { new_operation_id: id } = await live.kitchenProductionTargets(true);
       await beginPendingDiningWrite(identity.hotelId, identity.userId, 'PRODUCTION_TARGET',
         id ? { id, input } : undefined);
       recorded = true;

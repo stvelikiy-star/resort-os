@@ -39,7 +39,7 @@ const pinned = {
   'owner_accounting_postings.py': 'c3f9cf4c88e7b5bcda887e2a7aa4c349a8adfb28',
   'kitchen_procurement.py': '2718f40a9ee512f40dbd5cbe648f4a525f5b6b25',
   'kitchen_stock.py': '76002784ca9ba6a9341159426e4e04ab1b182168',
-  'kitchen_menu_management.py': 'a7a07bcc47758ef44c721c30ff1563364cbf5681',
+  'kitchen_menu_management.py': 'd0735da85ab1b795e5293eaa39a60f7bfa0e872c',
   'kitchen_recipes.py': 'd6a920886721a3a9bf8fc6d5c681f42b7f22eca5',
   'kitchen.py': '22c2faa257e4119d3d716acbfa8d499cb1b71bb5',
   'dining_production_snapshots.py': '717f2070a0924ab73456e364a5d4a8cf03c0c47e',
