@@ -212,48 +212,86 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo IOS_SIMULATOR_READY
       - name: Verify XCTest transport on the booted iPhone Simulator
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
           set -euo pipefail
-          udid="${IOS_SIMULATOR_UDID:?}"
-          echo IOS_OFFLINE_XCTEST_PREFLIGHT_BEGIN
-          probe_state=$(mktemp -d "$RUNNER_TEMP/marina-xctest-probe.XXXXXX")
-          trap 'rm -rf -- "$probe_state"' EXIT
-          XDG_STATE_HOME="$probe_state" maestro --device "$udid" hierarchy >/dev/null 2>"$probe_state/stderr" || {
-            status=$?
-            python3 - "$probe_state" "$status" <<'PYTHON'
+          python3 - "${IOS_SIMULATOR_UDID:?}" <<'PYTHON'
+          import os
           import re
+          import subprocess
           import sys
+          import tempfile
+          import time
           from pathlib import Path
 
-          state = Path(sys.argv[1])
-          log = (state / "stderr").read_text(errors="replace")
-          installer = [
-              line for file in state.glob("maestro/tests/*/maestro.log")
-              for line in file.read_text(errors="replace").splitlines()
-              if "xcuitest.installer.LocalXCTestInstaller." in line
-          ]
-          stages = {
-              "runner_start": "[Start] Install XCUITest runner",
-              "runner_setup_returned": "[Done] Install XCUITest runner",
-              "status_http_response": "[Done] Perform XCUITest driver status check",
-              "status_io_failure": "[Failed] Perform XCUITest driver status check",
-          }
-          counts = " ".join(f"{name}={sum(marker in line for line in installer)}"
-                            for name, marker in stages.items())
-          print(f"IOS_OFFLINE_XCTEST_INSTALLER lines={len(installer)} {counts}")
-          categories = {
-              "driver_timeout": r"IOSDriverTimeoutException|iOS driver not ready in time",
-              "runner_launch_error": r"Failed to (?:launch|install).*runner|test-without-building.*failed",
-              "connection_refused": r"Connection refused|ConnectException",
-              "simulator_error": r"SimError|CoreSimulatorError|Invalid device|Unable to boot",
-          }
-          matches = [name for name, regex in categories.items() if re.search(regex, log, re.I)]
-          print(f"IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL exit={int(sys.argv[2])} categories={','.join(matches) or 'unknown'}")
+          udid = sys.argv[1]
+
+          def probe():
+              echo = "IOS_OFFLINE_XCTEST_PREFLIGHT"
+              print(f"{echo}_BEGIN", flush=True)
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+                  state = Path(temp)
+                  with (state / "stderr").open("wb") as captured:
+                      try:
+                          status = subprocess.run(
+                              ["maestro", "--device", udid, "hierarchy"],
+                              env={**os.environ, "XDG_STATE_HOME": temp},
+                              stdout=subprocess.DEVNULL, stderr=captured, timeout=570,
+                          ).returncode
+                      except subprocess.TimeoutExpired:
+                          sys.exit(f"{echo}_FAIL probe_process_timeout")
+                  if status == 0:
+                      return 0, False
+                  log = (state / "stderr").read_text(errors="replace")
+                  installer = [
+                      line for file in state.glob("maestro/tests/*/maestro.log")
+                      for line in file.read_text(errors="replace").splitlines()
+                      if "xcuitest.installer.LocalXCTestInstaller." in line
+                  ]
+                  stages = {
+                      "runner_start": "[Start] Install XCUITest runner",
+                      "runner_setup_returned": "[Done] Install XCUITest runner",
+                      "status_http_response": "[Done] Perform XCUITest driver status check",
+                      "status_io_failure": "[Failed] Perform XCUITest driver status check",
+                  }
+                  counts = {name: sum(marker in line for line in installer) for name, marker in stages.items()}
+                  summary = " ".join(f"{name}={count}" for name, count in counts.items())
+                  print(f"IOS_OFFLINE_XCTEST_INSTALLER lines={len(installer)} {summary}")
+                  categories = {
+                      "driver_timeout": r"IOSDriverTimeoutException|iOS driver not ready in time",
+                      "runner_launch_error": r"Failed to (?:launch|install).*runner|test-without-building.*failed",
+                      "connection_refused": r"Connection refused|ConnectException",
+                      "simulator_error": r"SimError|CoreSimulatorError|Invalid device|Unable to boot",
+                  }
+                  matches = [name for name, regex in categories.items() if re.search(regex, log, re.I)]
+                  print(f"IOS_OFFLINE_XCTEST_PREFLIGHT_FAIL exit={status} categories={','.join(matches) or 'unknown'}")
+                  recoverable = (
+                      status == 1 and "driver_timeout" in matches
+                      and set(matches) <= {"driver_timeout", "connection_refused"}
+                      and counts["runner_start"] == counts["runner_setup_returned"] == 1
+                      and counts["status_http_response"] == 0
+                      and counts["status_io_failure"] > 0
+                  )
+                  return status, recoverable
+
+          status, recoverable = probe()
+          if recoverable:
+              print("IOS_OFFLINE_XCTEST_RECOVERY_BEGIN", flush=True)
+              deadline = time.monotonic() + 300
+              for command in (["shutdown", udid], ["boot", udid], ["bootstatus", udid, "-b"]):
+                  try:
+                      subprocess.run(
+                          ["xcrun", "simctl", *command], check=True,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=max(0, deadline - time.monotonic()),
+                      )
+                  except (OSError, subprocess.SubprocessError):
+                      sys.exit(f"IOS_OFFLINE_XCTEST_RECOVERY_FAIL operation={command[0]}")
+              status, _ = probe()
+          if status:
+              sys.exit(status if status > 0 else 128 - status)
+          print("IOS_OFFLINE_XCTEST_PREFLIGHT_PASS")
           PYTHON
-            exit "$status"
-          }
-          echo IOS_OFFLINE_XCTEST_PREFLIGHT_PASS
       - name: Build offline release for iOS Simulator without Apple credentials
         working-directory: apps/mobile
         run: |
