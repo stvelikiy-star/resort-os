@@ -233,11 +233,13 @@ async def reception_reservation_detail(
                 JOIN rooms room ON room.id=t."roomId"
                 LEFT JOIN staff_users u ON u.id=t."assignedToId"
                 WHERE t."propertyId"=$1 AND t."roomId"=ANY($2::uuid[])
+                  AND (t."reservationId" IS NULL OR t."reservationId"=$3)
                 ORDER BY t."createdAt" DESC
                 LIMIT 80
                 ''',
                 prop["id"],
                 room_ids,
+                reservation_id,
             )
 
     room = {

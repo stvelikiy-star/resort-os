@@ -82,7 +82,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/staff/components/StoreStaffStock.tsx": "82b87098c1ab1355562551ec76cd8b4eb7b5478c",
     "scripts/marina_shared_owner_finance_p0_ci.py": "71cabedce521c0019a3fd900d075830d51891a13",
     # Reviewed evidence-only full refund: no external transfer, no partial refund.
-    "services/api/app/reception_reservations.py": "1d03758e43b49b61b5424d092d20470e3d45b78c",
+    "services/api/app/reception_reservations.py": "4adf65fcd7133b3f255a129d622f4320e40e26ce",
     "services/api/app/manager_dashboard.py": "dff1947448f139502ed28ed21024054a7542eea3",
     "services/api/app/payment_refund_read_model.py": "74327ded78a70f4834b097b40effc34b5ef554ed",
     "scripts/payment_idempotency_helper_test.py": "83bda70f156a44451865302b1f618f799598b3b2",
@@ -107,7 +107,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
     "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
     "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "c085af30405b3f075660a997106ca7324399ce43",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "a4aa245d8ebd16a3607e46259412201fb3d7de6d",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
     "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",

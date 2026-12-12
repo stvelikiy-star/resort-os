@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "0d8dd80cf6a6af89a8fa1a9c39a64fc0de7c3b28",
+    "scripts/marina_rc3_additive_gate.py": "993314b49e516c7a8a52459a7e6fbd63c2e8b456",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -156,7 +156,7 @@ APPROVED_P0_BLOBS = {
     # and test-only workflow. No production shared-auth promotion.
     "scripts/marina_shared_owner_finance_p0_ci.py": "71cabedce521c0019a3fd900d075830d51891a13",
     # Full refund can only be recorded after external evidence; nothing is sent.
-    "services/api/app/reception_reservations.py": "1d03758e43b49b61b5424d092d20470e3d45b78c",
+    "services/api/app/reception_reservations.py": "4adf65fcd7133b3f255a129d622f4320e40e26ce",
     "services/api/app/manager_dashboard.py": "dff1947448f139502ed28ed21024054a7542eea3",
     "services/api/app/payment_refund_read_model.py": "74327ded78a70f4834b097b40effc34b5ef554ed",
     "scripts/payment_idempotency_helper_test.py": "83bda70f156a44451865302b1f618f799598b3b2",
@@ -183,7 +183,7 @@ APPROVED_P0_BLOBS = {
     "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
     "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
     "services/api/app/owner_kitchen_reconciliation.py": "3730a87ee12ff4b724af1b76fbe43eb164a85f5f",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "c085af30405b3f075660a997106ca7324399ce43",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "a4aa245d8ebd16a3607e46259412201fb3d7de6d",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
     "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
     "services/api/app/kitchen_menu_management.py": "d0735da85ab1b795e5293eaa39a60f7bfa0e872c",

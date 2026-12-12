@@ -23,7 +23,7 @@ const pinned = {
   'staff_control.py': '5f090f4a318458e3a67f2ee59dd302cbc31b43bc',
   'main.py': '067767ead608c88a92767b9ff53fa67ead671251',
   'manager_dashboard.py': 'dff1947448f139502ed28ed21024054a7542eea3',
-  'reception_reservations.py': '1d03758e43b49b61b5424d092d20470e3d45b78c',
+  'reception_reservations.py': '4adf65fcd7133b3f255a129d622f4320e40e26ce',
   'pms_reservation_create.py': 'f068836d615409443f1742fc492f27886f9d6aee',
   'inbox.py': 'e860f157adfb7ec9e846a79f9fc8a6e64b1e6e7f',
   'owner_cash_reconciliation.py': 'd35423df92c85d30c2a0023e76e01b373d6c9016',
