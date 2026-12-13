@@ -809,3 +809,16 @@ test('central commercial expense summary reconciles cash and reversals without i
  for(const e of [{...r.expense_summary,net_expenses:'139.99'},{...r.expense_summary,simulated_cash_after_expenses:'0.00'},{...r.expense_summary,event_count:0},{...r.expense_summary,expenses:null}])assert.equal(validate({...r,expense_summary:e}),false);
  assert.equal(validate({cash:r.cash}),false);
 });
+
+test('SUPER_ADMIN participant roster reports real records, not inferred sign-ins',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const counts=vm.runInNewContext(extract('participantRosterCounts')+'\nparticipantRosterCounts');
+ assert.equal(JSON.stringify(counts([{agent_id:'a',status:'ACTIVE'},{agent_id:'b',status:'DISABLED'}],'agents')),JSON.stringify({total:2,active:1,disabled:1}));
+ assert.equal(JSON.stringify(counts([],'investors')),JSON.stringify({total:0,active:0,disabled:0}));
+ assert.equal(JSON.stringify(counts([{subject_id:'p',active:false}],'partners')),JSON.stringify({total:1,active:0,disabled:1}));
+ assert.throws(()=>counts([{agent_id:'a',status:'ACTIVE'},{agent_id:'a',status:'DISABLED'}],'agents'));
+ assert.throws(()=>counts([{subject_id:'p',active:'true'}],'partners'));
+ const tabs=vm.runInNewContext(extract('participantAdminLabels')+'\n'+extract('participantAdminTabs')+'\nparticipantAdminTabs',{state:{lang:'ru'},safe:String,info:String});
+ assert.match(tabs('investors'),/data-participant-tab="investors" class="active" aria-pressed="true"/);
+});
