@@ -27,7 +27,7 @@ from .flex_control_plane import (
     qa_password_reads,
     _switch_to_reader,
 )
-from .flex_foundation import PlatformPrincipal
+from .flex_foundation import PlatformPrincipal, platform_action_allowed
 
 SKU_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,79}$")
 CAPABILITY_RE = re.compile(r"^[a-z][a-z0-9_.:-]{2,119}$")
@@ -1020,8 +1020,32 @@ def issued_invoice_balance_status(row):
 async def financial_reconciliation(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
     require_admin(principal)
+    return await _read_financial_reconciliation(request,hotel_id)
+
+
+@app.get("/v1/platform/billing-review")
+async def billing_review(request: Request,hotel_id: uuid.UUID|None=Query(None),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Read-only reconciliation for MFA-verified BILLING and explicitly granted hotels."""
+    if principal.role!="BILLING" or not platform_action_allowed(principal,action="RECONCILE_PAYMENTS"):
+        raise HTTPException(403,detail="BILLING with MFA required")
+    if hotel_id is not None:
+        if str(hotel_id) not in principal.hotel_ids:
+            raise HTTPException(404,detail="Commercial hotel unavailable")
+        report=await _read_financial_reconciliation(request,hotel_id)
+        return {"role":"BILLING","mode":"QA_READ_ONLY","data_provenance":"QA_ONLY_NOT_BANK_RECONCILED",**report}
     async with request.app.state.flex_pool.acquire() as conn:
         async with conn.transaction(readonly=True):
+            await _switch_to_reader(conn,"flex_platform_admin_reader","flex.unused","1")
+            hotels=await conn.fetch("SELECT id,display_name,status FROM flex_hotels WHERE id=ANY($1::uuid[]) ORDER BY display_name,id",
+                [uuid.UUID(h) for h in principal.hotel_ids])
+            return {"role":"BILLING","mode":"QA_READ_ONLY","hotels":[dict(h) for h in hotels],
+                "data_provenance":"QA_ONLY_NOT_BANK_RECONCILED","payments_enabled":False,"payouts_enabled":False}
+
+
+async def _read_financial_reconciliation(request,hotel_id):
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
             await conn.execute("SELECT set_config('flex.authorized_hotel_id',$1,true)",str(hotel_id))
             await conn.execute("SET LOCAL ROLE flex_platform_admin_reader")
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):

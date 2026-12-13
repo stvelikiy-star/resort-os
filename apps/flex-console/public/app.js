@@ -672,8 +672,27 @@ function qaFinancialProvenance(code='QA_ONLY'){
  const l=({ru:{qa:'Данные тестовой среды QA.',unreconciled:'Данные QA не сверены с банковскими операциями.',unknown:'Источник финансовых данных не подтверждён.'},kg:{qa:'QA сыноо чөйрөсүнүн маалыматтары.',unreconciled:'QA маалыматтары банк операциялары менен салыштырылган жок.',unknown:'Каржы маалыматтарынын булагы ырасталган жок.'},en:{qa:'QA test environment data.',unreconciled:'QA data has not been reconciled with bank transactions.',unknown:'Financial data source is unverified.'}})[state.lang];
  return code==='QA_ONLY_NOT_BANK_RECONCILED'?l.unreconciled:code==='QA_ONLY'?l.qa:l.unknown;
 }
-function billingHold(){
- return heading('BILLING',t('billingHold'))+frozenFinanceBadge()+info(t('billingHold'),'info');
+async function billingHold(){
+ const badge=frozenFinanceBadge(),subject=state.me?.subject_id,serial=state.serial,l=invoiceRegistryLabels(),f=financeCenterLabels();
+ if(state.me?.role!=='BILLING'||!subject)throw Error(t('accessDenied'));
+ const current=()=>state.me?.role==='BILLING'&&state.me?.subject_id===subject&&state.view==='billing-hold'&&state.serial===serial;
+ const intro=heading('BILLING',t('readOnly'))+badge+toolbar(false)+info(t('billingHold'),'info')+info(qaFinancialProvenance('QA_ONLY_NOT_BANK_RECONCILED'),'info');
+ const note=({ru:'Для сверки требуется MFA и назначенная гостиница. Предварительные счета и реальные платежи исключены.',kg:'Салыштыруу үчүн MFA жана бекитилген мейманкана керек. Алдын ала эсептер жана чыныгы төлөмдөр кирбейт.',en:'Reconciliation requires MFA and an assigned hotel. Previews and real payments are excluded.'})[state.lang];
+ let r;
+ try{r=await api('/v1/platform/billing-review');}catch(e){if(!current())return '';if(e.status===403)return intro+info(note,'info');throw e;}
+ if(!current())return '';
+ const valid=x=>x.role==='BILLING'&&x.mode==='QA_READ_ONLY'&&x.data_provenance==='QA_ONLY_NOT_BANK_RECONCILED'&&x.payments_enabled===false&&x.payouts_enabled===false;
+ if(!valid(r)||!Array.isArray(r.hotels)||r.hotels.some(h=>!state.me.hotels?.includes(h.id))||new Set(r.hotels.map(h=>h.id)).size!==r.hotels.length)throw Error(contractBalancesLabels().scope);
+ if(!r.hotels.length)return intro+info(note,'info')+empty(t('noData'));
+ const hotel=r.hotels.find(h=>h.id===state.billingHotel)?.id||r.hotels[0].id;
+ const data=await api('/v1/platform/billing-review?hotel_id='+hotel);
+ if(!current())return '';
+ if(!valid(data)||data.hotel_id!==hotel||data.currency!=='KGS'||!Array.isArray(data.invoices)||data.invoices.length!==data.invoice_count||data.invoices.some(i=>i.hotel_id!==hotel))throw Error(contractBalancesLabels().scope);
+ const fields=['amount_due','net_confirmed_cash','net_applied_to_lines','outstanding','unapplied_cash_credit'],sum=Object.fromEntries(fields.map(k=>[k,0n]));
+ for(const row of data.invoices){for(const k of fields){const v=partnerAmountCents(row[k],true);if(v===null)throw Error(contractBalancesLabels().scope);sum[k]+=v;}}
+ if(fields.some(k=>sum[k]!==partnerAmountCents(data.totals?.[k],true)))throw Error(contractBalancesLabels().scope);
+ const select='<label>'+safe(t('hotel'))+'<select data-billing-hotel>'+r.hotels.map(h=>'<option value="'+safe(h.id)+'"'+(hotel===h.id?' selected':'')+'>'+safe(h.display_name)+'</option>').join('')+'</select></label>';
+ return intro+info(note,'info')+'<section class="panel"><h2>'+safe(l.title)+'</h2>'+select+'<div class="grid two">'+kv(t('invoices'),data.invoice_count)+kv(t('total'),money(data.totals.amount_due,'KGS'))+kv(f.invoiceCash,money(data.totals.net_confirmed_cash,'KGS'))+kv(l.balance,money(data.totals.outstanding,'KGS'))+kv(l.credit,money(data.totals.unapplied_cash_credit,'KGS'))+kv(f.reconcile,data.reconciled?f.ok:f.bad)+'</div>'+(data.invoices.length?table([t('invoice'),t('status'),t('total'),l.balance,l.credit],data.invoices.map(i=>'<tr><td>'+safe(i.invoice_number)+'</td><td>'+safe(registryStatus(i.balance_status,l))+'</td><td>'+money(i.amount_due,'KGS')+'</td><td>'+money(i.outstanding,'KGS')+'</td><td>'+money(i.unapplied_cash_credit,'KGS')+'</td></tr>')):empty(t('noData')))+'</section>';
 }
 const profileCopy={
  ru:{title:'Мой профиль',name:'Имя и фамилия',email:'Электронная почта',role:'Роль',save:'Сохранить имя',saved:'Имя сохранено',failed:'Не удалось сохранить имя',unavailable:'Сессия недоступна. Войдите снова.',security:'Безопасность аккаунта',"newEmail": "Новая почта", "changeEmail": "Изменить почту", "checkInbox": "Проверьте новый почтовый ящик для подтверждения.", "currentPassword": "Текущий пароль", "newPassword": "Новый пароль", "changePassword": "Изменить пароль", "accountError": "Не удалось сохранить изменение. Проверьте данные."},
@@ -721,7 +740,7 @@ function renderNav(){
  const activeView=r==='SUPER_ADMIN'?({hotel:'hotels','hotel-new':'hotels','hotel-link':'hotels','subscription-draft':'hotels','catalog-new':'catalog','catalog-price':'catalog','catalog-versions':'catalog'}[state.view]||state.view):state.view;
  const choices=r==='SUPER_ADMIN'?[['overview','overview','◈'],['hotels','hotels','⌂'],['catalog','catalog','◇'],['finance-center','financeCenter','▤'],['obligations','obligations','↗']]:
  r==='HOTEL_OWNER'?[['subscription','subscription','⌂'],['catalog','catalog','◇']]:
- r==='SALES_AGENT'||r==='INVESTOR'?[['earnings','earnings','↗']]:r==='PARTNER'?[['partner','partner','◇']]:[];
+ r==='SALES_AGENT'||r==='INVESTOR'?[['earnings','earnings','↗']]:r==='PARTNER'?[['partner','partner','◇']]:r==='BILLING'?[['billing-hold','financeCenter','▤']]:[];
  if(state.me&&state.status?.identity_ready)choices.push(['profile','profile','◎']);
  nav.innerHTML=choices.map(([id,label,icon])=>'<button type="button" data-view="'+id+'" class="'+(activeView===id?'active':'')+'" aria-current="'+(activeView===id?'page':'false')+'"><span aria-hidden="true">'+icon+'</span>'+safe(label==='profile'?profileText('title'):t(label))+'</button>').join('');
  document.getElementById('session-button').textContent=t(state.me?'logout':'login');
@@ -2322,6 +2341,7 @@ main.addEventListener('change',e=>{
  if(investorForm&&e.target.name==='investor_id'){refreshInvestorPlanHotels(investorForm);return;}
  const lifecycle=e.target.closest('.qa-lifecycle-form');
  if(lifecycle&&e.target.name==='action'){const grace=e.target.value==='GRACE',field=lifecycle.querySelector('[data-grace-field]'),input=lifecycle.elements.grace_end_exclusive;field.hidden=!grace;input.disabled=!grace;input.required=grace;if(!grace)input.value='';return;}
+ if(e.target.hasAttribute('data-billing-hotel')){if(state.me?.role==='BILLING'&&state.view==='billing-hold'&&state.me.hotels?.includes(e.target.value)){state.billingHotel=e.target.value;render();}return;}
  if(e.target.hasAttribute('data-invoice-registry-hotel')){state.invoiceRegistryHotel=e.target.value;render();return;}
  if(e.target.hasAttribute('data-invoice-registry-status')){filterInvoiceRegistry(e.target.closest('.invoice-registry'));return;}
  const journal=e.target.closest('#synthetic-journal-open');

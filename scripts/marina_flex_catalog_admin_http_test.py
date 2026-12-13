@@ -603,6 +603,32 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
             self.assertTrue(all(Decimal(v)==0 for v in data["totals"].values()))
 
 
+    def test_13a_billing_review_mfa_and_hotel_grant(self):
+        async def provision():
+            con=await asyncpg.connect(os.environ["FLEX_TEST_DB_OWNER_URL"])
+            try:
+                async with con.transaction():
+                    await con.execute("INSERT INTO flex_platform_memberships(subject_id,role,active) VALUES('billing-ci','BILLING',true)")
+                    await con.execute("INSERT INTO flex_platform_hotel_grants(subject_id,hotel_id,granted_by) VALUES('billing-ci',$1,'fixture')",uuid.UUID(HOTEL_A))
+            finally:
+                await con.close()
+        asyncio.run(provision())
+        path="/v1/platform/billing-review"
+        self.assertEqual(self.get(path,who="owner-a").status_code,403)
+        self.assertEqual(self.get(path).status_code,403)
+        self.assertEqual(self.get(path,who="billing-ci",mfa=False).status_code,403)
+        result=self.get(path,who="billing-ci")
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual([h["id"] for h in result.json()["hotels"]],[HOTEL_A])
+        self.assertEqual(self.get(path+"?hotel_id="+HOTEL_B,who="billing-ci").status_code,404)
+        result=self.get(path+"?hotel_id="+HOTEL_A,who="billing-ci")
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()["hotel_id"],HOTEL_A)
+        self.assertEqual(result.json()["invoice_count"],0)
+        self.assertFalse(result.json()["payments_enabled"])
+        self.assertFalse(result.json()["payouts_enabled"])
+        self.assertEqual(self.get("/v1/platform/financial-reconciliation?hotel_id="+HOTEL_A,who="billing-ci").status_code,403)
+
     def test_14_internal_approval_and_subscription_plan(self):
         read="/v1/platform/subscription-plans?hotel_id="
         path="/v1/platform/agreement-internal-approvals"
