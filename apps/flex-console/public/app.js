@@ -925,6 +925,13 @@ function commercialCashReconciles(r){
  }
  return sums.every((v,i)=>v===totals[i]);
 }
+function commercialExpenseReconciles(r){
+ const e=r.expense_summary;
+ const signed=v=>typeof v==='string'&&v.startsWith('-')?(()=>{const n=partnerAmountCents(v.slice(1),true);return n===null?null:-n;})():typeof v==='string'?partnerAmountCents(v,true):null;
+ if(!e||!Number.isSafeInteger(e.event_count)||e.event_count<0)return false;
+ const [g,v,n,b,c]=[e.expenses,e.reversals,e.net_expenses,e.simulated_cash_after_expenses,r.cash?.net].map(signed);
+ return [g,v,n,b,c].every(x=>x!==null)&&g>=0n&&v>=0n&&g-v===n&&c-n===b&&(e.event_count!==0||g===0n&&v===0n);
+}
 function analyticsReportData(r){
  const l=commercialAnalyticsLabels();
  return {subject:state.me?.subject_id,period:r.period,start:r.period_start,end:r.period_end,columns:['QA ONLY',t('period'),l.receipts,l.refunds,l.net,t('events'),'Period start','Period end','Provenance'],rows:r.daily_cash.map(x=>['QA_ONLY',x.day,x.receipts,x.refunds,x.net,x.event_count,r.period_start,r.period_end,'QA_ONLY_NOT_BANK_RECONCILED'])};
@@ -934,13 +941,14 @@ async function commercialAnalyticsPanel(){
  if(state.me?.role!=='SUPER_ADMIN'||!subject)throw Error(t('accessDenied'));
  const r=await api('/v1/platform/commercial-analytics?period='+period);
  if(state.period!==period||state.view!=='overview'||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject)return '';
- if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r))throw Error(contractBalancesLabels().scope);
- const h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal;
+ if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r)||!commercialExpenseReconciles(r))throw Error(contractBalancesLabels().scope);
+ const h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal,e=r.expense_summary,x=platformExpenseLabels();
  const cards=(pairs)=>'<div class="grid two">'+pairs.map(([key,v])=>kv(l[key],v)).join('')+'</div>';
  const m=v=>money(v,'KGS');
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
  cards([['total',h.total],['new',h.new_in_period],['active',h.active],['pending',h.pending],['archived',h.archived],['trials',r.active_trials],['current',q.current_terms],['currentHotels',q.current_hotels],['scheduled',q.scheduled_terms],['expired',q.expired_terms],['grace',q.grace_terms],['expiredGrace',q.expired_grace_terms],['suspended',q.suspended_terms],['cancelled',q.cancelled_terms],['monthly',m(r.monthly_equivalent)],['annual',m(r.annualized_equivalent)],['profit',l.unknown]])+'</section>'+
  '<section class="panel"><h2>'+safe(l.cash)+'</h2>'+cards([['receipts',m(c.receipts)],['refunds',m(c.refunds)],['net',m(c.net)]])+'<p>'+safe(r.period_start)+' — '+safe(r.period_end)+' · '+safe(t('events'))+': '+safe(c.event_count)+'</p><h3>'+safe(l.daily)+'</h3>'+((r.daily_cash||[]).length?table([t('period'),l.receipts,l.refunds,l.net,t('events')],r.daily_cash.map(x=>'<tr><td>'+safe(x.day)+'</td><td>'+m(x.receipts)+'</td><td>'+m(x.refunds)+'</td><td>'+m(x.net)+'</td><td>'+safe(x.event_count)+'</td></tr>')):empty(t('noData')))+'<button type="button" class="outline" data-analytics-export="'+safe(JSON.stringify(analyticsReportData(r)))+'">'+safe(t('export'))+'</button></section>'+
+ '<section class="panel"><h2>'+safe(x.title)+'</h2>'+info(x.note,'info')+'<div class="grid two">'+kv(x.gross,m(e.expenses))+kv(x.reversed,m(e.reversals))+kv(x.net,m(e.net_expenses))+kv(x.cash,m(c.net))+kv(x.balance,m(e.simulated_cash_after_expenses))+kv(x.profit,x.unknown)+'</div><button type="button" class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>'+
  '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<h2>'+safe(l.investors)+'</h2>'+cards([['contributions',m(i.contributions)],['payouts',m(i.payouts)]])+'<button class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>';
 }
 async function overview(){

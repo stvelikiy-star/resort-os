@@ -799,3 +799,13 @@ test('expense report preserves period-wide QA provenance and unknown actual prof
  const r=report({period:'month',period_start:'2026-12-01',period_end:'2026-12-10',expenses:'100.00',reversals:'0.00',net_expenses:'100.00',net_simulated_cash:'50.00',simulated_cash_after_expenses:'-50.00'},'admin');
  assert.equal(r.subject,'admin');assert.equal(r.rows.length,6);assert.ok(r.rows.every(x=>x[0]==='QA_ONLY'&&x[7]==='QA_ONLY_NOT_BANK_RECONCILED'));assert.equal(r.rows[5][5],'Unknown');
 });
+
+test('central commercial expense summary reconciles cash and reversals without inventing profit',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const validate=vm.runInNewContext(extract('partnerAmountCents')+'\n'+extract('commercialExpenseReconciles')+'\ncommercialExpenseReconciles');
+ const r={cash:{net:'100.00'},expense_summary:{expenses:'150.25',reversals:'10.25',net_expenses:'140.00',simulated_cash_after_expenses:'-40.00',event_count:2}};
+ assert.equal(validate(r),true);
+ for(const e of [{...r.expense_summary,net_expenses:'139.99'},{...r.expense_summary,simulated_cash_after_expenses:'0.00'},{...r.expense_summary,event_count:0},{...r.expense_summary,expenses:null}])assert.equal(validate({...r,expense_summary:e}),false);
+ assert.equal(validate({cash:r.cash}),false);
+});

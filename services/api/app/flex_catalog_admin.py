@@ -2209,6 +2209,13 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
             investment=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='TEST_CONTRIBUTION'),0) AS contributions,
                 coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts
                 FROM flex_qa_investor_financial_events WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            expenses=await conn.fetchrow("""SELECT
+                coalesce(sum(amount) FILTER (WHERE kind='EXPENSE'),0) AS expenses,
+                coalesce(sum(amount) FILTER (WHERE kind='REVERSAL'),0) AS reversals,
+                count(*) AS event_count FROM flex_qa_platform_expense_events
+                WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            net_expenses=expenses["expenses"]-expenses["reversals"]
+            net_cash=cash["receipts"]-cash["refunds"]
             def amounts(row):
                 return {k:f"{v:.2f}" if isinstance(v,Decimal) else v for k,v in dict(row).items()}
             monthly=terms["monthly_equivalent"]
@@ -2217,6 +2224,8 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 "monthly_equivalent":f"{monthly:.2f}","annualized_equivalent":f"{monthly*12:.2f}",
                 "cash":{**amounts(cash),"net":f"{cash['receipts']-cash['refunds']:.2f}"},
                 "daily_cash":[amounts(r) for r in trend],"partner_journal":amounts(partner),
+                "expense_summary":{**amounts(expenses),"net_expenses":f"{net_expenses:.2f}",
+                    "simulated_cash_after_expenses":f"{net_cash-net_expenses:.2f}"},
                 "investor_journal":amounts(investment),"actual_revenue":None,"actual_profit":None,
                 "actual_payouts":None,"payments_enabled":False,"payouts_enabled":False}
 
