@@ -1555,6 +1555,35 @@ class AgentAssignmentRequest(BaseModel):
     action: str = Field(pattern=r"^(ASSIGN|RELEASE)$")
 
 
+def commission_settlement_history(subscription_total, records, history):
+    """Preserve the original settlement even if a later refund reopens the debt."""
+    first=None
+    current=None
+    reopened=False
+    if Decimal(subscription_total)>0:
+        if len(records)!=len(history):
+            raise RuntimeError("Commission review history mismatch")
+        for event,step in zip(records,history):
+            if Decimal(step["subscription_outstanding"])==0:
+                if current is None:
+                    current=event["created_at"]
+                    if first is None:
+                        first=current
+            elif current is not None:
+                reopened=True
+                current=None
+    return first,current,reopened
+
+
+def first_connection_review(reviews):
+    # Historical settlements reserve the first connection for review even after refund.
+    candidates=[r for r in reviews if r["first_settled_at"] is not None]
+    first=min(candidates,key=lambda r:(r["first_settled_at"],r["version"])) if candidates else None
+    if first and first["state"]=="REVIEW_ONLY" and not first["settlement_reopened"]:
+        return first["agreement_id"]
+    return None
+
+
 @app.get("/v1/platform/agent-commission-review")
 async def agent_commission_review(request: Request,hotel_id: uuid.UUID=Query(...),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
@@ -1593,21 +1622,14 @@ async def agent_commission_review(request: Request,hotel_id: uuid.UUID=Query(...
                 return assignment["agent_id"],assignment["platform_subject_id"],(
                     "WORKING" if work and work["action"]=="START" else "STOPPED" if work else "UNRECORDED")
             result=[]
-            candidates=[]
             for plan in plans:
                 records=by_plan.get(plan["agreement_id"],[])
                 balance=simulate_cash(plan["subscription_term_total"],plan["implementation_total"],
                     [synthetic_cash_event(e) for e in records])
                 # Full positive subscription settlement is a review scenario, not an approved trigger.
-                settled_at=None
-                if Decimal(plan["subscription_term_total"])>0:
-                    for e,step in zip(records,balance["history"]):
-                        if Decimal(step["subscription_outstanding"])==0:
-                            if settled_at is None:
-                                settled_at=e["created_at"]
-                        else:
-                            settled_at=None
-                agent_id,agent_name,work=actor_at(settled_at) if settled_at else (None,None,"UNRECORDED")
+                first_settled_at,settled_at,reopened=commission_settlement_history(
+                    plan["subscription_term_total"],records,balance["history"])
+                agent_id,agent_name,work=actor_at(first_settled_at) if first_settled_at else (None,None,"UNRECORDED")
                 items=plan["sku_snapshot"]
                 if isinstance(items,str):
                     items=json.loads(items)
@@ -1620,18 +1642,17 @@ async def agent_commission_review(request: Request,hotel_id: uuid.UUID=Query(...
                     "subscription_total":str(plan["subscription_term_total"]),
                     "subscription_outstanding":balance["subscription_outstanding"],
                     "refunds":balance["total_simulated_refunds"],"settled_at":settled_at,
+                    "first_settled_at":first_settled_at,"settlement_reopened":reopened,
                     "agent_id":agent_id,"agent_name":agent_name,"employment_at_settlement":work,
                     "additional_modules":extras,
-                    "monthly_module_scenario_kg":str(Decimal(500)*len(extras)) if work=="WORKING" else None,
-                    "state":"REVIEW_ONLY" if settled_at and work=="WORKING" else "NOT_READY"}
+                    "monthly_module_scenario_kg":str(Decimal(500)*len(extras)) if settled_at and work=="WORKING" and not reopened else None,
+                    "state":"REVIEW_ONLY" if settled_at and work=="WORKING" and not reopened else "NOT_READY"}
                 result.append(review)
-                if settled_at:
-                    candidates.append(review)
-            # Show at most one hotel-connection scenario. Never re-award on renewal.
-            first=min(candidates,key=lambda r:(r["settled_at"],r["version"])) if candidates else None
+            # Never reinterpret a renewal as the first connection after a refund.
+            candidate=first_connection_review(result)
             return {"hotel_id":hotel_id,"agreements":result,
-                "connection_candidate":first["agreement_id"] if first and first["state"]=="REVIEW_ONLY" else None,
-                "connection_scenario_kg":"7000.00" if first and first["state"]=="REVIEW_ONLY" else None,
+                "connection_candidate":candidate,
+                "connection_scenario_kg":"7000.00" if candidate is not None else None,
                 "mode":"SYNTHETIC_REVIEW_ONLY","commission_accrued":False,
                 "payments_enabled":False,"payouts_enabled":False}
 

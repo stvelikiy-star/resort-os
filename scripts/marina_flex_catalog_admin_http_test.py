@@ -24,10 +24,25 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"services"/"api"))
-from app.flex_catalog_admin import app  # noqa: E402
+from app.flex_catalog_admin import app, commission_settlement_history, first_connection_review  # noqa: E402
 
 HOTEL_A="00000000-0000-0000-0000-00000000000a"
 HOTEL_B="00000000-0000-0000-0000-00000000000b"
+
+
+class CommissionReviewHistory(unittest.TestCase):
+    def test_refund_does_not_turn_renewal_into_new_connection(self):
+        times=[datetime(2026,12,day,tzinfo=timezone.utc) for day in (1,2,3)]
+        records=[{"created_at":t} for t in times]
+        history=[{"subscription_outstanding":v} for v in ("0.00","100.00","0.00")]
+        self.assertEqual(commission_settlement_history("100.00",records,history),(times[0],times[2],True))
+        self.assertEqual(commission_settlement_history("100.00",records[:2],history[:2]),(times[0],None,True))
+        self.assertEqual(commission_settlement_history("0.00",records,history),(None,None,False))
+        old={"agreement_id":"old","first_settled_at":times[0],"version":1,"state":"NOT_READY","settlement_reopened":True}
+        renewal={"agreement_id":"renewal","first_settled_at":times[2],"version":2,"state":"REVIEW_ONLY","settlement_reopened":False}
+        self.assertIsNone(first_connection_review([renewal,old]))
+        self.assertEqual(first_connection_review([renewal,{**old,"state":"REVIEW_ONLY","settlement_reopened":False}]),"old")
+        self.assertIsNone(first_connection_review([]))
 
 
 class ActualDatabaseAdminHTTP(unittest.TestCase):
