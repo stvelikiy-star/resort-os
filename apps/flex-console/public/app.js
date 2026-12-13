@@ -1913,10 +1913,32 @@ async function runInvestmentProjection(form){
   out.innerHTML='<div class="grid two">'+kv(t('status'),l[r.stage])+kv(l.monthly,money(r.monthly_share,'KGS'))+kv(l.repaid,money(r.projected_principal_repaid,'KGS'))+kv(l.remaining,money(r.projected_principal_remaining,'KGS'))+kv(l.bonus,money(r.projected_bonus_paid,'KGS'))+kv(l.total,money(r.projected_total_received,'KGS'))+kv(l.date,r.projected_repayment_date||l.unknown)+kv(l.bonusPeriod,r.bonus_start?r.bonus_start+' — '+r.bonus_end_exclusive:l.unknown)+'</div>'+investorSchedule(r,scenario);
  }catch(e){if(current())out.textContent=e.message;}finally{if(form.isConnected)b.disabled=false;}
 }
+function investorPeriodRows(r){
+ if(r.role!=='INVESTOR'||r.currency!=='KGS'||r.actual_paid_kg!==null||r.outstanding_payable_kg!==null||r.data_provenance!=='QA_ONLY_NOT_BANK_RECONCILED'||!Array.isArray(r.investment_plans)||!/^\d{4}-\d{2}-\d{2}$/.test(r.period_start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(r.period_end||'')||r.period_start>r.period_end)throw Error('INVALID_INVESTOR_STATEMENT');
+ const keys=['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'];
+ const total=Object.fromEntries(keys.map(k=>[k,0n]));let events=0;
+ const ids=new Set(),rows=r.investment_plans.map(p=>{
+  const j=p.period_statement;
+  if(!p.id||ids.has(p.id)||!j||j.mode!=='SYNTHETIC_ONLY'||j.payouts_enabled!==false||j.actual_paid!==null||j.period_start!==r.period_start||j.period_end!==r.period_end||!Number.isSafeInteger(j.events)||j.events<0)throw Error('INVALID_INVESTOR_STATEMENT');
+  ids.add(p.id);
+  const a=Object.fromEntries(keys.map(k=>[k,partnerAmountCents(j[k],true)])),principal=partnerAmountCents(p.principal,true);
+  if(keys.some(k=>a[k]===null)||principal===null||a.opening+a.contribution-a.repaid!==a.closing||a.opening+a.contribution>principal)throw Error('INVALID_INVESTOR_STATEMENT');
+  for(const k of keys)total[k]+=a[k];events+=j.events;
+  return {id:p.id,revision:p.revision,principal:p.principal,...Object.fromEntries(keys.map(k=>[k,partnerCentsText(a[k])])),events:j.events};
+ });
+ return {start:r.period_start,end:r.period_end,period:r.period,rows,events,...Object.fromEntries(keys.map(k=>[k,partnerCentsText(total[k])]))};
+}
+function investorPeriodLabels(){
+ return ({ru:{title:'Движение инвестиционного капитала за период',opening:'Входящий остаток вклада QA',contribution:'Тестовый вклад',repaid:'Возврат капитала QA',bonus:'Бонусные выплаты QA',recorded_monthly_revenue:'Записанная месячная выручка QA',closing:'Исходящий остаток вклада QA',note:'Период определяется датой записи операций в Бишкеке, а не месяцем, за который внесена выручка. Отчёт отражает тестовые движения, не банковские выплаты.'},kg:{title:'Мезгил боюнча инвестициялык капиталдын кыймылы',opening:'QA салымдын баштапкы калдыгы',contribution:'Тесттик салым',repaid:'QA капиталды кайтаруу',bonus:'QA бонус төлөмдөрү',recorded_monthly_revenue:'Катталган айлык QA киреше',closing:'QA салымдын акыркы калдыгы',note:'Мезгил киреше тиешелүү ай боюнча эмес, Бишкектеги операциянын жазылган күнү боюнча аныкталат. Отчёт банк төлөмдөрүн эмес, тесттик кыймылдарды көрсөтөт.'},en:{title:'Period investment capital movements',opening:'Opening QA principal balance',contribution:'Test contribution',repaid:'QA principal repayments',bonus:'QA bonus payouts',recorded_monthly_revenue:'Recorded QA monthly revenue',closing:'Closing QA principal balance',note:'Periods follow the Bishkek recording date, not the revenue month. This statement reflects test movements, not bank payouts.'}})[state.lang];
+}
+function investorPeriodPanel(r){
+ const x=investorPeriodRows(r),l=investorPeriodLabels(),keys=['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'];
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2><p>'+safe(x.start)+' — '+safe(x.end)+'</p>'+info(l.note,'info')+'<div class="grid two">'+keys.map(k=>kv(l[k],x[k]+' KGS')).join('')+'</div>'+(x.rows.length?table([t('skuVersion'),...keys.map(k=>l[k]),t('events')],x.rows.map(p=>'<tr><td>'+safe('v'+p.revision)+' · '+safe(p.principal)+' KGS</td>'+keys.map(k=>'<td>'+safe(p[k])+'</td>').join('')+'<td>'+safe(p.events)+'</td></tr>'))+'<button type="button" class="outline" data-investor-period-export="'+safe(JSON.stringify({...x,subject:state.me?.subject_id,serial:state.serial}))+'">'+safe(t('export'))+'</button>':empty(t('noData')))+'</section>';
+}
 function ownInvestorPlans(r){
  if(r.role!=='INVESTOR')return '';
  const l=investorPlanLabels();
- return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+investorPlanTable(r.investment_plans||[])+'<div class="grid two">'+kv(l.received,l.unknown)+kv(l.repaid,l.unknown)+'</div></section>'+investmentProjectionPanel(r.investment_plans||[])+investorJournalPanel(r.investment_plans||[]);
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+investorPlanTable(r.investment_plans||[])+'<div class="grid two">'+kv(l.received,l.unknown)+kv(l.repaid,l.unknown)+'</div></section>'+investorPeriodPanel(r)+investmentProjectionPanel(r.investment_plans||[])+investorJournalPanel(r.investment_plans||[]);
 }
 function partnerProposalLabels(){
  return ({ru:{title:'Партнёрские предложения',name:'Название предложения',terms:'Индивидуальные условия',save:'Сохранить версию',draft:'Черновик',note:'Индивидуальное предложение без подписанного договора, подтверждённых начислений и выплат.',noPartner:'Нет активных партнёров. Сначала требуется предоставить роль через действующий процесс регистрации.',unknown:'Не подтверждено'},kg:{title:'Өнөктөштүк сунуштар',name:'Сунуштун аталышы',terms:'Жеке шарттар',save:'Версияны сактоо',draft:'Долбоор',note:'Кол коюлган келишимсиз жана ырасталган төлөмдөрсүз жеке сунуш.',noPartner:'Активдүү өнөктөштөр жок. Адегенде каттоо аркылуу роль берилиши керек.',unknown:'Ырасталган жок'},en:{title:'Partner proposals',name:'Proposal title',terms:'Individual terms',save:'Save revision',draft:'Draft',note:'Individual proposal, not a signed contract or verified accrual or payout.',noPartner:'No active partners. Assign the role through the existing account provisioning process first.',unknown:'Not verified'}})[state.lang];
@@ -2202,6 +2224,12 @@ main.addEventListener('click',e=>{
   if(state.me?.role!==role||state.view!==view||report.role!==role||report.view!==view||report.subject!==state.me?.subject_id||report.period!==state.period||!Array.isArray(report.rows)||!report.scenario||!['plan_id','monthly_revenue','start_month','elapsed_months'].every(k=>String(form.elements[k].value)===report.scenario[k]))return;
   const rows=report.rows,l=investorScheduleLabels();
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
+ }
+ if(b.hasAttribute('data-investor-period-export')){
+  if(!b.isConnected||state.me?.role!=='INVESTOR'||state.view!=='earnings')return;
+  const x=JSON.parse(b.dataset.investorPeriodExport),l=investorPeriodLabels(),keys=['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'];
+  if(x.subject!==state.me?.subject_id||x.period!==state.period||x.serial!==state.serial||!Array.isArray(x.rows))return;
+  saveCsv('FLEX-QA-investor-'+x.start+'_'+x.end,['QA ONLY','Period start','Period end','Plan ID',t('skuVersion'),'Plan principal',...keys.map(k=>l[k]),t('events'),'Currency','Provenance'],x.rows.map(p=>['QA_ONLY',x.start,x.end,p.id,p.revision,p.principal,...keys.map(k=>p[k]),p.events,'KGS','QA_ONLY_NOT_BANK_RECONCILED']));return;
  }
  if(b.hasAttribute('data-partner-statement-export')){
   if(!b.isConnected||state.me?.role!=='PARTNER'||state.view!=='partner')return;

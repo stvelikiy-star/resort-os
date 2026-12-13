@@ -845,3 +845,13 @@ test('partner period statement separates contract liabilities and recoverables a
  assert.throws(()=>calc({...a,financial_events:[...a.financial_events,e('unknown',1,'ACCRUAL','1.00','2026-12-13T00:00:00Z')]},'month'));
  assert.throws(()=>calc({...a,actual_paid_kg:'0.00'},'month'));
 });
+
+test('investor period statement reconciles principal movements without treating bonus as capital repayment',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const calc=vm.runInNewContext(['partnerAmountCents','partnerCentsText','investorPeriodRows'].map(extract).join('\n')+'\ninvestorPeriodRows');
+ const a={role:'INVESTOR',currency:'KGS',actual_paid_kg:null,outstanding_payable_kg:null,data_provenance:'QA_ONLY_NOT_BANK_RECONCILED',period:'month',period_start:'2026-12-01',period_end:'2026-12-13',investment_plans:[{id:'p',revision:1,principal:'150000.00',period_statement:{mode:'SYNTHETIC_ONLY',payouts_enabled:false,actual_paid:null,period_start:'2026-12-01',period_end:'2026-12-13',opening:'150000.00',contribution:'0.00',repaid:'150000.00',bonus:'10000.00',recorded_monthly_revenue:'640000.00',closing:'0.00',events:4}}]};
+ const r=calc(a);assert.equal(r.repaid,'150000.00');assert.equal(r.bonus,'10000.00');assert.equal(r.closing,'0.00');
+ assert.equal(calc({...a,investment_plans:[]}).closing,'0.00');
+ for(const change of [{closing:'10000.00'},{actual_paid:'0.00'},{period_end:'2026-12-12'},{contribution:'1.00'}])assert.throws(()=>calc({...a,investment_plans:[{...a.investment_plans[0],period_statement:{...a.investment_plans[0].period_statement,...change}}]}));
+});

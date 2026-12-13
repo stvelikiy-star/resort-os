@@ -180,6 +180,9 @@ async def own_earnings(
                 investment_plans=[{**dict(p),"principal":str(p["principal"]),"hotels":by_plan.get(p["id"],[]),
                     "test_journal":investor_journal_snapshot(p,by_journal.get(p["id"],[])),
                     "principal_received_kg":None,"principal_repaid_kg":None,"bonus_end":None} for p in drafts]
+            if principal.role=="INVESTOR":
+                for plan in investment_plans:
+                    plan["period_statement"]=investor_period_statement(plan["test_journal"],start,end)
             gross, refunded = row["gross"], row["refunded"]
             return {
                 "role":principal.role,
@@ -294,6 +297,55 @@ def investor_journal_snapshot(plan,events):
         "revision":events[-1]["revision"] if events else 0,
         "events":[{**dict(e),"amount":display(Decimal(e["amount"]))} for e in events],
         "payouts_enabled":False}
+
+
+def investor_period_statement(journal,start,end):
+    """QA movements by recording time, never bank receipts or earned monthly revenue."""
+    zero=Decimal("0.00")
+    stages={row["month"]:row["stage"] for row in journal["months"]}
+    opening=zero
+    contribution=zero
+    repayment=zero
+    bonus=zero
+    revenue=zero
+    events=0
+    for event in journal["events"]:
+        at=event["created_at"]
+        if at>end:
+            continue
+        amount=Decimal(event["amount"])
+        action=event["action"]
+        if action=="TEST_CONTRIBUTION":
+            if at<start:
+                opening+=amount
+            else:
+                contribution+=amount
+        elif action=="TEST_PAYOUT":
+            phase=stages[event["month_start"]]
+            if phase=="RETURN":
+                if at<start:
+                    opening-=amount
+                else:
+                    repayment+=amount
+            elif phase=="BONUS" and at>=start:
+                bonus+=amount
+            elif phase!="BONUS":
+                raise RuntimeError("Unexpected investor payout phase")
+        elif action=="MONTHLY_REVENUE":
+            if at>=start:
+                revenue+=amount
+        else:
+            raise RuntimeError("Unexpected investor journal action")
+        if at>=start:
+            events+=1
+    closing=opening+contribution-repayment
+    if opening<zero or closing<zero:
+        raise RuntimeError("Investor principal reconciliation failed")
+    return {"mode":"SYNTHETIC_ONLY","period_start":start.astimezone(TZ).date(),
+        "period_end":end.astimezone(TZ).date(),"opening":f"{opening:.2f}",
+        "contribution":f"{contribution:.2f}","repaid":f"{repayment:.2f}",
+        "bonus":f"{bonus:.2f}","recorded_monthly_revenue":f"{revenue:.2f}",
+        "closing":f"{closing:.2f}","events":events,"actual_paid":None,"payouts_enabled":False}
 
 
 def investment_projection(principal: Decimal, share_bps: int, bonus_months: int,
