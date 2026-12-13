@@ -897,3 +897,17 @@ test('central participant analytics separates capital, bonus and non-offset part
  assert.equal(check({...r,partner_balances:{...r.partner_balances,recoverable:'0.00'}}),false);
  assert.equal(check({...r,investor_journal:{...r.investor_journal,payouts:'150000.00'}}),false);
 });
+
+test('tariff analytics reconciles all four kinds and distinct hotel counts without double counting',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const check=vm.runInNewContext(['partnerAmountCents','commercialTariffsReconcile'].map(extract).join('\n')+'\ncommercialTariffsReconcile');
+ const zero={current_terms:0,current_hotels:0,scheduled_terms:0,expired_terms:0,grace_terms:0,expired_grace_terms:0,suspended_terms:0,cancelled_terms:0,monthly_equivalent:'0.00',annualized_equivalent:'0.00'};
+ const base={...zero,package_kind:'BASE',current_terms:1,current_hotels:1,monthly_equivalent:'33.33',annualized_equivalent:'399.96'};
+ const business={...zero,package_kind:'BUSINESS',current_terms:1,current_hotels:1,monthly_equivalent:'100.00',annualized_equivalent:'1200.00'};
+ const r={terms:{...zero,current_terms:2,current_hotels:1,monthly_equivalent:'133.33'},monthly_equivalent:'133.33',annualized_equivalent:'1599.96',tariff_breakdown:[base,business,{...zero,package_kind:'PREMIUM'},{...zero,package_kind:'CUSTOM'}]};
+ assert.equal(check(r),true);
+ assert.equal(check({...r,annualized_equivalent:'1600.00'}),false);
+ assert.equal(check({...r,tariff_breakdown:[base,business,{...zero,package_kind:'BUSINESS'},{...zero,package_kind:'CUSTOM'}]}),false);
+ assert.equal(check({...r,terms:{...r.terms,current_terms:3}}),false);
+});

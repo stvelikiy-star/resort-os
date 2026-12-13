@@ -909,6 +909,16 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         for d in daily:
             self.assertEqual(Decimal(d["expenses"])-Decimal(d["expense_reversals"]),Decimal(d["net_expenses"]))
             self.assertEqual(Decimal(d["net"])-Decimal(d["net_expenses"]),Decimal(d["simulated_cash_after_expenses"]))
+        tariffs=summary["tariff_breakdown"]
+        self.assertEqual([r["package_kind"] for r in tariffs],["BASE","BUSINESS","PREMIUM","CUSTOM"])
+        for k in ("current_terms","scheduled_terms","expired_terms","grace_terms","expired_grace_terms","suspended_terms","cancelled_terms"):
+            self.assertEqual(sum(r[k] for r in tariffs),summary["terms"][k])
+        self.assertEqual(sum(Decimal(r["monthly_equivalent"]) for r in tariffs),Decimal(summary["monthly_equivalent"]))
+        self.assertEqual(sum(Decimal(r["annualized_equivalent"]) for r in tariffs),Decimal(summary["annualized_equivalent"]))
+        for r in tariffs:
+            self.assertEqual(Decimal(r["monthly_equivalent"])*12,Decimal(r["annualized_equivalent"]))
+            self.assertLessEqual(r["current_hotels"],r["current_terms"])
+        self.assertLessEqual(summary["terms"]["current_hotels"],sum(r["current_hotels"] for r in tariffs))
         capital=summary["investor_capital"]
         self.assertEqual(Decimal(capital["opening"])+Decimal(capital["contribution"])-Decimal(capital["repaid"]),Decimal(capital["closing"]))
         self.assertEqual(Decimal(capital["repaid"])+Decimal(capital["bonus"]),Decimal(summary["investor_journal"]["payouts"]))

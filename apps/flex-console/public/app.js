@@ -989,6 +989,24 @@ function commercialParticipantReconciles(r){
  const [po,pc,pp,pr,a,v,w]=[balances.opening,balances.closing,balances.payable,balances.recoverable,partner.accruals,partner.reversals,partner.payouts].map(signed);
  return [po,pc,pp,pr,a,v,w].every(n=>n!==null)&&[pp,pr,a,v,w].every(n=>n>=0n)&&po+a-v-w===pc&&pp-pr===pc;
 }
+function commercialTariffsReconcile(r){
+ const kinds=['BASE','BUSINESS','PREMIUM','CUSTOM'],keys=['current_terms','scheduled_terms','expired_terms','grace_terms','expired_grace_terms','suspended_terms','cancelled_terms'];
+ if(!r.terms||!Array.isArray(r.tariff_breakdown)||r.tariff_breakdown.length!==4)return false;
+ const sums=Object.fromEntries(keys.map(k=>[k,0n]));let monthly=0n,annual=0n,hotels=0n;
+ const cents=v=>typeof v==='string'?partnerAmountCents(v,true):null;
+ for(let i=0;i<4;i++){
+  const row=r.tariff_breakdown[i];
+  if(!row||row.package_kind!==kinds[i]||[...keys,'current_hotels'].some(k=>!Number.isSafeInteger(row[k])||row[k]<0)||row.current_hotels>row.current_terms)return false;
+  const m=cents(row.monthly_equivalent),a=cents(row.annualized_equivalent);
+  if(m===null||a===null||a!==m*12n||(row.current_terms===0&&m!==0n))return false;
+  for(const k of keys)sums[k]+=BigInt(row[k]);monthly+=m;annual+=a;hotels+=BigInt(row.current_hotels);
+ }
+ const q=r.terms;
+ return keys.every(k=>Number.isSafeInteger(q[k])&&q[k]>=0&&sums[k]===BigInt(q[k]))&&Number.isSafeInteger(q.current_hotels)&&q.current_hotels>=0&&q.current_hotels<=q.current_terms&&BigInt(q.current_hotels)<=hotels&&r.tariff_breakdown.every(x=>x.current_hotels<=q.current_hotels)&&monthly===cents(q.monthly_equivalent)&&monthly===cents(r.monthly_equivalent)&&annual===cents(r.annualized_equivalent);
+}
+function commercialTariffLabels(){
+ return ({ru:{title:'Структура тарифов QA',note:'Месячный эквивалент каждого действующего тестового периода округляется до тыйынов, годовой — месячная сумма × 12. Гостиница может учитываться в нескольких тарифах, общий счётчик уникален. Это не фактическая выручка.'},kg:{title:'QA тарифтеринин түзүмү',note:'Учурдагы ар бир тесттик мөөнөттүн айлык эквиваленти тыйынга чейин тегеректелет, жылдык сумма — айлык × 12. Мейманкана бир нече тарифте эсептелиши мүмкүн, жалпы саны уникалдуу. Бул чыныгы киреше эмес.'},en:{title:'QA tariff composition',note:'Each current test term monthly equivalent is rounded to cents of KGS, annualized as monthly × 12. A hotel can appear in multiple tariffs; the overall count is distinct. This is not actual revenue.'}})[state.lang];
+}
 function analyticsDailyExpenseLabel(){
  return ({ru:'Операции расходов',kg:'Чыгаша операциялары',en:'Expense events'})[state.lang];
 }
@@ -1001,14 +1019,17 @@ async function commercialAnalyticsPanel(){
  if(state.me?.role!=='SUPER_ADMIN'||!subject)throw Error(t('accessDenied'));
  const r=await api('/v1/platform/commercial-analytics?period='+period);
  if(state.period!==period||state.view!=='overview'||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject||state.serial!==serial)return '';
- if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r)||!commercialExpenseReconciles(r)||!commercialDailyExpensesReconcile(r)||!commercialParticipantReconciles(r))throw Error(contractBalancesLabels().scope);
+ if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r)||!commercialExpenseReconciles(r)||!commercialDailyExpensesReconcile(r)||!commercialParticipantReconciles(r)||!commercialTariffsReconcile(r))throw Error(contractBalancesLabels().scope);
  const h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal,e=r.expense_summary,x=platformExpenseLabels();
  const cards=(pairs)=>'<div class="grid two">'+pairs.map(([key,v])=>kv(l[key],v)).join('')+'</div>';
  const m=v=>money(v,'KGS'),pl=partnerStatementLabels(),il=investorPeriodLabels(),pb=r.partner_balances,ic=r.investor_capital;
  const participantRows=[...['opening','closing','payable','recoverable'].map(k=>[l.partners,pl[k],pb[k]]),...['accruals','reversals','payouts'].map(k=>[l.partners,l[k],p[k]]),...['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'].map(k=>[l.investors,il[k],ic[k]])];
  const participantExport={subject,serial,period,start:r.period_start,end:r.period_end,rows:participantRows};
+ const tl=commercialTariffLabels(),tk=['current_terms','current_hotels','scheduled_terms','expired_terms','grace_terms','expired_grace_terms','suspended_terms','cancelled_terms'],th=[l.current,l.currentHotels,l.scheduled,l.expired,l.grace,l.expiredGrace,l.suspended,l.cancelled];
+ const tariffExport={subject,serial,period,asOf:r.as_of,rows:r.tariff_breakdown.map(v=>[v.package_kind,...tk.map(k=>v[k]),v.monthly_equivalent,v.annualized_equivalent])};
+ const tariffPanel='<section class="panel"><h2>'+safe(tl.title)+'</h2><p>'+safe(r.as_of)+'</p>'+info(tl.note,'info')+table([t('catalog'),...th,l.monthly,l.annual],r.tariff_breakdown.map(v=>'<tr><td>'+safe(packageKindLabel(v.package_kind))+'</td>'+tk.map(k=>'<td>'+safe(v[k])+'</td>').join('')+'<td>'+m(v.monthly_equivalent)+'</td><td>'+m(v.annualized_equivalent)+'</td></tr>'))+'<button type="button" class="outline" data-tariff-analytics-export="'+safe(JSON.stringify(tariffExport))+'">'+safe(t('export'))+'</button></section>';
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
- cards([['total',h.total],['new',h.new_in_period],['active',h.active],['pending',h.pending],['archived',h.archived],['trials',r.active_trials],['current',q.current_terms],['currentHotels',q.current_hotels],['scheduled',q.scheduled_terms],['expired',q.expired_terms],['grace',q.grace_terms],['expiredGrace',q.expired_grace_terms],['suspended',q.suspended_terms],['cancelled',q.cancelled_terms],['monthly',m(r.monthly_equivalent)],['annual',m(r.annualized_equivalent)],['profit',l.unknown]])+'</section>'+
+ cards([['total',h.total],['new',h.new_in_period],['active',h.active],['pending',h.pending],['archived',h.archived],['trials',r.active_trials],['current',q.current_terms],['currentHotels',q.current_hotels],['scheduled',q.scheduled_terms],['expired',q.expired_terms],['grace',q.grace_terms],['expiredGrace',q.expired_grace_terms],['suspended',q.suspended_terms],['cancelled',q.cancelled_terms],['monthly',m(r.monthly_equivalent)],['annual',m(r.annualized_equivalent)],['profit',l.unknown]])+'</section>'+tariffPanel+
  '<section class="panel"><h2>'+safe(l.cash)+'</h2>'+cards([['receipts',m(c.receipts)],['refunds',m(c.refunds)],['net',m(c.net)]])+'<p>'+safe(r.period_start)+' — '+safe(r.period_end)+' · '+safe(t('events'))+': '+safe(c.event_count)+'</p><h3>'+safe(l.daily)+'</h3>'+((r.daily_cash||[]).length?table([t('period'),l.receipts,l.refunds,l.net,t('events'),x.gross,x.reversed,x.net,x.balance,analyticsDailyExpenseLabel()],r.daily_cash.map(d=>'<tr><td>'+safe(d.day)+'</td>'+['receipts','refunds','net'].map(k=>'<td>'+m(d[k])+'</td>').join('')+'<td>'+safe(d.event_count)+'</td>'+['expenses','expense_reversals','net_expenses','simulated_cash_after_expenses'].map(k=>'<td>'+m(d[k])+'</td>').join('')+'<td>'+safe(d.expense_event_count)+'</td></tr>')):empty(t('noData')))+'<button type="button" class="outline" data-analytics-export="'+safe(JSON.stringify(analyticsReportData(r)))+'">'+safe(t('export'))+'</button></section>'+
  '<section class="panel"><h2>'+safe(x.title)+'</h2>'+info(x.note,'info')+'<div class="grid two">'+kv(x.gross,m(e.expenses))+kv(x.reversed,m(e.reversals))+kv(x.net,m(e.net_expenses))+kv(x.cash,m(c.net))+kv(x.balance,m(e.simulated_cash_after_expenses))+kv(x.profit,x.unknown)+'</div><button type="button" class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>'+
  '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+info(pl.note,'info')+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<div class="grid two">'+['opening','closing','payable','recoverable'].map(k=>kv(pl[k],m(pb[k]))).join('')+'</div><h2>'+safe(l.investors)+'</h2>'+info(il.note,'info')+'<div class="grid two">'+['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'].map(k=>kv(il[k],m(ic[k]))).join('')+'</div><button type="button" class="outline" data-participant-analytics-export="'+safe(JSON.stringify(participantExport))+'">'+safe(t('export'))+'</button><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
@@ -2273,6 +2294,12 @@ main.addEventListener('click',e=>{
   saveCsv('FLEX-QA-hotel-finance-'+String(report.offset),report.columns,report.rows);return;
  }
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-tariff-analytics-export')){
+  if(!b.isConnected||state.me?.role!=='SUPER_ADMIN'||state.view!=='overview')return;
+  const r=JSON.parse(b.dataset.tariffAnalyticsExport);
+  if(r.subject!==state.me?.subject_id||r.serial!==state.serial||r.period!==state.period||!Array.isArray(r.rows))return;
+  saveCsv('FLEX-QA-tariffs-'+r.asOf,['QA ONLY','As of Bishkek','Tariff','Current terms','Current hotels','Scheduled','Expired','Grace','Expired grace','Suspended','Cancelled','Monthly equivalent','Annualized equivalent','Currency','Provenance'],r.rows.map(row=>['QA_ONLY',r.asOf,...row,'KGS','QA_ONLY_NOT_BANK_RECONCILED']));return;
+ }
  if(b.hasAttribute('data-participant-analytics-export')){
   if(!b.isConnected||state.me?.role!=='SUPER_ADMIN'||state.view!=='overview')return;
   const r=JSON.parse(b.dataset.participantAnalyticsExport);

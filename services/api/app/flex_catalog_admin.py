@@ -2201,8 +2201,8 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 count(*) FILTER (WHERE status='ARCHIVED') AS archived,
                 count(*) FILTER (WHERE created_at>=$1 AND created_at<=$2) AS new_in_period
                 FROM flex_hotels""",start,end)
-            terms=await conn.fetchrow("""WITH terms AS (
-                SELECT q.hotel_id,p.subscription_term_total,p.term_months,p.period_start,p.period_end_exclusive,
+            term_groups=await conn.fetch("""WITH terms AS (
+                SELECT q.hotel_id,p.package_kind,p.subscription_term_total,p.term_months,p.period_start,p.period_end_exclusive,
                 CASE WHEN l.action='CANCEL' THEN 'CANCELLED'
                 WHEN l.action='SUSPEND' THEN 'SUSPENDED'
                 WHEN l.action='GRACE' AND l.grace_end_exclusive>$1::date THEN 'GRACE'
@@ -2217,7 +2217,7 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 LEFT JOIN LATERAL (SELECT action,grace_end_exclusive FROM flex_qa_subscription_lifecycle
                 WHERE agreement_id=q.agreement_id ORDER BY revision DESC LIMIT 1) l ON true
                 WHERE a.state='DRAFT'
-            ) SELECT count(*) FILTER (WHERE state='CURRENT') AS current_terms,
+            ) SELECT package_kind,count(*) FILTER (WHERE state='CURRENT') AS current_terms,
                 count(*) FILTER (WHERE state='SCHEDULED') AS scheduled_terms,
                 count(*) FILTER (WHERE state='EXPIRED') AS expired_terms,
                 count(*) FILTER (WHERE state='GRACE') AS grace_terms,
@@ -2225,8 +2225,20 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 count(*) FILTER (WHERE state='SUSPENDED') AS suspended_terms,
                 count(*) FILTER (WHERE state='CANCELLED') AS cancelled_terms,
                 count(DISTINCT hotel_id) FILTER (WHERE state='CURRENT') AS current_hotels,
-                coalesce(sum(subscription_term_total/nullif(term_months,0)) FILTER (WHERE state='CURRENT'),0) AS monthly_equivalent
-                FROM terms""",today)
+                coalesce(sum(round(subscription_term_total/nullif(term_months,0),2)) FILTER (WHERE state='CURRENT'),0) AS monthly_equivalent
+                FROM terms GROUP BY GROUPING SETS ((),(package_kind))""",today)
+            terms=next(dict(r) for r in term_groups if r["package_kind"] is None)
+            terms.pop("package_kind")
+            kinds=("BASE","BUSINESS","PREMIUM","CUSTOM")
+            grouped={r["package_kind"]:dict(r) for r in term_groups if r["package_kind"] is not None}
+            if not set(grouped)<=set(kinds):
+                raise RuntimeError("Unknown tariff kind in QA subscription analytics")
+            tariff_breakdown=[]
+            for kind in kinds:
+                row=grouped.get(kind,{"package_kind":kind,**{k:0 for k in terms}})
+                row["monthly_equivalent"]=Decimal(row["monthly_equivalent"])
+                row["annualized_equivalent"]=row["monthly_equivalent"]*12
+                tariff_breakdown.append(row)
             trials=await conn.fetchval("""SELECT count(*) FROM flex_installation_completions i
                 JOIN flex_hotels h ON h.id=i.hotel_id WHERE h.status IN ('ACTIVE','PENDING')
                 AND i.trial_start<=$1 AND i.trial_end_exclusive>$1""",today)
@@ -2301,7 +2313,7 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 return {k:f"{v:.2f}" if isinstance(v,Decimal) else v for k,v in dict(row).items()}
             monthly=terms["monthly_equivalent"]
             return {"mode":"SYNTHETIC_QA_ONLY","period":period,"as_of":today,"period_start":first_day,"period_end":today,"hotel_counts":dict(hotels),
-                "terms":amounts(terms),"active_trials":trials,
+                "terms":amounts(terms),"tariff_breakdown":[amounts(r) for r in tariff_breakdown],"active_trials":trials,
                 "monthly_equivalent":f"{monthly:.2f}","annualized_equivalent":f"{monthly*12:.2f}",
                 "cash":{**amounts(cash),"net":f"{cash['receipts']-cash['refunds']:.2f}"},
                 "daily_cash":[amounts(r) for r in trend],"partner_journal":amounts(partner),
