@@ -2242,11 +2242,21 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 coalesce(sum(amount) FILTER (WHERE kind='REFUND'),0) AS refunds,
                 count(*) AS event_count
                 FROM flex_qa_cash_events WHERE created_at>=$1 AND created_at<=$2 GROUP BY 1
+                ), expense_days AS (
+                SELECT (created_at AT TIME ZONE 'Asia/Bishkek')::date AS day,
+                coalesce(sum(amount) FILTER (WHERE kind='EXPENSE'),0) AS expenses,
+                coalesce(sum(amount) FILTER (WHERE kind='REVERSAL'),0) AS reversals,
+                count(*) AS expense_event_count
+                FROM flex_qa_platform_expense_events WHERE created_at>=$1 AND created_at<=$2 GROUP BY 1
                 ) SELECT d.day,coalesce(t.receipts,0) AS receipts,coalesce(t.refunds,0) AS refunds,
                 coalesce(t.receipts,0)-coalesce(t.refunds,0) AS net,
-                coalesce(t.event_count,0) AS event_count
+                coalesce(t.event_count,0) AS event_count,
+                coalesce(e.expenses,0) AS expenses,coalesce(e.reversals,0) AS expense_reversals,
+                coalesce(e.expenses,0)-coalesce(e.reversals,0) AS net_expenses,
+                coalesce(t.receipts,0)-coalesce(t.refunds,0)-coalesce(e.expenses,0)+coalesce(e.reversals,0) AS simulated_cash_after_expenses,
+                coalesce(e.expense_event_count,0) AS expense_event_count
                 FROM (SELECT $3::date+n AS day FROM generate_series(0,$4::date-$3::date) AS g(n)) d
-                LEFT JOIN totals t ON t.day=d.day ORDER BY d.day""",start,end,first_day,today)
+                LEFT JOIN totals t ON t.day=d.day LEFT JOIN expense_days e ON e.day=d.day ORDER BY d.day""",start,end,first_day,today)
             partner=await conn.fetchrow("""SELECT coalesce(sum(amount) FILTER (WHERE action='ACCRUAL'),0) AS accruals,
                 coalesce(sum(amount) FILTER (WHERE action='REVERSAL'),0) AS reversals,
                 coalesce(sum(amount) FILTER (WHERE action='TEST_PAYOUT'),0) AS payouts

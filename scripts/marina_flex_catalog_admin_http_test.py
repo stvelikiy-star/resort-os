@@ -902,6 +902,13 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
         self.assertEqual(summary["expense_summary"]["reversals"],result["reversals"])
         self.assertEqual(summary["expense_summary"]["net_expenses"],result["net_expenses"])
         self.assertEqual(summary["expense_summary"]["simulated_cash_after_expenses"],result["simulated_cash_after_expenses"])
+        daily=summary["daily_cash"]
+        for field,total in (("expenses","expenses"),("expense_reversals","reversals"),("net_expenses","net_expenses"),("simulated_cash_after_expenses","simulated_cash_after_expenses")):
+            self.assertEqual(sum(Decimal(d[field]) for d in daily),Decimal(summary["expense_summary"][total]))
+        self.assertEqual(sum(d["expense_event_count"] for d in daily),summary["expense_summary"]["event_count"])
+        for d in daily:
+            self.assertEqual(Decimal(d["expenses"])-Decimal(d["expense_reversals"]),Decimal(d["net_expenses"]))
+            self.assertEqual(Decimal(d["net"])-Decimal(d["net_expenses"]),Decimal(d["simulated_cash_after_expenses"]))
         self.assertIsNone(summary["actual_profit"])
         self.assertEqual(self.get("/v1/platform/commercial-analytics?period=month",who="owner-a").status_code,403)
         self.assertFalse(result["payments_enabled"])

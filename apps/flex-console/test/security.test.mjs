@@ -872,3 +872,17 @@ test('billing ledger validates invoice scope, exact balances, totals and explici
  const bad={...totals,outstanding:'24.99'};
  assert.equal(check({...r,totals:bad,reconciled:false,invoices:[{...invoice,...bad,balance_status:'RECONCILIATION_ERROR'}]},'h'),true);
 });
+
+test('daily commercial expense trend reconciles independent day and period totals',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const check=vm.runInNewContext(['partnerAmountCents','commercialDailyExpensesReconcile'].map(extract).join('\n')+'\ncommercialDailyExpensesReconcile');
+ const a={net:'100.00',expenses:'150.25',expense_reversals:'0.00',net_expenses:'150.25',simulated_cash_after_expenses:'-50.25',expense_event_count:1};
+ const b={net:'0.00',expenses:'0.00',expense_reversals:'10.25',net_expenses:'-10.25',simulated_cash_after_expenses:'10.25',expense_event_count:1};
+ const r={daily_cash:[a,b],expense_summary:{expenses:'150.25',reversals:'10.25',net_expenses:'140.00',simulated_cash_after_expenses:'-40.00',event_count:2}};
+ assert.equal(check(r),true);
+ assert.equal(check({...r,daily_cash:[{...a,simulated_cash_after_expenses:'-50.24'},b]}),false);
+ assert.equal(check({...r,daily_cash:[a,{...b,expense_event_count:0}]}),false);
+ assert.equal(check({...r,expense_summary:{...r.expense_summary,event_count:3}}),false);
+ assert.equal(check({...r,daily_cash:[a]}),false);
+});
