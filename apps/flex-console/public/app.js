@@ -2038,6 +2038,36 @@ async function partnerProposalAdminPanel(){
  const form=partners.length&&r.hotels.length?'<form id="partner-proposal-form" class="admin-form" data-revisions="'+safe(JSON.stringify(r.proposals.map(({partner_subject_id,hotel_id,revision})=>({partner_subject_id,hotel_id,revision}))))+'"><label>'+safe(t('role'))+'<select name="partner_subject_id">'+partners.map(p=>'<option value="'+safe(p.subject_id)+'">'+safe(p.subject_id)+'</option>').join('')+'</select></label><label>'+safe(t('hotel'))+'<select name="hotel_id">'+r.hotels.map(h=>'<option value="'+safe(h.id)+'">'+safe(h.display_name)+'</option>').join('')+'</select></label><label>'+safe(l.name)+'<input name="title" minlength="2" maxlength="120" required></label><label>'+safe(l.terms)+'<textarea name="terms_text" minlength="2" maxlength="2000" required></textarea></label><button class="primary" type="submit">'+safe(l.save)+'</button><div role="status"></div></form>':info(partners.length?t('noHotels'):l.noPartner,'info');
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+participantRosterSummary(r.partners,'partners')+form+partnerProposalTable(r.proposals,true,r.contract_events||[])+'</section>'+partnerContractPanel(r,true)+partnerFinancePanel(r,true);
 }
+function partnerPeriodStatement(r,period){
+ if(r.role!=='PARTNER'||r.currency!=='KGS'||r.data_provenance!=='QA_ONLY_NOT_BANK_RECONCILED'||r.actual_paid_kg!==null||r.outstanding_payable_kg!==null||r.payouts_enabled!==false||r.legal_signature_verified!==false||!['day','week','month'].includes(period)||!/^\d{4}-\d{2}-\d{2}$/.test(r.as_of||''))throw Error('INVALID_PARTNER_STATEMENT');
+ const end=r.as_of,anchor=new Date(end+'T00:00:00Z');
+ if(!Number.isFinite(anchor.getTime())||anchor.toISOString().slice(0,10)!==end)throw Error('INVALID_PARTNER_STATEMENT');
+ if(period==='week')anchor.setUTCDate(anchor.getUTCDate()-(anchor.getUTCDay()+6)%7);
+ if(period==='month')anchor.setUTCDate(1);
+ const start=anchor.toISOString().slice(0,10),formatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bishkek',year:'numeric',month:'2-digit',day:'2-digit'});
+ const localDay=value=>{const d=new Date(value);if(typeof value!=='string'||!Number.isFinite(d.getTime()))throw Error('INVALID_PARTNER_STATEMENT');const p=formatter.formatToParts(d);return ['year','month','day'].map(k=>p.find(x=>x.type===k).value).join('-');};
+ if(!Array.isArray(r.proposals)||!Array.isArray(r.contract_events)||!Array.isArray(r.financial_events))throw Error('INVALID_PARTNER_STATEMENT');
+ const ids=new Set(r.proposals.map(p=>p.id)),documented=new Set(r.contract_events.filter(d=>d.action==='RECORD_DOCUMENT').map(d=>d.proposal_id));
+ if(ids.size!==r.proposals.length||r.financial_events.some(e=>!ids.has(e.proposal_id)||!documented.has(e.proposal_id)))throw Error('INVALID_PARTNER_STATEMENT');
+ const total={opening:0n,gross:0n,reversed:0n,paid:0n,closing:0n,payable:0n,recoverable:0n,events:0},rows=[];
+ for(const p of r.proposals.filter(p=>documented.has(p.id))){
+  const all=r.financial_events.filter(e=>e.proposal_id===p.id).sort((a,b)=>a.revision-b.revision),days=all.map(e=>localDay(e.created_at));
+  if(all.some((e,i)=>e.revision!==i+1||days[i]>end||(i>0&&days[i]<days[i-1])))throw Error('INVALID_PARTNER_STATEMENT');
+  const old=partnerJournalAmounts(all.filter((e,i)=>days[i]<start)),current=partnerJournalAmounts(all);
+  const row={opening:old.balance,gross:current.gross-old.gross,reversed:current.reversed-old.reversed,paid:current.paid-old.paid,closing:current.balance,payable:current.balance>0n?current.balance:0n,recoverable:current.balance<0n?-current.balance:0n,events:days.filter(d=>d>=start).length};
+  if(row.opening+row.gross-row.reversed-row.paid!==row.closing)throw Error('INVALID_PARTNER_STATEMENT');
+  for(const k of Object.keys(total))total[k]+=row[k];
+  rows.push({id:p.id,hotel:p.hotel_name_snapshot,title:p.title,revision:p.revision,...Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='bigint'?partnerCentsText(v):v]))});
+ }
+ return {period,start,end,rows,...Object.fromEntries(Object.entries(total).map(([k,v])=>[k,typeof v==='bigint'?partnerCentsText(v):v]))};
+}
+function partnerStatementLabels(){
+ return ({ru:{title:'Сводка по договорам за период',opening:'Входящий тестовый остаток',closing:'Исходящий тестовый остаток',payable:'Остатки к выплате (QA)',recoverable:'Остатки к возврату (QA)',note:'Положительные и отрицательные остатки разных договоров не взаимозачитываются. Реальные обязательства и выплаты не подтверждены.'},kg:{title:'Мезгил боюнча келишимдердин жыйынтыгы',opening:'Баштапкы тесттик калдык',closing:'Акыркы тесттик калдык',payable:'Төлөнүүчү калдыктар (QA)',recoverable:'Кайтарылуучу калдыктар (QA)',note:'Ар башка келишимдердин оң жана терс калдыктары өз ара эсептешилбейт. Чыныгы милдеттенмелер жана төлөмдөр ырасталган эмес.'},en:{title:'Period contract statement',opening:'Opening test balance',closing:'Closing test balance',payable:'Test payable balances',recoverable:'Test recoverable balances',note:'Positive and negative balances from different contracts are not offset. Actual liabilities and payouts remain unverified.'}})[state.lang];
+}
+function partnerStatementPanel(report){
+ const l=partnerStatementLabels(),f=partnerFinanceLabels(),m=v=>safe(v)+' KGS',cols=[t('hotel'),t('skuVersion'),l.opening,f.ACCRUAL,f.REVERSAL,f.TEST_PAYOUT,l.closing,l.payable,l.recoverable,t('events')];
+ return '<section class="panel"><h2>'+safe(l.title)+'</h2><p>'+safe(report.start)+' — '+safe(report.end)+'</p>'+info(l.note,'info')+'<div class="grid two">'+kv(l.opening,m(report.opening))+kv(f.ACCRUAL,m(report.gross))+kv(f.REVERSAL,m(report.reversed))+kv(f.TEST_PAYOUT,m(report.paid))+kv(l.closing,m(report.closing))+kv(l.payable,m(report.payable))+kv(l.recoverable,m(report.recoverable))+'</div>'+(report.rows.length?table(cols,report.rows.map(x=>'<tr><td>'+safe(x.hotel)+'</td><td>'+safe(x.title)+' · v'+safe(x.revision)+'</td>'+['opening','gross','reversed','paid','closing','payable','recoverable'].map(k=>'<td>'+m(x[k])+'</td>').join('')+'<td>'+safe(x.events)+'</td></tr>'))+ '<button type="button" class="outline" data-partner-statement-export="'+safe(JSON.stringify({...report,subject:state.me?.subject_id,serial:state.serial}))+'">'+safe(t('export'))+'</button>':empty(t('noData')))+'</section>';
+}
 async function savePartnerProposal(form){
  const b=form.querySelector('button'),status=form.querySelector('[role=status]'),admin=state.me?.subject_id;
  const current=()=>form.isConnected&&state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&!!admin&&state.me?.subject_id===admin;
@@ -2055,14 +2085,15 @@ async function savePartnerProposal(form){
  }catch(e){if(current())status.textContent=e.status===409?partnerOperationLabels().stale:e.message;}finally{if(current())b.disabled=false;}
 }
 async function partner(){
- const subject=state.me?.subject_id;
+ const subject=state.me?.subject_id,period=state.period,serial=state.serial;
+ const freezeBadge=frozenFinanceBadge();
  if(state.me?.role!=='PARTNER'||!subject)throw Error(t('accessDenied'));
  const l=partnerProposalLabels(),r=await api('/v1/partner/me/proposals');
- if(state.view!=='partner'||state.me?.role!=='PARTNER'||state.me?.subject_id!==subject)return '';
+ if(state.view!=='partner'||state.me?.role!=='PARTNER'||state.me?.subject_id!==subject||state.period!==period||state.serial!==serial)return '';
  if(r.role!=='PARTNER'||r.payouts_enabled!==false||r.legal_signature_verified!==false||!Array.isArray(r.proposals)||!Array.isArray(r.contract_events)||!Array.isArray(r.financial_events)||r.proposals.some(p=>p.partner_subject_id!==subject||!p.id))throw Error(contractBalancesLabels().scope);
  const ids=new Set(r.proposals.map(p=>p.id));
  if(ids.size!==r.proposals.length||[...r.contract_events,...r.financial_events].some(e=>!ids.has(e.proposal_id)))throw Error(contractBalancesLabels().scope);
- return heading(l.title,t('helpQa'))+frozenFinanceBadge()+toolbar(false)+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[],false,r.contract_events||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
+ return heading(l.title,t('helpQa'))+freezeBadge+toolbar(false)+periodButtons()+partnerStatementPanel(partnerPeriodStatement(r,period))+info(l.note,'info')+'<section class="panel">'+partnerProposalTable(r.proposals||[],false,r.contract_events||[])+'<div class="grid two">'+kv(t('paid'),l.unknown)+kv(t('obligations'),l.unknown)+'</div></section>'+partnerContractPanel(r)+partnerFinancePanel(r);
 }
 function participantAdminLabels(){
  return ({ru:{title:'Управление коммерческими участниками',all:'Все',agents:'Агенты продаж',investors:'Инвесторы',partners:'Партнёры',total:'Всего в реестре',active:'Активные записи',disabled:'Неактивные записи',note:'Статус коммерческой записи не подтверждает вход пользователя или фактические выплаты.'},kg:{title:'Коммерциялык катышуучуларды башкаруу',all:'Баары',agents:'Сатуу агенттери',investors:'Инвесторлор',partners:'Өнөктөштөр',total:'Реестрдеги жалпы саны',active:'Активдүү жазуулар',disabled:'Активдүү эмес жазуулар',note:'Коммерциялык жазуунун абалы колдонуучунун кирүүсүн же чыныгы төлөмдөрдү ырастабайт.'},en:{title:'Manage commercial participants',all:'All',agents:'Sales agents',investors:'Investors',partners:'Partners',total:'Registry total',active:'Active records',disabled:'Inactive records',note:'Commercial record status does not verify user sign-in or actual payouts.'}})[state.lang];
@@ -2171,6 +2202,12 @@ main.addEventListener('click',e=>{
   if(state.me?.role!==role||state.view!==view||report.role!==role||report.view!==view||report.subject!==state.me?.subject_id||report.period!==state.period||!Array.isArray(report.rows)||!report.scenario||!['plan_id','monthly_revenue','start_month','elapsed_months'].every(k=>String(form.elements[k].value)===report.scenario[k]))return;
   const rows=report.rows,l=investorScheduleLabels();
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
+ }
+ if(b.hasAttribute('data-partner-statement-export')){
+  if(!b.isConnected||state.me?.role!=='PARTNER'||state.view!=='partner')return;
+  const report=JSON.parse(b.dataset.partnerStatementExport),l=partnerStatementLabels(),f=partnerFinanceLabels();
+  if(report.subject!==state.me?.subject_id||report.period!==state.period||report.serial!==state.serial||!Array.isArray(report.rows))return;
+  saveCsv('FLEX-QA-partner-'+report.start+'_'+report.end,['QA ONLY','Period start','Period end','Contract ID',t('hotel'),t('skuVersion'),l.opening,f.ACCRUAL,f.REVERSAL,f.TEST_PAYOUT,l.closing,l.payable,l.recoverable,t('events'),'Currency','Provenance'],report.rows.map(x=>['QA_ONLY',report.start,report.end,x.id,x.hotel,x.revision,x.opening,x.gross,x.reversed,x.paid,x.closing,x.payable,x.recoverable,x.events,'KGS','QA_ONLY_NOT_BANK_RECONCILED']));return;
  }
  if(b.hasAttribute('data-agent-statement-export')){
   if(!b.isConnected||state.me?.role!=='SALES_AGENT'||state.view!=='earnings')return;

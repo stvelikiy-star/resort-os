@@ -383,7 +383,9 @@ async def own_partner_proposals(request: Request,principal: PlatformPrincipal=De
             finance=await conn.fetch("""SELECT proposal_id,revision,action,amount,basis,source_revision,created_at
                 FROM flex_qa_partner_financial_events WHERE proposal_id=ANY($1::uuid[])
                 ORDER BY proposal_id,revision""",[p["id"] for p in rows])
-            return {"role":"PARTNER","proposals":[dict(p) for p in rows],"contract_events":[dict(e) for e in events],
+            return {"role":"PARTNER","as_of":datetime.now(TZ).date(),"currency":"KGS",
+                "data_provenance":"QA_ONLY_NOT_BANK_RECONCILED",
+                "proposals":[dict(p) for p in rows],"contract_events":[dict(e) for e in events],
                 "financial_events":[{**dict(e),"amount":str(e["amount"])} for e in finance],
                 "payouts_enabled":False,"legal_signature_verified":False,
                 "actual_paid_kg":None,"outstanding_payable_kg":None}

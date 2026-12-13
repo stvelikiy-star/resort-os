@@ -832,3 +832,16 @@ test('agent statement reconciles exact cents, counts, scope and report dates',()
  assert.equal(check({...a,agent_hotel_earnings:[],events:0,accrued_gross_kg:'0.00',reversed_kg:'0.00',net_accrued_kg:'0.00'}),true);
  for(const bad of [{...a,events:3},{...a,actual_paid_kg:'0.00'},{...a,net_accrued_kg:'-5.24'},{...a,period_end:'2026-11-30'},{...a,qa_assignments:[{hotel_id:'A'},{hotel_id:'A'}]},{...a,agent_hotel_earnings:[{...a.agent_hotel_earnings[0],net:'0.00'}]}])assert.equal(check(bad),false);
 });
+
+test('partner period statement separates contract liabilities and recoverables and reconciles opening balances',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const calc=vm.runInNewContext(['partnerAmountCents','partnerCentsText','partnerJournalAmounts','partnerPeriodStatement'].map(extract).join('\n')+'\npartnerPeriodStatement');
+ const e=(id,revision,action,amount,created_at,source_revision=null)=>({proposal_id:id,revision,action,amount,created_at,source_revision});
+ const a={role:'PARTNER',currency:'KGS',as_of:'2026-12-13',data_provenance:'QA_ONLY_NOT_BANK_RECONCILED',actual_paid_kg:null,outstanding_payable_kg:null,payouts_enabled:false,legal_signature_verified:false,proposals:[{id:'a',revision:1},{id:'b',revision:1}],contract_events:[{proposal_id:'a',action:'RECORD_DOCUMENT'},{proposal_id:'b',action:'RECORD_DOCUMENT'}],financial_events:[e('a',1,'ACCRUAL','100.00','2026-11-30T17:59:00Z'),e('a',2,'TEST_PAYOUT','80.00','2026-12-01T00:00:00Z'),e('a',3,'REVERSAL','50.00','2026-12-13T00:00:00Z',1),e('b',1,'ACCRUAL','60.00','2026-11-30T18:00:00Z')]};
+ const r=calc(a,'month');
+ assert.equal(r.start,'2026-12-01');assert.equal(r.opening,'100.00');assert.equal(r.gross,'60.00');assert.equal(r.reversed,'50.00');assert.equal(r.paid,'80.00');assert.equal(r.closing,'30.00');assert.equal(r.payable,'60.00');assert.equal(r.recoverable,'30.00');assert.equal(r.events,3);
+ assert.equal(calc(a,'week').start,'2026-12-07');assert.equal(calc(a,'day').opening,'80.00');
+ assert.throws(()=>calc({...a,financial_events:[...a.financial_events,e('unknown',1,'ACCRUAL','1.00','2026-12-13T00:00:00Z')]},'month'));
+ assert.throws(()=>calc({...a,actual_paid_kg:'0.00'},'month'));
+});
