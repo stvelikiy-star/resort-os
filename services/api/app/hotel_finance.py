@@ -420,6 +420,25 @@ async def finance_summary(
             pid,
         )
 
+        refund_review_enabled = user["role"] == "OWNER" and partial_refund_review_enabled()
+        refund_history: dict[Any, list[dict[str, Any]]] = {}
+        if refund_review_enabled and recent:
+            rows = await conn.fetch(
+                await refund_compatible_sql(conn, """
+                    SELECT "paymentId","refundedAt" AS refunded_at,"amountKgs"::text AS amount_kgs
+                    FROM owner_partial_refund_events
+                    WHERE "propertyId"=$1 AND "paymentId"=ANY($2::uuid[])
+                    ORDER BY "refundedAt" DESC,"amountKgs" DESC
+                """),
+                pid, [row["id"] for row in recent],
+            )
+            for event in rows:
+                refund_history.setdefault(event["paymentId"], []).append({
+                    "refunded_at": event["refunded_at"],
+                    "amount_kgs": event["amount_kgs"],
+                    "status": "RECORDED",
+                })
+
         stock_cost = await conn.fetchrow(
             '''SELECT COALESCE(SUM(m.quantity*m."unitCostKgs") FILTER (WHERE NOT i."isSample"),0) AS real_cost,
                       COALESCE(SUM(m.quantity*m."unitCostKgs") FILTER (WHERE i."isSample"),0) AS sample_cost,
@@ -482,6 +501,27 @@ async def finance_summary(
                         pid, from_date, to_date)
                     if closed is not None:
                         owner_ledger_closed_period = period_close_view(closed)
+                        history = await conn.fetch(
+                            """SELECT p.id,p."accountingDate",p.action,l."lineNo",
+                                      l."accountCode",l.side,l."amountKgs"::text AS amount_kgs
+                               FROM owner_accounting_postings p
+                               JOIN owner_accounting_posting_lines l
+                                 ON l."propertyId"=p."propertyId" AND l."postingId"=p.id
+                               WHERE p."propertyId"=$1 AND p."accountingDate" BETWEEN $2 AND $3
+                               ORDER BY p."accountingDate",p."createdAt",p.id,l."lineNo" """,
+                            pid, from_date, to_date,
+                        )
+                        postings = {}
+                        for line in history:
+                            item = postings.setdefault(line["id"], {
+                                "id": str(line["id"]), "accounting_date": line["accountingDate"],
+                                "action": line["action"], "lines": [],
+                            })
+                            item["lines"].append({
+                                "line_no": line["lineNo"], "account_code": line["accountCode"],
+                                "side": line["side"], "amount_kgs": line["amount_kgs"],
+                            })
+                        owner_ledger_closed_period["postings"] = list(postings.values())
 
     def reservation_guest(row):
         name = " ".join(part for part in [row["firstName"], row["lastName"]] if part)
@@ -514,7 +554,7 @@ async def finance_summary(
         **({"owner_supplier_stock_snapshot": owner_supplier_stock_snapshot} if owner_supplier_stock_snapshot is not None else {}),
         **({"owner_accrual_readiness_snapshot": owner_accrual_readiness_snapshot} if owner_supplier_stock_snapshot is not None else {}),
         **({"owner_partial_refund_review_enabled": True}
-           if user["role"] == "OWNER" and partial_refund_review_enabled() else {}),
+           if refund_review_enabled else {}),
         **({"owner_ledger_period_coverage": owner_ledger_period_coverage} if owner_ledger_period_coverage is not None else {}),
         **({"owner_ledger_closed_period": owner_ledger_closed_period} if owner_ledger_closed_period is not None else {}),
         "period_payments": dict(period),
@@ -539,6 +579,7 @@ async def finance_summary(
                 "amount_kgs": row["amountKgs"],
                 "refunded_kgs": int(row["refunded_kgs"]) if row["refunded_kgs"] is not None else None,
                 "remaining_received_kgs": int(row["remaining_received_kgs"]) if row["remaining_received_kgs"] is not None else None,
+                **({"refund_history": refund_history.get(row["id"], [])} if refund_review_enabled else {}),
                 "method": row["method"],
                 "status": row["status"],
                 "provider": row["provider"],

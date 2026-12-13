@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "90750a57151eafb32c22864a6bba6925a41489f3",
+    "scripts/marina_rc3_additive_gate.py": "73d7631ba0dd8d1e02b7fe2f82a5e286850be74d",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -180,10 +180,10 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "893c4110759b37da89df00081ab8b6e8c844faef",
-    "services/api/app/hotel_finance.py": "1d6e227fb2b53b67b7d0c8721dd0e78e3629576e",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "078e84047ebab98a7cba40c33991933be217bfb6",
+    "services/api/app/hotel_finance.py": "c4e2ebf37d6e33563444bf601e2136b9db8c56aa",
     "services/api/app/owner_kitchen_reconciliation.py": "3730a87ee12ff4b724af1b76fbe43eb164a85f5f",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "a4aa245d8ebd16a3607e46259412201fb3d7de6d",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "f2230055912ba00e915b456c9bb899b6926aec30",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
     "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
     "services/api/app/kitchen_menu_management.py": "d0735da85ab1b795e5293eaa39a60f7bfa0e872c",
@@ -192,7 +192,7 @@ APPROVED_P0_BLOBS = {
     "apps/mobile/__tests__/production-plan-recovery.test.tsx": "46ec32ea3dd4a8f85e200bca11cb313ba334dd47",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3",
-    "apps/admin/components/HotelFinanceBoard.tsx": "90a62541e3776e7eb6732c0e1c238163f743e8df",
+    "apps/admin/components/HotelFinanceBoard.tsx": "e67dc5524dee6f39a8b010bc09c7954c8c3307e8",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.

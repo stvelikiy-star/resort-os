@@ -79,7 +79,10 @@ type FinanceResponse = {
   /** Present for OWNER only; never returned by Core to MANAGER. */
   /** Source-backed OWNER candidates, never booked or cash-paid amounts as revenue. */
   owner_ledger_period_coverage?: LedgerCoverage;
-  owner_ledger_closed_period?: { from_date: string; to_date: string; status: 'POSTED_LEDGER_CLOSED'; scope: 'POSTED_LEDGER_ONLY'; period_sealed: true; closed_ledger_revenue_kgs: string; closed_ledger_expenses_kgs: string; closed_ledger_profit_kgs: string; recognized_profit_kgs: null };
+  owner_ledger_closed_period?: { from_date: string; to_date: string; status: 'POSTED_LEDGER_CLOSED'; scope: 'POSTED_LEDGER_ONLY'; period_sealed: true; closed_ledger_revenue_kgs: string; closed_ledger_expenses_kgs: string; closed_ledger_profit_kgs: string; recognized_profit_kgs: null; postings?: Array<{
+    id: string; accounting_date: string; action: "POST" | "REVERSE";
+    lines: Array<{line_no: number; account_code: string; side: "DEBIT" | "CREDIT"; amount_kgs: string}>;
+  }> };
   owner_accrual_readiness_snapshot?: {
     documented_source_corrections:{
       recorded_corrections_count:number;
@@ -224,6 +227,7 @@ type FinanceResponse = {
     amount_kgs: number;
     refunded_kgs?: number | null;
     remaining_received_kgs?: number | null;
+    refund_history?: Array<{refunded_at: string; amount_kgs: string; status: "RECORDED"}>;
     method: string;
     status: string;
     provider?: string | null;
@@ -433,7 +437,7 @@ function PartialRefundPanel({payments, onRecorded, clearRecorded, readSummary}: 
   return <section className="finance-section" data-testid="owner-partial-refund-panel">
     <div className="section-head"><h2>Частичный возврат · QA</h2></div>
     <p>Только документальное подтверждение уже выполненного внешнего возврата. Система не переводит деньги.</p>
-    <fieldset disabled={busy}>
+    {eligible.length > 0 ? <fieldset disabled={busy}>
       <legend>OWNER 1 · документ</legend>
       <label>Платёж <select value={paymentId} onChange={e=>setPaymentId(e.target.value)}>
         <option value="">Выберите платёж</option>
@@ -447,7 +451,7 @@ function PartialRefundPanel({payments, onRecorded, clearRecorded, readSummary}: 
       <label>PDF, PNG, JPEG · до 2 МБ <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={e=>setFile(e.target.files?.[0] || null)}/></label>
       <label><input type="checkbox" checked={externalDone} onChange={e=>setExternalDone(e.target.checked)}/>Возврат уже выполнен вне платформы</label>
       <button type="button" className="btn" disabled={!externalDone} onClick={()=>void prepare()}>Сохранить документ</button>
-    </fieldset>
+    </fieldset> : <p>Нет платежей с подтверждённым остатком для нового возврата.</p>}
     <fieldset disabled={busy}>
       <legend>OWNER 2 · независимая проверка</legend>
       <label>Код проверки <textarea value={packet} onChange={e=>invalidate(e.target.value)}/></label>
@@ -643,6 +647,19 @@ export default function HotelFinanceBoard() {
           <article className="finance-section">
             <div className="section-head"><h2>OWNER · бухгалтерский журнал</h2><span>{closedPeriod ? 'Журнал периода закрыт' : 'Период не закрыт'}</span></div>
             {closedPeriod && <p className="finance-footnote">Закрытый журнал доступен только для просмотра. Для сверки другого периода выберите даты.</p>}
+            {closedPeriod?.postings && <section aria-label="История проводок">
+              <h3>История проводок</h3>
+              {closedPeriod.postings.length === 0 ? <p>В этом периоде нет проводок.</p> : <ul>
+                {closedPeriod.postings.map(posting => <li key={posting.id}>
+                  <time dateTime={posting.accounting_date}>{posting.accounting_date}</time>
+                  {" · "}<strong>{posting.action === "REVERSE" ? "Сторно" : "Проводка"}</strong>
+                  <ul>{posting.lines.map(line => <li key={line.line_no}>
+                    {line.account_code}{" · "}<span>{line.side === "DEBIT" ? "Дебет" : "Кредит"}</span>
+                    {" · "}{exactSom(line.amount_kgs)}
+                  </li>)}</ul>
+                </li>)}
+              </ul>}
+            </section>}
             <div className="finance-state-grid">
               <div><span>Проведённая выручка</span><strong>{exactSom(ledger.posted_ledger_subtotals.revenue_kgs)}</strong></div>
               <div><span>Проведённые расходы и себестоимость</span><strong>{exactSom(ledger.posted_ledger_subtotals.expense_cogs_kgs)}</strong></div>
@@ -932,7 +949,13 @@ export default function HotelFinanceBoard() {
               {data.recent_payments.length === 0 ? <tr><td colSpan={6}>Записей оплаты пока нет.</td></tr> : data.recent_payments.map((item) => <tr key={item.id}>
                 <td>{item.paid_at || item.created_at}</td>
                 <td><strong>{item.guest_name || "—"}</strong><small>{item.booking_number || (item.request_id ? `Request ${item.request_id.slice(0, 8)}…` : "—")}</small></td>
-                <td><strong>{money(item.amount_kgs)}</strong>{typeof item.refunded_kgs === "number" && item.refunded_kgs > 0 && <small>Возвращено: {money(item.refunded_kgs)} · Остаток: {typeof item.remaining_received_kgs === "number" ? money(item.remaining_received_kgs) : "—"}</small>}</td>
+                <td><strong>{money(item.amount_kgs)}</strong>{typeof item.refunded_kgs === "number" && item.refunded_kgs > 0 && <small>Возвращено: {money(item.refunded_kgs)} · Остаток: {typeof item.remaining_received_kgs === "number" ? money(item.remaining_received_kgs) : "—"}</small>}
+                  {item.refund_history && item.refund_history.length > 0 && <ul aria-label="История возвратов">
+                    {item.refund_history.map((refund, index) => <li key={index}>
+                      <time dateTime={refund.refunded_at}>{refund.refunded_at}</time> · {exactSom(refund.amount_kgs)} · {refund.status === "RECORDED" ? "Зафиксирован" : "—"}
+                    </li>)}
+                  </ul>}
+                </td>
                 <td>{item.method || "—"}<small>{item.provider || ""}</small></td>
                 <td><span className={`tx-status ${item.status}`}>{item.status}</span></td>
                 <td>{item.external_ref || item.note || "—"}{item.external_ref && item.note ? <small>{item.note}</small> : null}</td>
