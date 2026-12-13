@@ -2269,6 +2269,32 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 coalesce(sum(amount) FILTER (WHERE kind='REVERSAL'),0) AS reversals,
                 count(*) AS event_count FROM flex_qa_platform_expense_events
                 WHERE created_at>=$1 AND created_at<=$2""",start,end)
+            from .flex_partner_portal import investor_journal_snapshot, investor_period_statement
+            capital_keys=("opening","contribution","repaid","bonus","recorded_monthly_revenue","closing")
+            capital={k:Decimal("0.00") for k in capital_keys}
+            plans=await conn.fetch("""SELECT id,principal,share_bps FROM flex_qa_investor_plans
+                WHERE EXISTS (SELECT 1 FROM flex_qa_investor_financial_events e WHERE e.plan_id=flex_qa_investor_plans.id AND e.created_at<=$1)""",end)
+            investment_events=await conn.fetch("""SELECT plan_id,revision,action,amount,month_start,created_at
+                FROM flex_qa_investor_financial_events WHERE created_at<=$1 ORDER BY plan_id,revision""",end)
+            by_plan={}
+            for event in investment_events:
+                by_plan.setdefault(event["plan_id"],[]).append(event)
+            for plan in plans:
+                statement=investor_period_statement(investor_journal_snapshot(plan,by_plan[plan["id"]]),start,end)
+                for key in capital_keys:
+                    capital[key]+=Decimal(statement[key])
+            if capital["contribution"]!=investment["contributions"] or capital["repaid"]+capital["bonus"]!=investment["payouts"]:
+                raise RuntimeError("Investor period reconciliation failed")
+            partner_balances=await conn.fetchrow("""WITH balances AS (
+                SELECT proposal_id,
+                    coalesce(sum(CASE WHEN action='ACCRUAL' THEN amount ELSE -amount END) FILTER (WHERE created_at<$1),0) AS opening,
+                    sum(CASE WHEN action='ACCRUAL' THEN amount ELSE -amount END) AS closing
+                FROM flex_qa_partner_financial_events WHERE created_at<=$2 GROUP BY proposal_id
+                ) SELECT coalesce(sum(opening),0) AS opening,coalesce(sum(closing),0) AS closing,
+                coalesce(sum(greatest(closing,0)),0) AS payable,
+                coalesce(sum(greatest(-closing,0)),0) AS recoverable FROM balances""",start,end)
+            if partner_balances["opening"]+partner["accruals"]-partner["reversals"]-partner["payouts"]!=partner_balances["closing"]:
+                raise RuntimeError("Partner period reconciliation failed")
             net_expenses=expenses["expenses"]-expenses["reversals"]
             net_cash=cash["receipts"]-cash["refunds"]
             def amounts(row):
@@ -2281,7 +2307,8 @@ async def commercial_analytics(request: Request,period: str=Query("month",patter
                 "daily_cash":[amounts(r) for r in trend],"partner_journal":amounts(partner),
                 "expense_summary":{**amounts(expenses),"net_expenses":f"{net_expenses:.2f}",
                     "simulated_cash_after_expenses":f"{net_cash-net_expenses:.2f}"},
-                "investor_journal":amounts(investment),"actual_revenue":None,"actual_profit":None,
+                "investor_journal":amounts(investment),"investor_capital":amounts(capital),
+                "partner_balances":amounts(partner_balances),"actual_revenue":None,"actual_profit":None,
                 "actual_payouts":None,"payments_enabled":False,"payouts_enabled":False}
 
 

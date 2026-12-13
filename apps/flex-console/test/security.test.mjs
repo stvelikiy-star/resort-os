@@ -886,3 +886,14 @@ test('daily commercial expense trend reconciles independent day and period total
  assert.equal(check({...r,expense_summary:{...r.expense_summary,event_count:3}}),false);
  assert.equal(check({...r,daily_cash:[a]}),false);
 });
+
+test('central participant analytics separates capital, bonus and non-offset partner balances',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const check=vm.runInNewContext(['partnerAmountCents','commercialParticipantReconciles'].map(extract).join('\n')+'\ncommercialParticipantReconciles');
+ const r={investor_capital:{opening:'150000.00',contribution:'0.00',repaid:'150000.00',bonus:'10000.00',recorded_monthly_revenue:'640000.00',closing:'0.00'},investor_journal:{contributions:'0.00',payouts:'160000.00'},partner_journal:{accruals:'60.00',reversals:'50.00',payouts:'80.00'},partner_balances:{opening:'100.00',closing:'30.00',payable:'60.00',recoverable:'30.00'}};
+ assert.equal(check(r),true);
+ assert.equal(check({...r,investor_capital:{...r.investor_capital,bonus:'0.00'}},),false);
+ assert.equal(check({...r,partner_balances:{...r.partner_balances,recoverable:'0.00'}}),false);
+ assert.equal(check({...r,investor_journal:{...r.investor_journal,payouts:'150000.00'}}),false);
+});

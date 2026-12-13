@@ -980,6 +980,15 @@ function commercialDailyExpensesReconcile(r){
  const e=r.expense_summary;
  return Number.isSafeInteger(e.event_count)&&events===BigInt(e.event_count)&&[e.expenses,e.reversals,e.net_expenses,e.simulated_cash_after_expenses].every((v,i)=>signed(v)===sum[i]);
 }
+function commercialParticipantReconciles(r){
+ const signed=v=>{if(typeof v!=='string')return null;const n=partnerAmountCents(v.startsWith('-')?v.slice(1):v,true);return n===null?null:v.startsWith('-')?-n:n;};
+ const capital=r.investor_capital,investment=r.investor_journal,partner=r.partner_journal,balances=r.partner_balances;
+ if(!capital||!investment||!partner||!balances)return false;
+ const [o,c,p,b,rev,z,ic,ip]=[capital.opening,capital.contribution,capital.repaid,capital.bonus,capital.recorded_monthly_revenue,capital.closing,investment.contributions,investment.payouts].map(signed);
+ if([o,c,p,b,rev,z,ic,ip].some(v=>v===null||v<0n)||o+c-p!==z||ic!==c||ip!==p+b)return false;
+ const [po,pc,pp,pr,a,v,w]=[balances.opening,balances.closing,balances.payable,balances.recoverable,partner.accruals,partner.reversals,partner.payouts].map(signed);
+ return [po,pc,pp,pr,a,v,w].every(n=>n!==null)&&[pp,pr,a,v,w].every(n=>n>=0n)&&po+a-v-w===pc&&pp-pr===pc;
+}
 function analyticsDailyExpenseLabel(){
  return ({ru:'Операции расходов',kg:'Чыгаша операциялары',en:'Expense events'})[state.lang];
 }
@@ -992,15 +1001,17 @@ async function commercialAnalyticsPanel(){
  if(state.me?.role!=='SUPER_ADMIN'||!subject)throw Error(t('accessDenied'));
  const r=await api('/v1/platform/commercial-analytics?period='+period);
  if(state.period!==period||state.view!=='overview'||state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject||state.serial!==serial)return '';
- if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r)||!commercialExpenseReconciles(r)||!commercialDailyExpensesReconcile(r))throw Error(contractBalancesLabels().scope);
+ if(r.period!==period||r.mode!=='SYNTHETIC_QA_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||r.actual_revenue!==null||r.actual_profit!==null||r.actual_payouts!==null||!Array.isArray(r.daily_cash)||!r.hotel_counts||!r.terms||!r.cash||!r.partner_journal||!r.investor_journal||!commercialCashReconciles(r)||!commercialExpenseReconciles(r)||!commercialDailyExpensesReconcile(r)||!commercialParticipantReconciles(r))throw Error(contractBalancesLabels().scope);
  const h=r.hotel_counts,q=r.terms,c=r.cash,p=r.partner_journal,i=r.investor_journal,e=r.expense_summary,x=platformExpenseLabels();
  const cards=(pairs)=>'<div class="grid two">'+pairs.map(([key,v])=>kv(l[key],v)).join('')+'</div>';
- const m=v=>money(v,'KGS');
+ const m=v=>money(v,'KGS'),pl=partnerStatementLabels(),il=investorPeriodLabels(),pb=r.partner_balances,ic=r.investor_capital;
+ const participantRows=[...['opening','closing','payable','recoverable'].map(k=>[l.partners,pl[k],pb[k]]),...['accruals','reversals','payouts'].map(k=>[l.partners,l[k],p[k]]),...['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'].map(k=>[l.investors,il[k],ic[k]])];
+ const participantExport={subject,serial,period,start:r.period_start,end:r.period_end,rows:participantRows};
  return '<section class="panel"><h2>'+safe(l.title)+'</h2>'+info(l.note,'info')+
  cards([['total',h.total],['new',h.new_in_period],['active',h.active],['pending',h.pending],['archived',h.archived],['trials',r.active_trials],['current',q.current_terms],['currentHotels',q.current_hotels],['scheduled',q.scheduled_terms],['expired',q.expired_terms],['grace',q.grace_terms],['expiredGrace',q.expired_grace_terms],['suspended',q.suspended_terms],['cancelled',q.cancelled_terms],['monthly',m(r.monthly_equivalent)],['annual',m(r.annualized_equivalent)],['profit',l.unknown]])+'</section>'+
  '<section class="panel"><h2>'+safe(l.cash)+'</h2>'+cards([['receipts',m(c.receipts)],['refunds',m(c.refunds)],['net',m(c.net)]])+'<p>'+safe(r.period_start)+' — '+safe(r.period_end)+' · '+safe(t('events'))+': '+safe(c.event_count)+'</p><h3>'+safe(l.daily)+'</h3>'+((r.daily_cash||[]).length?table([t('period'),l.receipts,l.refunds,l.net,t('events'),x.gross,x.reversed,x.net,x.balance,analyticsDailyExpenseLabel()],r.daily_cash.map(d=>'<tr><td>'+safe(d.day)+'</td>'+['receipts','refunds','net'].map(k=>'<td>'+m(d[k])+'</td>').join('')+'<td>'+safe(d.event_count)+'</td>'+['expenses','expense_reversals','net_expenses','simulated_cash_after_expenses'].map(k=>'<td>'+m(d[k])+'</td>').join('')+'<td>'+safe(d.expense_event_count)+'</td></tr>')):empty(t('noData')))+'<button type="button" class="outline" data-analytics-export="'+safe(JSON.stringify(analyticsReportData(r)))+'">'+safe(t('export'))+'</button></section>'+
  '<section class="panel"><h2>'+safe(x.title)+'</h2>'+info(x.note,'info')+'<div class="grid two">'+kv(x.gross,m(e.expenses))+kv(x.reversed,m(e.reversals))+kv(x.net,m(e.net_expenses))+kv(x.cash,m(c.net))+kv(x.balance,m(e.simulated_cash_after_expenses))+kv(x.profit,x.unknown)+'</div><button type="button" class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>'+
- '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<h2>'+safe(l.investors)+'</h2>'+cards([['contributions',m(i.contributions)],['payouts',m(i.payouts)]])+'<button class="outline" data-view="finance-center">'+safe(t('financeCenter'))+'</button></section>';
+ '<section class="panel"><h2>'+safe(l.partners)+'</h2>'+info(pl.note,'info')+cards([['accruals',m(p.accruals)],['reversals',m(p.reversals)],['payouts',m(p.payouts)]])+'<div class="grid two">'+['opening','closing','payable','recoverable'].map(k=>kv(pl[k],m(pb[k]))).join('')+'</div><h2>'+safe(l.investors)+'</h2>'+info(il.note,'info')+'<div class="grid two">'+['opening','contribution','repaid','bonus','recorded_monthly_revenue','closing'].map(k=>kv(il[k],m(ic[k]))).join('')+'</div><button type="button" class="outline" data-participant-analytics-export="'+safe(JSON.stringify(participantExport))+'">'+safe(t('export'))+'</button><button class="outline" data-view="obligations">'+safe(t('obligations'))+'</button></section>';
 }
 async function overview(){
  const results=await Promise.allSettled([loadHotelRegistry(),api('/v1/catalog'),api('/v1/platform/partner-earnings-summary?period='+state.period)]);
@@ -2262,6 +2273,12 @@ main.addEventListener('click',e=>{
   saveCsv('FLEX-QA-hotel-finance-'+String(report.offset),report.columns,report.rows);return;
  }
  if(b.hasAttribute('data-finance-offset')){state.financeOffset=Number(b.dataset.financeOffset);render();return;}
+ if(b.hasAttribute('data-participant-analytics-export')){
+  if(!b.isConnected||state.me?.role!=='SUPER_ADMIN'||state.view!=='overview')return;
+  const r=JSON.parse(b.dataset.participantAnalyticsExport);
+  if(r.subject!==state.me?.subject_id||r.serial!==state.serial||r.period!==state.period||!Array.isArray(r.rows))return;
+  saveCsv('FLEX-QA-participant-'+r.start+'_'+r.end,['QA ONLY','Period start','Period end','Journal','Metric','Amount','Currency','Provenance'],r.rows.map(row=>['QA_ONLY',r.start,r.end,...row,'KGS','QA_ONLY_NOT_BANK_RECONCILED']));return;
+ }
  if(b.hasAttribute('data-analytics-export')){
   if(!b.isConnected||state.me?.role!=='SUPER_ADMIN'||state.view!=='overview')return;
   const report=JSON.parse(b.dataset.analyticsExport);
