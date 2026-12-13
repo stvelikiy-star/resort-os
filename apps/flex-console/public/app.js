@@ -2071,6 +2071,7 @@ function participantRosterSummary(records,type){
 async function obligations(){
  const period=state.period,subject=state.me?.subject_id,serial=state.serial,selected=state.participantTab||'all';
  if(state.me?.role!=='SUPER_ADMIN'||!subject)throw Error(t('accessDenied'));
+ const freezeBadge=frozenFinanceBadge();
  const current=()=>state.view==='obligations'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===subject&&state.serial===serial&&state.period===period&&(state.participantTab||'all')===selected;
  const r=await api('/v1/platform/partner-earnings-summary?period='+period);
  if(!current())return '';
@@ -2081,7 +2082,7 @@ async function obligations(){
   ...(selected==='all'||selected==='partners'?[partnerProposalAdminPanel().catch(e=>info(participantAdminLabels().partners+': '+e.message,'error'))]:[])
  ]):[];
  if(!current())return '';
- return heading(t('obligations'),t('helpQa'))+frozenFinanceBadge()+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(enabled?participantAdminTabs(selected)+sections.join(''):'')+info(t('notImplemented'));
+ return heading(t('obligations'),t('helpQa'))+freezeBadge+toolbar()+periodButtons()+'<section class="panel spacing-top">'+earningsSummary(r)+'</section>'+(enabled?participantAdminTabs(selected)+sections.join(''):'')+info(t('notImplemented'));
 }
 function participantDetails(r){
  const l=({ru:{hotels:'История коммерческой атрибуции',modules:'Закреплённые модули',contracts:'Версии инвестиционных договоров',capital:'Вклад по договору',share:'Доля (%)',history:'История начислений',date:'Дата',accrual:'Начисление',reversal:'Сторно',more:'Показаны последние 100 операций за период.',unverified:'Фактические выплаты и остаток обязательств пока не подтверждаются банковскими данными.'},kg:{hotels:'Коммерциялык байланыш тарыхы',modules:'Бекитилген модулдар',contracts:'Инвестициялык келишимдердин версиялары',capital:'Келишим боюнча салым',share:'Үлүш (%)',history:'Эсептөөлөрдүн тарыхы',date:'Күн',accrual:'Эсептөө',reversal:'Жокко чыгаруу',more:'Мезгилдин акыркы 100 операциясы көрсөтүлдү.',unverified:'Чыныгы төлөмдөр жана милдеттенмелер банк маалыматы менен ырастала элек.'},en:{hotels:'Commercial attribution history',modules:'Attributed modules',contracts:'Investment contract versions',capital:'Contract principal',share:'Share (%)',history:'Earnings history',date:'Date',accrual:'Accrual',reversal:'Reversal',more:'Latest 100 entries in the period.',unverified:'Actual payouts and outstanding obligations are not yet bank-verified.'}})[state.lang];
