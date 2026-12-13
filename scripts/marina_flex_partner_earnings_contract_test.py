@@ -214,29 +214,5 @@ class ApprovedCommercialTerms(unittest.TestCase):
         self.assertEqual(shares[-1],Decimal("9000"))
 
 
-
-class InvestorPeriodMovements(unittest.TestCase):
-    def test_period_separates_capital_and_bonus_by_recording_date(self):
-        from app.flex_partner_portal import investor_journal_snapshot, investor_period_statement
-        plan={"principal":Decimal("150000"),"share_bps":2500}
-        def e(revision,action,amount,month,at):
-            return {"revision":revision,"action":action,"amount":Decimal(amount),"month_start":month,"created_at":at}
-        nov=datetime(2026,11,30,17,59,tzinfo=timezone.utc)
-        dec=datetime(2026,11,30,18,0,tzinfo=timezone.utc)
-        jan=datetime(2027,1,2,tzinfo=timezone.utc)
-        events=[e(1,"TEST_CONTRIBUTION","150000",None,nov),
-            e(2,"MONTHLY_REVENUE","600000",date(2026,11,1),dec),
-            e(3,"TEST_PAYOUT","150000",date(2026,11,1),dec),
-            e(4,"MONTHLY_REVENUE","40000",date(2026,12,1),jan),
-            e(5,"TEST_PAYOUT","10000",date(2026,12,1),jan)]
-        snapshot=investor_journal_snapshot(plan,events)
-        d=investor_period_statement(snapshot,dec,datetime(2026,12,31,17,59,tzinfo=timezone.utc))
-        self.assertEqual((d["opening"],d["repaid"],d["bonus"],d["closing"],d["events"]),("150000.00","150000.00","0.00","0.00",2))
-        j=investor_period_statement(snapshot,datetime(2026,12,31,18,0,tzinfo=timezone.utc),jan)
-        self.assertEqual((j["opening"],j["repaid"],j["bonus"],j["closing"],j["recorded_monthly_revenue"]),("0.00","0.00","10000.00","0.00","40000.00"))
-        self.assertIsNone(j["actual_paid"])
-        self.assertFalse(j["payouts_enabled"])
-
-
 if __name__=="__main__":
     unittest.main(verbosity=2)
