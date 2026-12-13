@@ -822,3 +822,13 @@ test('SUPER_ADMIN participant roster reports real records, not inferred sign-ins
  const tabs=vm.runInNewContext(extract('participantAdminLabels')+'\n'+extract('participantAdminTabs')+'\nparticipantAdminTabs',{state:{lang:'ru'},safe:String,info:String});
  assert.match(tabs('investors'),/data-participant-tab="investors" class="active" aria-pressed="true"/);
 });
+
+test('agent statement reconciles exact cents, counts, scope and report dates',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const check=vm.runInNewContext(extract('partnerAmountCents')+'\n'+extract('agentStatementReconciles')+'\nagentStatementReconciles');
+ const a={role:'SALES_AGENT',actual_paid_kg:null,outstanding_payable_kg:null,data_provenance:'QA_ONLY_NOT_BANK_RECONCILED',period_start:'2026-12-01',period_end:'2026-12-13',qa_assignments:[{hotel_id:'A'}],agent_hotel_earnings:[{hotel_id:'B',gross:'10.25',reversed:'15.50',net:'-5.25',events:2}],events:2,accrued_gross_kg:'10.25',reversed_kg:'15.50',net_accrued_kg:'-5.25'};
+ assert.equal(check(a),true);
+ assert.equal(check({...a,agent_hotel_earnings:[],events:0,accrued_gross_kg:'0.00',reversed_kg:'0.00',net_accrued_kg:'0.00'}),true);
+ for(const bad of [{...a,events:3},{...a,actual_paid_kg:'0.00'},{...a,net_accrued_kg:'-5.24'},{...a,period_end:'2026-11-30'},{...a,qa_assignments:[{hotel_id:'A'},{hotel_id:'A'}]},{...a,agent_hotel_earnings:[{...a.agent_hotel_earnings[0],net:'0.00'}]}])assert.equal(check(bad),false);
+});

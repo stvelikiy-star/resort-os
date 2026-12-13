@@ -132,7 +132,7 @@ async def own_earnings(
                         FROM flex_qa_agent_assignments WHERE agent_id=$1 ORDER BY hotel_id,revision DESC) q
                     JOIN flex_hotels h ON h.id=q.hotel_id WHERE q.action='ASSIGN' ORDER BY h.display_name,h.id""",party_uuid)
                 employment=await conn.fetchrow("SELECT action,created_at FROM flex_qa_agent_employment_events WHERE agent_id=$1 ORDER BY revision DESC LIMIT 1",party_uuid)
-                month_start,_=_window("month")
+                month_start=datetime.combine(end.astimezone(TZ).date().replace(day=1),time.min,tzinfo=TZ).astimezone(timezone.utc)
                 planned_connections=await conn.fetchval("""SELECT count(*) FROM
                     (SELECT hotel_id,min(created_at) AS first_assignment FROM flex_qa_agent_assignments
                      WHERE agent_id=$1 AND action='ASSIGN' GROUP BY hotel_id) a
@@ -184,6 +184,7 @@ async def own_earnings(
             return {
                 "role":principal.role,
                 "period":period, "currency":"KGS",
+                "period_start":start.astimezone(TZ).date(),"period_end":end.astimezone(TZ).date(),
                 "accrued_gross_kg":f"{gross:.2f}",
                 "reversed_kg":f"{refunded:.2f}",
                 "net_accrued_kg":f"{gross-refunded:.2f}",
