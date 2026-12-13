@@ -688,12 +688,29 @@ async function billingHold(){
  const data=await api('/v1/platform/billing-review?hotel_id='+hotel);
  if(!current())return '';
  if(!valid(data)||data.hotel_id!==hotel||data.currency!=='KGS'||!Array.isArray(data.invoices)||data.invoices.length!==data.invoice_count||data.invoices.some(i=>i.hotel_id!==hotel))throw Error(contractBalancesLabels().scope);
- const fields=['amount_due','net_confirmed_cash','net_applied_to_lines','outstanding','unapplied_cash_credit'],sum=Object.fromEntries(fields.map(k=>[k,0n]));
- for(const row of data.invoices){for(const k of fields){const v=partnerAmountCents(row[k],true);if(v===null)throw Error(contractBalancesLabels().scope);sum[k]+=v;}}
- if(fields.some(k=>sum[k]!==partnerAmountCents(data.totals?.[k],true)))throw Error(contractBalancesLabels().scope);
+ if(!billingLedgerReconciles(data,hotel))throw Error(contractBalancesLabels().scope);
+ const exportButton=data.invoices.length?'<button type="button" class="outline" data-billing-export="'+safe(JSON.stringify({subject,serial,hotel,invoices:data.invoices}))+'">'+safe(t('export'))+'</button>':'';
  const select='<label>'+safe(t('hotel'))+'<select data-billing-hotel>'+r.hotels.map(h=>'<option value="'+safe(h.id)+'"'+(hotel===h.id?' selected':'')+'>'+safe(h.display_name)+'</option>').join('')+'</select></label>';
- return intro+info(note,'info')+'<section class="panel"><h2>'+safe(l.title)+'</h2>'+select+'<div class="grid two">'+kv(t('invoices'),data.invoice_count)+kv(t('total'),money(data.totals.amount_due,'KGS'))+kv(f.invoiceCash,money(data.totals.net_confirmed_cash,'KGS'))+kv(l.balance,money(data.totals.outstanding,'KGS'))+kv(l.credit,money(data.totals.unapplied_cash_credit,'KGS'))+kv(f.reconcile,data.reconciled?f.ok:f.bad)+'</div>'+(data.invoices.length?table([t('invoice'),t('status'),t('total'),l.balance,l.credit],data.invoices.map(i=>'<tr><td>'+safe(i.invoice_number)+'</td><td>'+safe(registryStatus(i.balance_status,l))+'</td><td>'+money(i.amount_due,'KGS')+'</td><td>'+money(i.outstanding,'KGS')+'</td><td>'+money(i.unapplied_cash_credit,'KGS')+'</td></tr>')):empty(t('noData')))+'</section>';
+ return intro+info(note,'info')+'<section class="panel"><h2>'+safe(l.title)+'</h2>'+select+exportButton+'<div class="grid two">'+kv(t('invoices'),data.invoice_count)+kv(t('total'),money(data.totals.amount_due,'KGS'))+kv(f.invoiceCash,money(data.totals.net_confirmed_cash,'KGS'))+kv(l.balance,money(data.totals.outstanding,'KGS'))+kv(l.credit,money(data.totals.unapplied_cash_credit,'KGS'))+kv(f.reconcile,data.reconciled?f.ok:f.bad)+'</div>'+(data.invoices.length?table([t('invoice'),t('status'),l.created,t('period'),t('total'),f.invoiceCash,l.balance,l.credit],data.invoices.map(i=>'<tr><td>'+safe(i.invoice_number)+'</td><td>'+safe(registryStatus(i.balance_status,l))+'</td><td>'+safe(date(i.issued_at))+'</td><td>'+safe(i.period_start)+' — '+safe(i.period_end)+'</td><td>'+money(i.amount_due,'KGS')+'</td><td>'+money(i.net_confirmed_cash,'KGS')+'</td><td>'+money(i.outstanding,'KGS')+'</td><td>'+money(i.unapplied_cash_credit,'KGS')+'</td></tr>')):empty(t('noData')))+'</section>';
 }
+function billingLedgerReconciles(data,hotel){
+ if(!data||data.hotel_id!==hotel||data.currency!=='KGS'||!Array.isArray(data.invoices)||data.invoice_count!==data.invoices.length||typeof data.reconciled!=='boolean')return false;
+ const fields=['amount_due','net_confirmed_cash','net_applied_to_lines','outstanding','unapplied_cash_credit'],sum=Object.fromEntries(fields.map(k=>[k,0n])),ids=new Set();
+ let reconciled=true;
+ for(const row of data.invoices){
+  if(!row||row.hotel_id!==hotel||row.currency!=='KGS'||typeof row.invoice_id!=='string'||!row.invoice_id||ids.has(row.invoice_id))return false;
+  ids.add(row.invoice_id);
+  const a=Object.fromEntries(fields.map(k=>[k,typeof row[k]==='string'?partnerAmountCents(row[k],true):null]));
+  if(fields.some(k=>a[k]===null))return false;
+  const ok=a.amount_due===a.net_applied_to_lines+a.outstanding&&a.net_confirmed_cash===a.net_applied_to_lines+a.unapplied_cash_credit;
+  const status=!ok?'RECONCILIATION_ERROR':a.outstanding===0n?'PAID':a.net_applied_to_lines>0n?'PARTIALLY_PAID':'ISSUED';
+  if(row.balance_status!==status)return false;
+  reconciled=reconciled&&ok;
+  for(const k of fields)sum[k]+=a[k];
+ }
+ return reconciled===data.reconciled&&fields.every(k=>typeof data.totals?.[k]==='string'&&sum[k]===partnerAmountCents(data.totals[k],true));
+}
+
 const profileCopy={
  ru:{title:'Мой профиль',name:'Имя и фамилия',email:'Электронная почта',role:'Роль',save:'Сохранить имя',saved:'Имя сохранено',failed:'Не удалось сохранить имя',unavailable:'Сессия недоступна. Войдите снова.',security:'Безопасность аккаунта',"newEmail": "Новая почта", "changeEmail": "Изменить почту", "checkInbox": "Проверьте новый почтовый ящик для подтверждения.", "currentPassword": "Текущий пароль", "newPassword": "Новый пароль", "changePassword": "Изменить пароль", "accountError": "Не удалось сохранить изменение. Проверьте данные."},
  kg:{title:'Менин профилим',name:'Аты-жөнү',email:'Электрондук почта',role:'Роль',save:'Атты сактоо',saved:'Аты сакталды',failed:'Атты сактоо мүмкүн болгон жок',unavailable:'Сессия жеткиликсиз. Кайра кириңиз.',security:'Аккаунттун коопсуздугу',"newEmail": "Жаңы электрондук почта", "changeEmail": "Почтаны өзгөртүү", "checkInbox": "Ырастоо үчүн жаңы почтаңызды текшериңиз.", "currentPassword": "Учурдагы сырсөз", "newPassword": "Жаңы сырсөз", "changePassword": "Сырсөздү өзгөртүү", "accountError": "Өзгөртүү сакталган жок. Маалыматтарды текшериңиз."},
@@ -2243,6 +2260,12 @@ main.addEventListener('click',e=>{
   if(state.me?.role!==role||state.view!==view||report.role!==role||report.view!==view||report.subject!==state.me?.subject_id||report.period!==state.period||!Array.isArray(report.rows)||!report.scenario||!['plan_id','monthly_revenue','start_month','elapsed_months'].every(k=>String(form.elements[k].value)===report.scenario[k]))return;
   const rows=report.rows,l=investorScheduleLabels();
   saveCsv('FLEX-QA-investment-forecast',['FORECAST ONLY',l.month,t('status'),l.share,l.principal,l.bonus,l.remaining,l.cumulative],rows.map(x=>['FORECAST_ONLY',x.month,x.stage,x.share_before_cap,x.principal_payment,x.bonus_payment,x.principal_remaining,x.cumulative_received]));return;
+ }
+ if(b.hasAttribute('data-billing-export')){
+  if(!b.isConnected||state.me?.role!=='BILLING'||state.view!=='billing-hold')return;
+  const x=JSON.parse(b.dataset.billingExport);
+  if(x.subject!==state.me?.subject_id||x.serial!==state.serial||!state.me.hotels?.includes(x.hotel)||b.closest('.panel')?.querySelector('[data-billing-hotel]')?.value!==x.hotel||!Array.isArray(x.invoices)||x.invoices.some(i=>i.hotel_id!==x.hotel||i.currency!=='KGS'))return;
+  saveCsv('FLEX-QA-billing-'+x.hotel,['QA ONLY','Hotel ID','Invoice ID','Invoice number','Status','Issued at','Due at','Period start','Period end','Amount due','Net confirmed cash','Applied to lines','Outstanding','Unapplied credit','Currency','Provenance'],x.invoices.map(i=>['QA_ONLY',x.hotel,i.invoice_id,i.invoice_number,i.balance_status,i.issued_at,i.due_at,i.period_start,i.period_end,i.amount_due,i.net_confirmed_cash,i.net_applied_to_lines,i.outstanding,i.unapplied_cash_credit,'KGS','QA_ONLY_NOT_BANK_RECONCILED']));return;
  }
  if(b.hasAttribute('data-investor-period-export')){
   if(!b.isConnected||state.me?.role!=='INVESTOR'||state.view!=='earnings')return;

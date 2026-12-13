@@ -631,7 +631,7 @@ test('profile forms use shared responsive layout and theme controls maintain rea
 test('financial QA freeze and provenance are explicit and localized in every financial cabinet',()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const state={lang:'ru'};
- const code=src.slice(src.indexOf('function frozenFinanceBadge('),src.indexOf('function billingHold('));
+ const code=src.slice(src.indexOf('function frozenFinanceBadge('),src.indexOf('async function billingHold('));
  const {badge,provenance}=vm.runInNewContext(code+';({badge:frozenFinanceBadge,provenance:qaFinancialProvenance})',{state,safe:String,t:k=>({ru:{frozen:'Заморожено',footerFrozen:'Платежи отключены'},kg:{frozen:'Тоңдурулган',footerFrozen:'Төлөмдөр өчүрүлгөн'},en:{frozen:'Frozen',footerFrozen:'Payments disabled'}})[state.lang][k]});
  const translations=new Set();
  for(const lang of ['ru','kg','en']){
@@ -854,4 +854,21 @@ test('investor period statement reconciles principal movements without treating 
  const r=calc(a);assert.equal(r.repaid,'150000.00');assert.equal(r.bonus,'10000.00');assert.equal(r.closing,'0.00');
  assert.equal(calc({...a,investment_plans:[]}).closing,'0.00');
  for(const change of [{closing:'10000.00'},{actual_paid:'0.00'},{period_end:'2026-12-12'},{contribution:'1.00'}])assert.throws(()=>calc({...a,investment_plans:[{...a.investment_plans[0],period_statement:{...a.investment_plans[0].period_statement,...change}}]}));
+});
+
+test('billing ledger validates invoice scope, exact balances, totals and explicit discrepancy status',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const check=vm.runInNewContext(['partnerAmountCents','billingLedgerReconciles'].map(extract).join('\n')+'\nbillingLedgerReconciles');
+ const totals={amount_due:'100.00',net_confirmed_cash:'80.00',net_applied_to_lines:'75.00',outstanding:'25.00',unapplied_cash_credit:'5.00'};
+ const invoice={hotel_id:'h',invoice_id:'i',currency:'KGS',balance_status:'PARTIALLY_PAID',...totals};
+ const r={hotel_id:'h',currency:'KGS',invoice_count:1,invoices:[invoice],totals,reconciled:true};
+ assert.equal(check(r,'h'),true);
+ assert.equal(check(r,'other'),false);
+ assert.equal(check({...r,totals:{...totals,outstanding:'24.99'}},'h'),false);
+ assert.equal(check({...r,invoices:[{...invoice,hotel_id:'other'}]},'h'),false);
+ assert.equal(check({...r,invoices:[{...invoice,balance_status:'PAID'}]},'h'),false);
+ assert.equal(check({...r,invoice_count:2,invoices:[invoice,invoice]},'h'),false);
+ const bad={...totals,outstanding:'24.99'};
+ assert.equal(check({...r,totals:bad,reconciled:false,invoices:[{...invoice,...bad,balance_status:'RECONCILIATION_ERROR'}]},'h'),true);
 });
