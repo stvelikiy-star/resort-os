@@ -690,7 +690,7 @@ export default function HotelFinanceBoard() {
                   <div><span>Не распределено до налогов</span><strong>{exactSom(ledger.package_document_balance_kgs.unclassified)}</strong></div>
                   <div><span>Превышение суммы пакетов</span><strong>{exactSom(ledger.package_document_balance_kgs.excess)}</strong></div>
                 </>}
-                <div><span>Распределение пакетной выручки</span><strong>Требуется сверка</strong></div>
+                <div><span>Распределение пакетной выручки</span><strong>{ledger.package_allocation_verified ? "Подтверждено" : "Требуется сверка"}</strong></div>
               </>}
               <div><span>Возвраты без подтверждённой даты</span><strong>{ledger.counts.refund_undated_count ?? "—"}</strong></div>
             </div>

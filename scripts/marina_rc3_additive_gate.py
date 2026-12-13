@@ -112,7 +112,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3",
-    "apps/admin/components/HotelFinanceBoard.tsx": "abf3852118fd2a7cb38fb65cdc518cbdd975ad3d",
+    "apps/admin/components/HotelFinanceBoard.tsx": "90a62541e3776e7eb6732c0e1c238163f743e8df",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.

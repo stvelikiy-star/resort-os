@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "993314b49e516c7a8a52459a7e6fbd63c2e8b456",
+    "scripts/marina_rc3_additive_gate.py": "90750a57151eafb32c22864a6bba6925a41489f3",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -192,7 +192,7 @@ APPROVED_P0_BLOBS = {
     "apps/mobile/__tests__/production-plan-recovery.test.tsx": "46ec32ea3dd4a8f85e200bca11cb313ba334dd47",
     "apps/mobile/src/api/contractValidation.ts": "fe5f7f4692b188048aca90a24caf1f5abfd244c6",
     "apps/mobile/__tests__/owner-accrual-readiness.test.ts": "6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3",
-    "apps/admin/components/HotelFinanceBoard.tsx": "abf3852118fd2a7cb38fb65cdc518cbdd975ad3d",
+    "apps/admin/components/HotelFinanceBoard.tsx": "90a62541e3776e7eb6732c0e1c238163f743e8df",
     "apps/staff/components/CookBatchAssignments.tsx": "884a3290e678f8777167999e5aceaa60d470902b",
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
