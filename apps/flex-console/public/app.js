@@ -1582,15 +1582,6 @@ function calculateAgentForecast(form){
 function agentStatementLabels(){
  return ({ru:{title:'Начисления по гостиницам',assignmentHistory:'История закреплений за период',employmentHistory:'История трудового статуса',recorded:'Начисления реестра QA',assigned:'Закреплено',released:'Снято закрепление',note:'Начисления ниже отражают сохранённый реестр QA, а не расчёт оклада и не подтверждённые выплаты. Прогноз и закрепления не являются заработанными комиссиями.',more:'Показаны последние 100 записей.',assignmentProgress:'Новые закрепления относительно месячного ориентира',remaining:'До ориентира',targetNote:'Это показатель закреплений, не выполнение плана оплаченных продаж.',download:'Экспорт начислений за период'},kg:{title:'Мейманканалар боюнча эсептөөлөр',assignmentHistory:'Мезгилдеги бекитүү тарыхы',employmentHistory:'Иш абалынын тарыхы',recorded:'QA реестриндеги эсептөөлөр',assigned:'Бекитилди',released:'Бекитүү алынды',note:'Төмөнкү эсептөөлөр QA реестрин көрсөтөт. Бул айлык акы же ырасталган төлөм эмес. Болжол жана бекитүү комиссия болуп эсептелбейт.',more:'Акыркы 100 жазуу көрсөтүлдү.',assignmentProgress:'Айлык багытка салыштырмалуу жаңы бекитүүлөр',remaining:'Багытка чейин',targetNote:'Бул бекитүүлөрдүн көрсөткүчү, төлөнгөн сатуунун планы эмес.',download:'Мезгилдеги эсептөөлөрдү экспорттоо'},en:{title:'Earnings by hotel',assignmentHistory:'Assignment history for period',employmentHistory:'Employment history',recorded:'Recorded QA earnings',assigned:'Assigned',released:'Released',note:'Amounts reflect the saved QA ledger, not salary or verified payouts. Forecasts and assignments are not earned commissions.',more:'Latest 100 records shown.',assignmentProgress:'New assignments against monthly benchmark',remaining:'To benchmark',targetNote:'Assignment indicator, not paid-sales target attainment.',download:'Export period earnings'}})[state.lang];
 }
-function agentPortfolioRows(r){
- const rows=new Map();
- for(const h of r.qa_assignments||[])rows.set(h.hotel_id,{hotel_id:h.hotel_id,display_name:h.display_name,hotel_status:h.status,assigned_at:h.assigned_at,current:true,gross:null,reversed:null,net:null,events:0});
- for(const e of r.agent_hotel_earnings||[]){
-  const prior=rows.get(e.hotel_id);
-  rows.set(e.hotel_id,{hotel_id:e.hotel_id,display_name:prior?.display_name||e.display_name||e.hotel_id,hotel_status:prior?.hotel_status||null,assigned_at:prior?.assigned_at||null,current:Boolean(prior),gross:e.gross,reversed:e.reversed,net:e.net,events:e.events});
- }
- return [...rows.values()].sort((a,b)=>Number(b.current)-Number(a.current)||String(a.display_name).localeCompare(String(b.display_name))||String(a.hotel_id).localeCompare(String(b.hotel_id)));
-}
 function agentStatementReconciles(r){
  const parse=v=>typeof v==='string'?(v.startsWith('-')?(()=>{const n=partnerAmountCents(v.slice(1),true);return n===null?null:-n;})():partnerAmountCents(v,true)):null;
  if(r.role!=='SALES_AGENT'||r.actual_paid_kg!==null||r.outstanding_payable_kg!==null||r.data_provenance!=='QA_ONLY_NOT_BANK_RECONCILED'||!Array.isArray(r.agent_hotel_earnings)||!Array.isArray(r.qa_assignments)||!Number.isSafeInteger(r.events)||r.events<0)return false;
@@ -1604,6 +1595,15 @@ function agentStatementReconciles(r){
   g+=a;v+=b;n+=c;count+=BigInt(row.events);
  }
  return g===parse(r.accrued_gross_kg)&&v===parse(r.reversed_kg)&&n===parse(r.net_accrued_kg)&&count===BigInt(r.events);
+}
+function agentPortfolioRows(r){
+ const rows=new Map();
+ for(const h of r.qa_assignments||[])rows.set(h.hotel_id,{hotel_id:h.hotel_id,display_name:h.display_name,hotel_status:h.status,assigned_at:h.assigned_at,current:true,gross:null,reversed:null,net:null,events:0});
+ for(const e of r.agent_hotel_earnings||[]){
+  const prior=rows.get(e.hotel_id);
+  rows.set(e.hotel_id,{hotel_id:e.hotel_id,display_name:prior?.display_name||e.display_name||e.hotel_id,hotel_status:prior?.hotel_status||null,assigned_at:prior?.assigned_at||null,current:Boolean(prior),gross:e.gross,reversed:e.reversed,net:e.net,events:e.events});
+ }
+ return [...rows.values()].sort((a,b)=>Number(b.current)-Number(a.current)||String(a.display_name).localeCompare(String(b.display_name))||String(a.hotel_id).localeCompare(String(b.hotel_id)));
 }
 function agentPortfolioLabels(){
  return ({ru:{title:'Портфель гостиниц и начисления',current:'Закреплена в QA',historical:'Нет текущего закрепления QA',noLedger:'Нет операций за период',note:'Текущие закрепления показаны на сегодня, начисления — за выбранный период. Исторические начисления сохраняются при снятии закрепления. Отсутствие операций не подтверждает оплату.'},kg:{title:'Мейманканалар портфели жана эсептөөлөр',current:'QA бекитилген',historical:'Учурда QA бекитүүсү жок',noLedger:'Мезгилде операция жок',note:'Учурдагы бекитүүлөр бүгүнкү күнгө, эсептөөлөр тандалган мезгилге көрсөтүлөт. Бекитүү алынганда мурдагы эсептөөлөр сакталат. Операция жоктугу төлөмдү ырастабайт.'},en:{title:'Hotel portfolio and earnings',current:'Currently assigned in QA',historical:'No current QA assignment',noLedger:'No period entries',note:'Current assignments are as of today; earnings are for the selected period. Historical earnings remain after release. No entries do not verify a payment.'}})[state.lang];
