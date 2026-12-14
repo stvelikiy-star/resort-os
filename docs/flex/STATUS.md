@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Source SHA:** `8b7b950cf4a0bee60f7c11c6692ef0783adadc04` (last application-source CI candidate; current branch head also contains the documentation commit `1a5b56346868e37242101fe40bee47bc1cae0d98`)
+**Candidate SHA:** `440e49c533e1dba44c5f6b75e6d6d022189daf42` (FLEX application code unchanged; workflow actions pinned)
 
 ## Environment and release boundary
 
@@ -14,7 +14,8 @@
 
 - FLEX-005 / HOTEL_OWNER login and cabinet: accepted by the owner; do not repeat.
 - Source branch is at `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. The isolated-console extraction-boundary regression was fixed on this SHA.
-- CI on this SHA: 53 checks `SUCCESS`, one `SKIPPED`, no failures. Run IDs: FLEX incremental migration runner `49221627020`; isolated Console `49221627034`; release gate `49221627021`. The skipped `marina-smart-scope-handoff` in run `49221626750` is a scope handoff, not a pass.
+- CI on previous application candidate `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`: 53 checks `SUCCESS`, one `SKIPPED`, no failures. Run IDs: FLEX incremental migration runner `49221627020`; isolated Console `49221627034`; release gate `49221627021`. The skipped `marina-smart-scope-handoff` in run `49221626750` is a scope handoff, not a pass.
+- CI on pinned-workflow candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`: all 14 FLEX workflow runs `SUCCESS`. Key runs: Console `49231604353`, catalog `49231604352`, subscription `49231604512`, integrated QA/restore/migration runner `49231604472`, foundation `49231604319`. Repository-wide `Resort OS Release Gate` run `49231604154` was still in progress at this status snapshot. Static action pin/permissions check also passed.
 - QA migration journal was read before the 0041 change: 40 entries, 39 `APPLIED`, 0009 frozen. The source manifest's filenames and blob hashes matched those 40 entries.
 - **0041 state:** migration `0041_flex_pms_link_status_read.sql` (blob SHA `18595b99be6866abfce0a475eced9fe26f81fbe9`) was applied to QA and journaled against release SHA `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. A subsequent read confirmed 41 journal entries / 40 `APPLIED`, two scoped policies, status-reader SELECT privileges, no signing-key read privilege, no link-write privilege, and zero PMS links. This application occurred in the preceding assistant turn after the user said “делай дальше” following an exact-SHA prompt; the current rule now requires separate written approval naming exact SHA and target. Do not perform another cloud mutation without that approval.
 
@@ -23,7 +24,14 @@
 - PMS hotel linking is still inactive: zero recorded links and no approved PMS signer/enrollment or accepted joint protocol. No live PMS exchange exists or is claimed.
 - FLEX-006/007 onward operational acceptance, remaining roles FLEX-013–017, two-hotel cloud acceptance/isolation, current independent recovery, and commercial readiness remain open as detailed in `FLEX_RELEASE_STATUS.md`.
 - Full cloud verification of the latest API/Console SHA and authenticated role/viewport acceptance: **НЕ ПРОВЕРЕНО**.
-- FLEX GitHub Actions SHA pinning is staged in the working tree; static check passed, full CI on the pinning change is pending.
+- FLEX Actions are pinned to full upstream commit SHAs; 14/14 FLEX CI workflows passed on candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`. Workflow logic and permissions were unchanged; all permissions blocks are `contents: read`.
+
+## Migration/API owner approval packet
+
+- Candidate SHA for any later API deployment request: `440e49c533e1dba44c5f6b75e6d6d022189daf42`; deployment itself was not performed.
+- Read-only QA journal evidence contradicts the task premise: `0039_flex_owner_invoice_preview_read.sql`, `0040_flex_qa_platform_expense_journal.sql`, and `0041_flex_pms_link_status_read.sql` were present as APPLIED; `0009` remains frozen. Do not apply these again.
+- Dry-run only: `python scripts/marina_flex_migration_runner.py --schema flex_private` (configure `FLEX_MIGRATION_DATABASE_URL` to the QA database as `flex_qa_owner`; never disclose its value).
+- Exact rollback procedure for the reported current API deployment and 0039 is **НЕ ПРОВЕРЕНО**. Therefore no migration/deployment approval request is ready to execute; first establish a verified deployment rollback target and reconcile the applied journal.
 
 ## Migration 0039 reconciliation
 
@@ -41,6 +49,12 @@
 - PMS signer, approved key enrollment, and joint acceptance of the integration contract.
 - Approved path for an independent backup restore; current snapshot quota blocks a new snapshot. Legal and tax review.
 - Any merge, Production action, or commercial launch.
+
+## FLEX branch cleanup review (preparation only)
+
+- **Close recommendation:** `fix/flex-owner-activation-20261208` — identified by the owner as created by mistake; no open PR references it. No branch was deleted.
+- **Leave:** `qa/flex-pilot-20261124` (active branch) and all open PR heads #574–#591; their branches remain tied to open PRs and are not cleanup candidates.
+- **Leave pending unique-commit review:** `docs/marina-flex2-commercial-20261122`, `feat/flex-agreement-approval-20261125`, `feat/flex-commercial-hotel-edit-20261124`, `feat/flex-commercial-operations-20261125`, `feat/flex-commercial-pricing-20261124`, `feat/flex-finance-simulation-20261125`, `feat/flex-hotel-contracts-20261125`, `feat/flex-launch-offer-20261125`, `feat/flex-owner-acceptance-20261125`, `feat/flex-subscription-finance-20261125`, `feat/flex-synthetic-ledger-20261125`, `fix/flex-admin-workflow-20261130`, `fix/flex-agreement-finance-20261201`, `fix/flex-audit-20261125`, `fix/flex-audit-closure-20261201`, `fix/flex-auth-rls-20261202`, `fix/flex-closure-20261201`, `fix/flex-commercial-workflow-20261201`, `fix/flex-complete-20261126`, `fix/flex-finance-full-report-20261201`, `fix/flex-finance-invoice-navigation-20261201`, `fix/flex-finance-operation-controls-20261201`, `fix/flex-financial-journal-recovery-20261202`, `fix/flex-login-layout-i18n-20261124`, `fix/flex-owner-invite-resend-20261126`, `fix/flex-qa-owner-invite-20261126`, `fix/flex-qa-owner-password-20261126`, `fix/flex-recovery-feedback-20261126`, `fix/flex-registration-retry-20261126`, `fix/flex-restore-scope-guard-20261202`, `fix/flex-subscription-management-20261201`. No cleanup was performed.
 
 ## Next step
 
