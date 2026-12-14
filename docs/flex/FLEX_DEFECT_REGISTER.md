@@ -300,3 +300,7 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 ## 2026-12-14 — isolated-console test extraction boundary
 - On candidate `4bb399606f7aa6c80fb6fc25600f0effa089c144`, `isolated-console` failed because the hotel-tabs security test sliced through a newly inserted async PMS status helper and attempted to parse both declarations as one expression (`Unexpected token 'async'`). Fixed the test boundary in `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`; no application behavior or security policy changed.
 - Final candidate CI evidence: 53 checks SUCCESS, one scope-handoff check SKIPPED, zero failures. FLEX incremental migration runner run `49221627020`; isolated Console run `49221627034`; release gate run `49221627021`. No CI rules were weakened. No API deployment or Production action.
+
+## 2026-12-14 — FLEX GitHub Actions SHA pinning
+- Pinned every external action referenced by `.github/workflows/marina-flex-*.yml` to its complete 40-character commit SHA: checkout `11d5960a326750d5838078e36cf38b85af677262`, setup-python `a26af69be951a213d495a4c3e4e4022e16d87065`, setup-node `49933ea5288caeca8642d1e84afbd3f7d6820020`. SHAs were resolved from the upstream `v4`/`v5` Git tags using `git ls-remote`.
+- Static validation PASS: all FLEX workflow `uses:` references are SHA-pinned; every workflow declares `permissions: contents: read`; no write permission found. Commands, triggers, conditions, and workflow logic are unchanged. CI for this change is pending; no cloud action, deployment, migration, or payment action.

@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Source SHA:** `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`
+**Source SHA:** `8b7b950cf4a0bee60f7c11c6692ef0783adadc04` (last application-source CI candidate; current branch head also contains the documentation commit `1a5b56346868e37242101fe40bee47bc1cae0d98`)
 
 ## Environment and release boundary
 
@@ -23,6 +23,7 @@
 - PMS hotel linking is still inactive: zero recorded links and no approved PMS signer/enrollment or accepted joint protocol. No live PMS exchange exists or is claimed.
 - FLEX-006/007 onward operational acceptance, remaining roles FLEX-013–017, two-hotel cloud acceptance/isolation, current independent recovery, and commercial readiness remain open as detailed in `FLEX_RELEASE_STATUS.md`.
 - Full cloud verification of the latest API/Console SHA and authenticated role/viewport acceptance: **НЕ ПРОВЕРЕНО**.
+- FLEX GitHub Actions SHA pinning is staged in the working tree; static check passed, full CI on the pinning change is pending.
 
 ## Migration 0039 reconciliation
 
@@ -43,4 +44,4 @@
 
 ## Next step
 
-Resolve the 0039 journal/deployment discrepancy without reapplying it. Then continue the existing FLEX sequence using isolated QA and CI only. PMS binding waits for approved signer, mapping, and joint contract; no fabricated trust data.
+Complete the FLEX Actions pinning commit and read its same-SHA CI result. Resolve the 0039 journal/deployment discrepancy without reapplying it. Continue the existing FLEX sequence using isolated QA and CI only. PMS binding waits for approved signer, mapping, and joint contract; no fabricated trust data.
