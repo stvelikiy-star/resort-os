@@ -18,7 +18,8 @@
 **Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
-**Latest code candidate SHA:** `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782` (14/14 FLEX workflows and Release Gate succeeded on this SHA; see CI run IDs above). This status refresh is documentation-only, with CI pending on its resulting commit SHA.
+**Latest code candidate SHA:** `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782` (14/14 FLEX workflows and Release Gate succeeded; run IDs above).
+**Latest tested branch head:** `ef2f3617bdeac653657f5b70f9e996873f7a57ec` (documentation-only after the code candidate); 14/14 FLEX workflows and Release Gate succeeded. FLEX run IDs: Hotel Onboarding `49263983115`, Control Plane `49263982970`, QR `49263982849`, Signed Settlement `49263983021`, Refund/Cash `49263983343`, Foundation `49263982987`, Invoice/Ledger `49263982805`, Integrated Restore/Scope `49263982946`, Pricing `49263983314`, Agent/Investor `49263983305`, Paid Renewal `49263983039`, Subscription `49263982571`, Console `49263982712`, Catalog `49263982661`; Release Gate `49263983074`.
 **Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. Migration 0043 is not applied in cloud QA; no API/Console deployment was made.
 
 ## Accepted and verified
