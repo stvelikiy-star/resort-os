@@ -695,23 +695,25 @@ async function billingHold(){
 }
 function accessRosterLabels(){
  return ({
-  ru:{nav:'Пользователи',title:'Роли и доступы',note:'Только чтение. Здесь показаны учетные записи FLEX и назначенные гостиницы; изменения доступа выполняются отдельно.',subject:'Участник',role:'Роль',state:'Доступ',active:'Активен',inactive:'Неактивен',hotels:'Гостиницы',noMembers:'Участников нет',readOnly:'Изменение ролей и гостиничных доступов здесь отключено.'},
-  kg:{nav:'Колдонуучулар',title:'Ролдор жана жеткиликтүүлүк',note:'Окуу гана. FLEX катышуучулары жана бекитилген мейманканалар көрсөтүлөт; жеткиликтүүлүктү өзгөртүү бул жерде өчүрүлгөн.',subject:'Катышуучу',role:'Роль',state:'Уруксат',active:'Активдүү',inactive:'Активдүү эмес',hotels:'Мейманканалар',noMembers:'Катышуучулар жок',readOnly:'Ролдорду жана мейманкана уруксаттарын өзгөртүү өчүрүлгөн.'},
-  en:{nav:'Users',title:'Roles and access',note:'Read only. This view lists FLEX accounts and assigned hotels; access changes are handled separately.',subject:'Member',role:'Role',state:'Access',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'Role and hotel access changes are disabled here.'}
- })[state.lang]||{nav:'Users',title:'Roles and access',note:'Read only.',subject:'Member',role:'Role',state:'Access',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'Role and hotel access changes are disabled here.'};
+  ru:{nav:'Пользователи',title:'Роли и доступы',note:'Список учётных записей FLEX. Можно менять только привязку активного владельца к гостиницам; роль и состояние учётной записи здесь не меняются.',subject:'Участник',role:'Роль',state:'Доступ',active:'Активен',inactive:'Неактивен',hotels:'Гостиницы',noMembers:'Участников нет',readOnly:'Для этой учётной записи привязки гостиниц недоступны.',selectHotels:'Доступные гостиницы',saveGrants:'Сохранить доступ',saving:'Сохранение…',saved:'Доступ к гостиницам обновлён.',saveError:'Не удалось сохранить доступ. Проверьте права и повторите.'},
+  kg:{nav:'Колдонуучулар',title:'Ролдор жана жеткиликтүүлүк',note:'FLEX каттоо эсептери. Активдүү мейманкана ээсинин мейманканаларга байланышын гана өзгөртүүгө болот; роль жана эсеп абалы өзгөрбөйт.',subject:'Катышуучу',role:'Роль',state:'Уруксат',active:'Активдүү',inactive:'Активдүү эмес',hotels:'Мейманканалар',noMembers:'Катышуучулар жок',readOnly:'Бул эсеп үчүн мейманкана байланышын өзгөртүү жеткиликсиз.',selectHotels:'Жеткиликтүү мейманканалар',saveGrants:'Уруксатты сактоо',saving:'Сакталууда…',saved:'Мейманкана уруксаты жаңыртылды.',saveError:'Уруксат сакталган жок. Укукту текшерип, кайра аракет кылыңыз.'},
+  en:{nav:'Users',title:'Roles and access',note:'FLEX accounts. You can change hotel assignments for an active hotel owner only; account role and active state cannot be changed here.',subject:'Member',role:'Role',state:'Access',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'Hotel assignment changes are unavailable for this account.',selectHotels:'Available hotels',saveGrants:'Save access',saving:'Saving…',saved:'Hotel access updated.',saveError:'Could not save access. Check authorization and retry.'}
+ })[state.lang]||{nav:'Users',title:'Roles and access',note:'FLEX accounts.',subject:'Member',role:'Role',state:'Access',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'Hotel assignment changes are unavailable.',selectHotels:'Available hotels',saveGrants:'Save access',saving:'Saving…',saved:'Hotel access updated.',saveError:'Could not save access.'};
 }
 function accessRosterResponseValid(r){
- if(!r||r.mode!=='QA_READ_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||!Array.isArray(r.members))return false;
- if(Object.keys(r).sort().join(',')!=='members,mode,payments_enabled,payouts_enabled')return false;
+ if(!r||r.mode!=='QA_READ_ONLY'||r.payments_enabled!==false||r.payouts_enabled!==false||!Array.isArray(r.members)||!Array.isArray(r.available_hotels))return false;
+ if(Object.keys(r).sort().join(',')!=='available_hotels,members,mode,payments_enabled,payouts_enabled')return false;
  const roles=new Set(['SUPER_ADMIN','BILLING','HOTEL_OWNER','SALES_AGENT','PARTNER','INVESTOR']);
+ const validHotel=h=>h&&Object.keys(h).sort().join(',')==='hotel_id,hotel_name'&&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(h.hotel_id)&&typeof h.hotel_name==='string';
+ if(!r.available_hotels.every(validHotel)||new Set(r.available_hotels.map(h=>h.hotel_id)).size!==r.available_hotels.length)return false;
  return r.members.every(m=>{
   if(!m||Object.keys(m).sort().join(',')!=='active,created_at,hotels,role,subject_id,updated_at'||
      typeof m.subject_id!=='string'||m.subject_id.length<2||m.subject_id.length>180||
      !/^[A-Za-z0-9_.:@/\\-]+$/.test(m.subject_id)||!roles.has(m.role)||typeof m.active!=='boolean'||
      typeof m.created_at!=='string'||Number.isNaN(Date.parse(m.created_at))||
      typeof m.updated_at!=='string'||Number.isNaN(Date.parse(m.updated_at))||!Array.isArray(m.hotels))return false;
-  return m.hotels.every(h=>h&&Object.keys(h).sort().join(',')==='hotel_id,hotel_name'&&
-    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(h.hotel_id)&&typeof h.hotel_name==='string');
+  return m.hotels.every(validHotel)&&new Set(m.hotels.map(h=>h.hotel_id)).size===m.hotels.length&&m.hotels.every(h=>r.available_hotels.some(a=>a.hotel_id===h.hotel_id));
  });
 }
 async function accessRoster(){
@@ -721,8 +723,27 @@ async function accessRoster(){
  const r=await api('/v1/platform/access-roster');
  if(!current())return '';
  if(!accessRosterResponseValid(r))throw Error(contractBalancesLabels().scope);
- const rows=r.members.map(m=>'<tr><td>'+safe(m.subject_id)+'</td><td>'+safe(m.role)+'</td><td>'+safe(m.active?l.active:l.inactive)+'</td><td>'+safe(m.hotels.map(h=>h.hotel_name).join(', ')||'—')+'</td></tr>');
- return heading(l.title,l.note)+info(l.readOnly,'info')+(rows.length?table([l.subject,l.role,l.state,l.hotels],rows):empty(l.noMembers));
+ const rows=r.members.map(m=>{
+  const editable=state.status?.qa_catalog_admin_enabled===true&&m.role==='HOTEL_OWNER'&&m.active&&m.subject_id!==subject&&/^[A-Za-z0-9_.:@-]{2,180}$/.test(m.subject_id)&&r.available_hotels.length>0;
+  const grants=editable?'<form class="owner-hotel-grants-form admin-form" data-subject="'+safe(m.subject_id)+'" data-actor="'+safe(subject)+'" data-serial="'+serial+'"><label>'+safe(l.selectHotels)+'<select name="hotel_ids" multiple required size="'+Math.min(6,Math.max(2,r.available_hotels.length))+'">'+r.available_hotels.map(h=>'<option value="'+safe(h.hotel_id)+'"'+(m.hotels.some(x=>x.hotel_id===h.hotel_id)?' selected':'')+'>'+safe(h.hotel_name)+'</option>').join('')+'</select></label><button class="outline" type="submit">'+safe(l.saveGrants)+'</button><p role="status" aria-live="polite"></p></form>':safe(l.readOnly);
+  return '<tr><td>'+safe(m.subject_id)+'</td><td>'+safe(m.role)+'</td><td>'+safe(m.active?l.active:l.inactive)+'</td><td>'+safe(m.hotels.map(h=>h.hotel_name).join(', ')||'—')+'<div>'+grants+'</div></td></tr>';
+ });
+ return heading(l.title,l.note)+(rows.length?table([l.subject,l.role,l.state,l.hotels],rows):empty(l.noMembers));
+}
+async function saveOwnerHotelGrants(form){
+ const l=accessRosterLabels(),button=form.querySelector('button[type="submit"]'),status=form.querySelector('[role="status"]');
+ const actor=state.me?.subject_id,target=form.dataset.subject,serial=Number(form.dataset.serial);
+ const current=()=>form.isConnected&&state.view==='access-roster'&&state.me?.role==='SUPER_ADMIN'&&state.me?.subject_id===actor&&actor===form.dataset.actor&&serial===state.serial;
+ if(!current()||!target||target===actor)return;
+ const hotelIds=[...form.elements.hotel_ids.selectedOptions].map(x=>x.value);
+ if(!hotelIds.length||hotelIds.length>50||new Set(hotelIds).size!==hotelIds.length){status.textContent=l.saveError;return;}
+ button.disabled=true;button.textContent=l.saving;
+ try{
+  const result=await saveQaCatalogAction('access-roster/owners/'+encodeURIComponent(target)+'/hotel-grants',{hotel_ids:hotelIds});
+  if(!current()||result.mode!=='QA_ACCESS_UPDATED'||result.subject_id!==target||result.payments_enabled!==false||result.payouts_enabled!==false||!Array.isArray(result.hotels)||result.hotels.length!==hotelIds.length||!result.hotels.every(h=>hotelIds.includes(h.hotel_id)))throw Error('ACCESS_RESULT_SCOPE');
+  await render();
+ }catch{if(current())status.textContent=l.saveError;}
+ finally{if(button.isConnected){button.disabled=false;button.textContent=l.saveGrants;}}
 }
 function billingLedgerReconciles(data,hotel){
  if(!data||data.hotel_id!==hotel||data.currency!=='KGS'||!Array.isArray(data.invoices)||data.invoice_count!==data.invoices.length||typeof data.reconciled!=='boolean')return false;
@@ -2495,6 +2516,7 @@ async function submitCommercialPrice(form){
  catch(err){status.textContent=err.message;button.disabled=false;}
 }
 main.addEventListener('submit',e=>{
+ if(e.target.classList.contains('owner-hotel-grants-form')){e.preventDefault();saveOwnerHotelGrants(e.target);return;}
  if(e.target.classList.contains('platform-expense-form')){e.preventDefault();savePlatformExpense(e.target);return;}
  if(e.target.classList.contains('investor-finance-form')){e.preventDefault();saveInvestorFinance(e.target);return;}
  if(e.target.classList.contains('partner-finance-form')){e.preventDefault();savePartnerFinance(e.target);return;}

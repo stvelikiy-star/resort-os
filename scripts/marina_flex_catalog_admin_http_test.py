@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"services"/"api"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"apps"/"flex-api-qa"))
 from app.flex_catalog_admin import app, commission_settlement_history, first_connection_review  # noqa: E402
 
 HOTEL_A="00000000-0000-0000-0000-00000000000a"

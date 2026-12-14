@@ -2,8 +2,10 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Branch HEAD before this status refresh:** `ec94178b77cba6923b5616cd9419537eca575e9d`
+**Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
+
+**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships is being added behind MFA and append-only audit controls. Source checks pass locally; commit, disposable PostgreSQL HTTP/RLS contract and FLEX CI are pending. Migration 0043 is not applied; no API/Console deployment was made. The current branch SHA and CI result will be refreshed after acceptance.
 
 ## Accepted and verified
 
@@ -44,4 +46,4 @@
 
 ## Следующий шаг
 
-Next in plan order: proceed with remaining participant-role program acceptance only where an isolated contract gap is demonstrated. Actual owner login, owner TOTP enrollment, cloud agreement acceptance, cross-hotel acceptance, current independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.
+Complete the current SUPER_ADMIN access-management candidate in disposable PostgreSQL and CI, then continue remaining SUPER_ADMIN scope. Do not treat access-grant editing as account creation, role assignment, or cloud acceptance. Actual owner login, owner TOTP enrollment, cloud agreement acceptance, cross-hotel acceptance, current independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.

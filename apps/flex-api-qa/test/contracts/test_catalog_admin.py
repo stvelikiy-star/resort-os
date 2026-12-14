@@ -233,10 +233,11 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
         response=self.get(path)
         self.assertEqual(response.status_code,200,response.text)
         data=response.json()
-        self.assertEqual(set(data),{"mode","members","payments_enabled","payouts_enabled"})
+        self.assertEqual(set(data),{"mode","members","available_hotels","payments_enabled","payouts_enabled"})
         self.assertEqual(data["mode"],"QA_READ_ONLY")
         self.assertFalse(data["payments_enabled"])
         self.assertFalse(data["payouts_enabled"])
+        self.assertEqual({x["hotel_id"] for x in data["available_hotels"]},{contract.HOTEL_A,contract.HOTEL_B})
         by_subject={row["subject_id"]:row for row in data["members"]}
         self.assertIn("administrator",by_subject)
         self.assertEqual(by_subject["owner-a"]["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])
@@ -263,4 +264,53 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
                         self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,$1,'DELETE')",table))
             finally:
                 await con.close()
+        asyncio.run(verify_database_boundary())
+
+
+    def test_24_super_admin_can_replace_only_existing_active_owner_hotel_grants(self):
+        path="/v1/platform/access-roster/owner-a/hotel-grants"
+        self.assertEqual(self.client.put(path,json={"hotel_ids":[contract.HOTEL_A]}).status_code,401)
+        self.assertEqual(self.client.put(path,json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth(mfa=False)).status_code,403)
+        self.assertEqual(self.client.put(path,json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth("owner-a")).status_code,403)
+        self.assertEqual(self.post("/v1/platform/access-roster/owner-a/hotel-grants",
+            {"hotel_ids":[contract.HOTEL_A]},who="owner-a").status_code,405)
+        self.assertEqual(self.client.put(path,json={"hotel_ids":[contract.HOTEL_A,contract.HOTEL_A]},headers=self.auth()).status_code,422)
+        self.assertEqual(self.client.put("/v1/platform/access-roster/administrator/hotel-grants",
+            json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth()).status_code,404)
+        unchanged=next(row for row in self.get("/v1/platform/access-roster").json()["members"] if row["subject_id"]=="owner-a")
+        self.assertEqual(unchanged["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])
+
+        payload={"hotel_ids":[contract.HOTEL_A,contract.HOTEL_B]}
+        added=self.client.put(path,json=payload,headers=self.auth())
+        self.assertEqual(added.status_code,200,added.text)
+        self.assertEqual(added.json(),{"mode":"QA_ACCESS_UPDATED","subject_id":"owner-a",
+            "hotels":[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"},
+                      {"hotel_id":contract.HOTEL_B,"hotel_name":"Hotel B"}],
+            "payments_enabled":False,"payouts_enabled":False})
+        self.assertEqual(self.client.put(path,json=payload,headers=self.auth()).json(),added.json())
+        async def audit_count():
+            con=await asyncpg.connect(os.environ["FLEX_TEST_DB_OWNER_URL"])
+            try:
+                return await con.fetchval("SELECT count(*) FROM flex_audit_events WHERE platform_subject_id='administrator' AND action='HOTEL_OWNER_GRANTS_REPLACED' AND resource_id='owner-a'")
+            finally: await con.close()
+        self.assertEqual(asyncio.run(audit_count()),1)
+
+        restored=self.client.put(path,json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth())
+        self.assertEqual(restored.status_code,200,restored.text)
+        roster=self.get("/v1/platform/access-roster").json()
+        owner=next(row for row in roster["members"] if row["subject_id"]=="owner-a")
+        self.assertEqual(owner["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])
+        self.assertEqual(asyncio.run(audit_count()),2)
+
+        async def verify_database_boundary():
+            con=await asyncpg.connect(os.environ["FLEX_DATABASE_URL"])
+            try:
+                async with con.transaction(readonly=True):
+                    await con.execute("SET LOCAL ROLE flex_super_admin_access_writer")
+                    self.assertEqual(await con.fetchval("SELECT count(*) FROM flex_platform_memberships"),0)
+                    self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,'flex_platform_memberships','UPDATE')"))
+                    self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,'flex_platform_hotel_grants','UPDATE')"))
+                    self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,'flex_audit_events','UPDATE')"))
+                    self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,'flex_audit_events','DELETE')"))
+            finally: await con.close()
         asyncio.run(verify_database_boundary())

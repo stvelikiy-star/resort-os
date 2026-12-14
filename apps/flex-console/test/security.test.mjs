@@ -914,11 +914,11 @@ test('tariff analytics reconciles all four kinds and distinct hotel counts witho
  assert.equal(check({...r,terms:{...r.terms,current_terms:3}}),false);
 });
 
-test('SUPER_ADMIN access roster is MFA-backed read only, rejects overbroad data and stale responses',async()=>{
+test('SUPER_ADMIN access roster validates role data and rejects stale responses',async()=>{
  const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
  const asyncExtract=name=>{const start=src.indexOf('async function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
- const valid={mode:'QA_READ_ONLY',payments_enabled:false,payouts_enabled:false,members:[{subject_id:'admin-A',role:'SUPER_ADMIN',active:true,created_at:'2026-12-14T00:00:00Z',updated_at:'2026-12-14T00:00:00Z',hotels:[]}]};
+ const valid={mode:'QA_READ_ONLY',payments_enabled:false,payouts_enabled:false,available_hotels:[],members:[{subject_id:'admin-A',role:'SUPER_ADMIN',active:true,created_at:'2026-12-14T00:00:00Z',updated_at:'2026-12-14T00:00:00Z',hotels:[]}]};
  const state={lang:'en',view:'access-roster',serial:1,me:{role:'SUPER_ADMIN',subject_id:'admin-A'}};
  const check=vm.runInNewContext(extract('accessRosterResponseValid')+'\naccessRosterResponseValid');
  assert.equal(check(valid),true);
@@ -936,4 +936,29 @@ test('SUPER_ADMIN access roster is MFA-backed read only, rejects overbroad data 
  let resolve;ctx.api=()=>new Promise(done=>{resolve=done;});
  const staleRender=vm.runInNewContext([extract('accessRosterResponseValid'),asyncExtract('accessRoster')].join('\n')+'\naccessRoster',ctx)();
  state.view='overview';resolve(valid);assert.equal(await staleRender,'');
+});
+
+test('SUPER_ADMIN hotel grant editor is limited to active owners and current session',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const asyncExtract=name=>{const start=src.indexOf('async function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const a='00000000-0000-0000-0000-00000000000a',b='00000000-0000-0000-0000-00000000000b';
+ const valid={mode:'QA_READ_ONLY',payments_enabled:false,payouts_enabled:false,available_hotels:[{hotel_id:a,hotel_name:'Hotel A'},{hotel_id:b,hotel_name:'Hotel B'}],members:[{subject_id:'owner-A',role:'HOTEL_OWNER',active:true,created_at:'2026-12-14T00:00:00Z',updated_at:'2026-12-14T00:00:00Z',hotels:[{hotel_id:a,hotel_name:'Hotel A'}]}]};
+ const state={lang:'en',view:'access-roster',serial:7,status:{qa_catalog_admin_enabled:true},me:{role:'SUPER_ADMIN',subject_id:'admin-A'}};
+ const ctx={state,api:async()=>valid,accessRosterLabels:()=>({nav:'Users',title:'Roles and access',note:'Account list',subject:'Member',role:'Role',state:'State',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'Read only',selectHotels:'Available hotels',saveGrants:'Save access'}),heading:(x,y)=>x+y,info:x=>x,table:(h,r)=>r.join(''),empty:String,safe:String,t:key=>key,contractBalancesLabels:()=>({scope:'bad'}),saveQaCatalogAction:async()=>{},render:async()=>{}};
+ const render=vm.runInNewContext([extract('accessRosterResponseValid'),asyncExtract('accessRoster')].join('\n')+'\naccessRoster',ctx);
+ const html=await render();assert.match(html,/owner-hotel-grants-form/);assert.match(html,new RegExp(a));assert.match(html,new RegExp(b));
+ const button={disabled:false,textContent:''},status={textContent:''},form={dataset:{subject:'owner-A',actor:'admin-A',serial:'7'},isConnected:true,elements:{hotel_ids:{selectedOptions:[{value:a},{value:b}]}},querySelector:s=>s==='button[type="submit"]'?button:status};
+ const calls=[];ctx.saveQaCatalogAction=async(path,payload)=>{calls.push([path,payload]);return {mode:'QA_ACCESS_UPDATED',subject_id:'owner-A',hotels:[{hotel_id:a},{hotel_id:b}],payments_enabled:false,payouts_enabled:false};};
+ const save=vm.runInNewContext([asyncExtract('saveOwnerHotelGrants')].join('\n')+'\nsaveOwnerHotelGrants',{...ctx,saveQaCatalogAction:ctx.saveQaCatalogAction});
+ await save(form);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[['access-roster/owners/owner-A/hotel-grants',{hotel_ids:[a,b]}]]);
+ state.me={role:'SUPER_ADMIN',subject_id:'admin-B'};await save(form);assert.equal(calls.length,1);
+ state.me={role:'SUPER_ADMIN',subject_id:'admin-A'};form.elements.hotel_ids.selectedOptions=[];await save(form);assert.equal(calls.length,1);
+});
+
+test('access grant server action accepts only unique existing hotel UUID selections',()=>{
+ const a='00000000-0000-0000-0000-00000000000a',b='00000000-0000-0000-0000-00000000000b';
+ assert.deepEqual(testValidateCatalogAdminAction('owner-grants',{hotel_ids:[a,b]}),{hotel_ids:[a,b]});
+ for(const bad of [{hotel_ids:[]},{hotel_ids:[a,a]},{hotel_ids:['not-a-uuid']},{hotel_ids:[a],role:'SUPER_ADMIN'},null])
+  assert.equal(testValidateCatalogAdminAction('owner-grants',bad),null);
 });
