@@ -77,7 +77,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 
 APPROVED_P0_BLOBS = {
     "AGENT_RULES.md": "06450ced0d29953ea202b3ad71a361d7e364a9ff",
-    "STATUS.md": "cf797c9b2c54b83348cf81796facc8f98a859c92",
+    "STATUS.md": "49da480197bccef4dd84a2af6b52d0f37d31d9a7",
     "apps/mobile/src/components/OwnerRefundReview.tsx": "0d0891242ccff25ca41e8be4ff36c446bc9e0aa8",
     "apps/mobile/src/api/http.ts": "ec121dfd3b278dea16a5b814ea309623b03d35d3",
     "apps/admin/components/ReservationFolioPanel.tsx": "61b5e7b993e68bc3cacb33a681ae538a5fb4c616",
@@ -148,7 +148,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "a0174aa88c625ae45fa85c85900451f3ec1f6741",
+    "scripts/marina_rc3_additive_gate.py": "f5dcfaf71875a4e05b976cab2efcbf8aaf15884e",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -201,8 +201,8 @@ APPROVED_P0_BLOBS = {
     # MARINA batch provenance: reviewed additive migration, API and executable test.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
     "scripts/release_contract.py": "bca792a2d4d7b699b0c5718ba57cec570fb79275",
-    "scripts/release_contract_test.py": "5bb30d041cb0d14276835aef5481905097c49003",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "643d8e1be790f4d4f0d05fcfe69722c2b418fb07",
+    "scripts/release_contract_test.py": "1d414939ad53e27be77acd2620d37ff8fe82d07c",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "1beeabc013d6d95465e1d48e2812d892f5775843",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",

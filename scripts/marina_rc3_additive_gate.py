@@ -119,8 +119,8 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     # MARINA-specific 52nd migration, exact batch-to-served item ledger.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
     "scripts/release_contract.py": "bca792a2d4d7b699b0c5718ba57cec570fb79275",
-    "scripts/release_contract_test.py": "5bb30d041cb0d14276835aef5481905097c49003",
-    ".github/workflows/marina-zz113-rollback-ci.yml": "643d8e1be790f4d4f0d05fcfe69722c2b418fb07",
+    "scripts/release_contract_test.py": "1d414939ad53e27be77acd2620d37ff8fe82d07c",
+    ".github/workflows/marina-zz113-rollback-ci.yml": "1beeabc013d6d95465e1d48e2812d892f5775843",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",
     ".github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml": "9bf375ac39d02cf78122dbe4544f1d69d3335cb6",
     "services/api/app/app_entry.py": "8b8e630073ddbe6a8855a5494116c5cac11064ca",
