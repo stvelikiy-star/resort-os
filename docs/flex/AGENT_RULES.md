@@ -19,7 +19,7 @@
 
 Record as `ЖДЁТ ВЛАДЕЛЬЦА` until explicitly completed:
 
-- Applying migration 0039 and deploying its API change, each for an exact approved SHA.
+- Any new cloud database migration or API/Console deployment: exact-SHA written approval and target are required. Migration 0039 was applied and accepted by the owner on 2026-12-10 at SHA `5f75376`; do not reapply it.
 - SUPER_ADMIN TOTP enrollment; owner binds it personally.
 - Owner's browser acceptance of the agreement, cloud acceptance of two hotels, and cloud cross-hotel isolation acceptance.
 - Launch payment policy and any decision about migration 0009.

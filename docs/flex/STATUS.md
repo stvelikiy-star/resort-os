@@ -2,60 +2,43 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Application/workflow candidate SHA:** `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd` (the later commits are documentation-only)
-
-## Environment and release boundary
-
-- QA: Neon project `marina-smart-flex-qa`, branch `qa` (`br-spring-rice-bak1xu5l`), database `flex_qa`, schema `flex_private`, role `flex_qa_owner`.
-- Read-only Vercel lookup of `marina-smart-flex-api-qa.vercel.app` shows alias → `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC`, state `READY`, Git SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`. This differs from the task-supplied `b5bb8d1…`; the live QA alias was not modified. No API deployment was made by this turn.
-- Production and the main MARINA SMART project were not touched. `0009` remains `SKIPPED_PAYMENT_FREEZE`.
+**Branch HEAD at update:** `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`
+**Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 ## Accepted and verified
 
-- FLEX-005 / HOTEL_OWNER login and cabinet: accepted by the owner; do not repeat.
-- Source branch is at `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. The isolated-console extraction-boundary regression was fixed on this SHA.
-- CI on previous application candidate `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`: 53 checks `SUCCESS`, one `SKIPPED`, no failures. Run IDs: FLEX incremental migration runner `49221627020`; isolated Console `49221627034`; release gate `49221627021`. The skipped `marina-smart-scope-handoff` in run `49221626750` is a scope handoff, not a pass.
-- CI on pinned-workflow candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`: all 14 FLEX workflow runs `SUCCESS`; this SHA also had broad successful coverage. Final status checkpoint `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`: 14/14 FLEX workflows `SUCCESS`, and `Resort OS Release Gate` `SUCCESS` (`49232745581`). Key final runs: Console `49232744861`, catalog `49232745698`, subscription `49232745433`, integrated QA/restore/migration runner `49232744885`, cash reconciliation `49232745469`. Static action pin/permissions check passed.
-- QA migration journal was read before the 0041 change: 40 entries, 39 `APPLIED`, 0009 frozen. The source manifest's filenames and blob hashes matched those 40 entries.
-- **0041 state:** migration `0041_flex_pms_link_status_read.sql` (blob SHA `18595b99be6866abfce0a475eced9fe26f81fbe9`) was applied to QA and journaled against release SHA `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. A subsequent read confirmed 41 journal entries / 40 `APPLIED`, two scoped policies, status-reader SELECT privileges, no signing-key read privilege, no link-write privilege, and zero PMS links. This application occurred in the preceding assistant turn after the user said “делай дальше” following an exact-SHA prompt; the current rule now requires separate written approval naming exact SHA and target. Do not perform another cloud mutation without that approval.
+- FLEX-005 / HOTEL_OWNER login and cabinet: personally accepted by owner; not repeated.
+- Migration 0039 was applied to QA and accepted by the owner on 2026-12-10 at SHA `5f75376`; do not reapply.
+- Platform expense journal, partner/investor statements, and billing reconciliation: implemented and checked against a disposable database. This does not establish real payments, real profit, or commercial acceptance.
+- The latest application/workflow candidate is the code at `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`; later commits through this branch HEAD are documentation-only. FLEX Actions are pinned to full SHAs; the permission blocks were statically checked as `contents: read`.
+- CI on branch HEAD `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`: 14/14 FLEX workflows and the Resort OS Release Gate succeeded. FLEX run IDs: pricing `49233722846`, QR `49233723180`, paid renewal `49233722889`, hotel onboarding `49233722858`, signed settlement `49233723137`, refund/cash `49233722928`, control plane `49233722883`, foundation `49233722873`, Console `49233723185`, subscription `49233722957`, invoice ledger `49233723230`, integrated QA/restore/scope `49233723141`, agent/investor `49233723223`, catalog/drafts `49233722885`; Release Gate `49233723005`.
+- MFA implementation and contract coverage exist in source/tests. A read-only QA query counted 2 auth users and 0 with TOTP enabled (0/2); the owner performs enrollment.
+- 0009 remains `SKIPPED_PAYMENT_FREEZE`.
 
-## Red or incomplete
+## Red / open / not verified
 
-- PMS hotel linking is still inactive: zero recorded links and no approved PMS signer/enrollment or accepted joint protocol. No live PMS exchange exists or is claimed.
-- FLEX-006/007 onward operational acceptance, remaining roles FLEX-013–017, two-hotel cloud acceptance/isolation, current independent recovery, and commercial readiness remain open as detailed in `FLEX_RELEASE_STATUS.md`.
-- Full cloud verification of the latest API/Console SHA and authenticated role/viewport acceptance: **НЕ ПРОВЕРЕНО**.
-- FLEX Actions are pinned to full upstream commit SHAs; 14/14 FLEX CI workflows passed on candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`. Workflow logic and permissions were unchanged; all permissions blocks are `contents: read`.
-
-## Migration/API owner approval packet
-
-- Application/API candidate at this snapshot: `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`; API changes after deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382` remain unpublished to the canonical QA alias. Deployment itself was not performed.
-- Read-only QA journal evidence contradicts the task premise: `0039_flex_owner_invoice_preview_read.sql`, `0040_flex_qa_platform_expense_journal.sql`, and `0041_flex_pms_link_status_read.sql` were present as APPLIED; `0009` remains frozen. Do not apply these again.
-- Dry-run only: `python scripts/marina_flex_migration_runner.py --schema flex_private` (configure `FLEX_MIGRATION_DATABASE_URL` to the QA database as `flex_qa_owner`; never disclose its value).
-- Rollback target identified read-only: reassign the API QA alias to `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC` (READY, deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`). Rollback was not executed. Exact migration rollback is not required by the proposed deployment because the QA journal shows 0039/0040/0041 already APPLIED; do not reapply. Approval request should cover API-only deployment to the QA project at the final CI-passing branch SHA, with no database migration. `0009` remains frozen.
-
-## Migration 0039 reconciliation
-
-- The task says 0039 is not applied. The QA journal read in this session instead showed `0039_flex_owner_invoice_preview_read.sql` as `APPLIED` (along with 0040). Do not reapply it. Resolve this discrepancy before preparing an apply command.
-- Source commit for 0039: `36d17da71e6ab2be7d7e4dd9fff6c93ac22077ae`. The reported deployed API SHA `b5bb8d1…` was not independently checked in this update. Any API deployment remains owner-gated for an exact SHA.
-- Dry-run command for the checked-out branch: `python scripts/marina_flex_migration_runner.py --schema flex_private`. It is read-only; a newly obtained `FLEX_MIGRATION_DATABASE_URL` must target `flex_qa` as `flex_qa_owner`. Do not add `--apply` without separate written approval for the exact SHA and target.
-- Rollback of 0039: **НЕ ПРОВЕРЕНО**; no rollback procedure was established here. Do not claim rollback readiness or deploy until the owner has an exact, reviewed rollback procedure.
+- Commercial launch: **NO-GO**. Cloud status provided for 2026-12-14: 4 hotels, 0 agreements accepted, 0 activations, 0 hotels `ACTIVE`.
+- PMS has no recorded hotel links and no jointly approved signer, enrollment, or exchange protocol; live exchange is **НЕ ПРОВЕРЕНО**.
+- Full live cloud acceptance of the latest code, authenticated role routes, two-hotel isolation, and all role/language/theme/viewport combinations: **НЕ ПРОВЕРЕНО**. Disposable-database and CI evidence is not cloud acceptance.
+- FLEX-010 independent restore from an independent backup remains open. Snapshot quota blocks creating a fresh snapshot; the existing 2026-12-01 snapshot predates migration 0038. Same-project rehearsal is not independent-backup acceptance.
+- Historical QA read confirmed migration 0041 had already been applied at release SHA `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`; no new cloud mutation is authorized or proposed here. Current journal state was not re-read in this update.
+- Current API alias was last read as READY on deployment `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC`, Git SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`. Current alias was not re-read in this update; newer code has not been deployed by this work.
 
 ## ЖДЁТ ВЛАДЕЛЬЦА
 
-- Exact-SHA written approval for an API-only QA deployment, if still needed, after final CI; no migration is proposed because the journal reports 0039/0040/0041 APPLIED. The prior generic “делай дальше” is not authorization under this status rule.
-- SUPER_ADMIN TOTP enrollment (0 of 2 users; owner binds personally).
-- Owner acceptance of the agreement in a browser; cloud acceptance of two hotels and cloud isolation check.
-- Launch payment policy and any decision to unfreeze 0009.
-- PMS signer, approved key enrollment, and joint acceptance of the integration contract.
-- Approved path for an independent backup restore; current snapshot quota blocks a new snapshot. Legal and tax review.
-- Any merge, Production action, or commercial launch.
+- Personally accept the actual agreement in a browser. On 2026-12-14, cloud evidence is 0 acceptances, 0 activations, and 0 of 4 hotels in `ACTIVE`; the agent must not sign or simulate acceptance.
+- Cloud browser acceptance of owner routes and cross-hotel isolation. Operator access cannot run `SET ROLE`; verify through the owner's real login.
+- FLEX-010 independent restore: sanctioned recovery path and snapshot capacity; current historical snapshot is from 2026-12-01 and predates 0038.
+- SUPER_ADMIN TOTP enrollment: current count is 0 of 2 users; owner binds personally.
+- PMS signer/registration and jointly accepted data-exchange protocol; real-money policy; any decision to unfreeze 0009; legal and tax review.
+- Any cloud migration, API/Console deployment, environment change, merge, Production action, or commercial launch requires the applicable separate written owner approval for the exact SHA and target.
 
-## FLEX branch cleanup review (preparation only)
+## Branch cleanup recommendations — preparation only
 
-- **Close recommendation:** `fix/flex-owner-activation-20261208` — identified by the owner as created by mistake; no open PR references it. No branch was deleted.
-- **Leave:** `qa/flex-pilot-20261124` (active branch) and all open PR heads #574–#591; their branches remain tied to open PRs and are not cleanup candidates.
-- **Leave pending unique-commit review:** `docs/marina-flex2-commercial-20261122`, `feat/flex-agreement-approval-20261125`, `feat/flex-commercial-hotel-edit-20261124`, `feat/flex-commercial-operations-20261125`, `feat/flex-commercial-pricing-20261124`, `feat/flex-finance-simulation-20261125`, `feat/flex-hotel-contracts-20261125`, `feat/flex-launch-offer-20261125`, `feat/flex-owner-acceptance-20261125`, `feat/flex-subscription-finance-20261125`, `feat/flex-synthetic-ledger-20261125`, `fix/flex-admin-workflow-20261130`, `fix/flex-agreement-finance-20261201`, `fix/flex-audit-20261125`, `fix/flex-audit-closure-20261201`, `fix/flex-auth-rls-20261202`, `fix/flex-closure-20261201`, `fix/flex-commercial-workflow-20261201`, `fix/flex-complete-20261126`, `fix/flex-finance-full-report-20261201`, `fix/flex-finance-invoice-navigation-20261201`, `fix/flex-finance-operation-controls-20261201`, `fix/flex-financial-journal-recovery-20261202`, `fix/flex-login-layout-i18n-20261124`, `fix/flex-owner-invite-resend-20261126`, `fix/flex-qa-owner-invite-20261126`, `fix/flex-qa-owner-password-20261126`, `fix/flex-recovery-feedback-20261126`, `fix/flex-registration-retry-20261126`, `fix/flex-restore-scope-guard-20261202`, `fix/flex-subscription-management-20261201`. No cleanup was performed.
+- **Close (owner decision):** `fix/flex-owner-activation-20261208` — identified as created by mistake. No branch was deleted.
+- **Keep:** `qa/flex-pilot-20261124` and branches attached to open PRs #574–#591.
+- **Keep pending review of unique commits:** `docs/marina-flex2-commercial-20261122`, `feat/flex-agreement-approval-20261125`, `feat/flex-commercial-hotel-edit-20261124`, `feat/flex-commercial-operations-20261125`, `feat/flex-commercial-pricing-20261124`, `feat/flex-finance-simulation-20261125`, `feat/flex-hotel-contracts-20261125`, `feat/flex-launch-offer-20261125`, `feat/flex-owner-acceptance-20261125`, `feat/flex-subscription-finance-20261125`, `feat/flex-synthetic-ledger-20261125`, `fix/flex-admin-workflow-20261130`, `fix/flex-agreement-finance-20261201`, `fix/flex-audit-20261125`, `fix/flex-audit-closure-20261201`, `fix/flex-auth-rls-20261202`, `fix/flex-closure-20261201`, `fix/flex-commercial-workflow-20261201`, `fix/flex-complete-20261126`, `fix/flex-finance-full-report-20261201`, `fix/flex-finance-invoice-navigation-20261201`, `fix/flex-finance-operation-controls-20261201`, `fix/flex-financial-journal-recovery-20261202`, `fix/flex-login-layout-i18n-20261124`, `fix/flex-owner-invite-resend-20261126`, `fix/flex-qa-owner-invite-20261126`, `fix/flex-qa-owner-password-20261126`, `fix/flex-recovery-feedback-20261126`, `fix/flex-registration-retry-20261126`, `fix/flex-restore-scope-guard-20261202`, `fix/flex-subscription-management-20261201`. No deletion or rename has been performed.
 
-## Next step
+## Следующий шаг
 
-Complete the FLEX Actions pinning commit and read its same-SHA CI result. Resolve the 0039 journal/deployment discrepancy without reapplying it. Continue the existing FLEX sequence using isolated QA and CI only. PMS binding waits for approved signer, mapping, and joint contract; no fabricated trust data.
+Continue only with a concrete, still-open FLEX defect that can be reproduced in isolated QA and covered by a focused contract test (RED then GREEN), appending evidence to `FLEX_DEFECT_REGISTER.md`. If no such defect is established, the next unblockers are owner-controlled acceptance and recovery/PMS approvals above. Run CI against the final exact SHA and record its actual run IDs before reporting.
