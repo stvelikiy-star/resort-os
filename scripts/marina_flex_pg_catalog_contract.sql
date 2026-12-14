@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 42
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 41
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 43
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 42
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
@@ -139,7 +139,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relname IN ('properties','reservations','guests','folio','staff_users'))
   THEN RAISE EXCEPTION 'FLEX_CATALOG_PMS_OBJECT_PRESENT'; END IF;
-  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 9 NOLOGIN roles; 13 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
+  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 11 NOLOGIN roles; 13 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
 END $catalog$;
 
 SELECT c.relname AS table_name,c.relrowsecurity AS rls,c.relforcerowsecurity AS force_rls,

@@ -6,6 +6,11 @@
 - CI on `3517a56d008ec1f6a41d99c488503dbe085e3427`: Catalog & Drafts `49259190505` failed its disposable PostgreSQL HTTP contract on two over-specific assertions; Integrated QA Restore and Scope `49259190203` failed stale 42-migration expectations; local-launcher job `151548539207` repeated the same two contract assertion failures. Other FLEX workflows and Release Gate were reported successful on that SHA. Corrected-candidate CI is pending.
 - Migration 0043 remains unapplied in cloud QA. No API/Console deployment, cloud data write, real payment, owner acceptance, or Production action was performed.
 
+## CI correction follow-up — 2026-12-14
+
+- Corrected-candidate `b1f78fe038e8d8bca85e125285b43a52400b1613`: 13/14 FLEX workflows succeeded; `MARINA FLEX Integrated QA Restore and Scope` run `49260648416` failed its separate PostgreSQL catalog guard, which still expected 42 migrations / 41 applied. Release Gate run `49260647750` succeeded. The migration runner and HTTP/catalog-drafts jobs passed on this SHA.
+- Updated the catalog guard to 43/42 and corrected its informational NOLOGIN-role count to 11. Rerun of all FLEX CI is pending on the next branch head.
+
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
 **Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
