@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 41
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 40
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 42
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 41
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
@@ -24,7 +24,8 @@ DECLARE
   business_tables integer;
   roles text[] := ARRAY['flex_hotel_reader','flex_identity_reader','flex_platform_admin_reader',
     'flex_onboarding_writer','flex_agent_statement_reader','flex_investor_statement_reader',
-    'flex_platform_statement_reader','flex_catalog_draft_writer','flex_customer_acceptance_writer'];
+    'flex_platform_statement_reader','flex_catalog_draft_writer','flex_customer_acceptance_writer',
+    'flex_super_admin_identity_reader'];
 BEGIN
   -- Registry is deliberately created separately by the disposable runner fixture;
   -- do not conflate that fixture with business tables or the deployed private registry.
@@ -74,7 +75,7 @@ BEGIN
     RAISE EXCEPTION 'FLEX_CATALOG_INVOICE_VIEW_SCOPE';
   END IF;
 
-  -- All nine commercial roles must be denied ledger writes, including column-level grants.
+  -- Every listed FLEX runtime role must be denied ledger writes, including column-level grants.
   SELECT string_agg(DISTINCT r.rolname||':'||c.relname,', ') INTO bad
     FROM pg_roles r CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE r.rolname=ANY(roles) AND n.nspname='public' AND c.relname=ANY(ARRAY[

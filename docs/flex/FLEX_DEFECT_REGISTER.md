@@ -31,6 +31,7 @@ No defect closed merely because code exists. No unrelated repo or active cloud c
 
 ### 2026-12-14 — CI follow-up for access roster
 - On candidate `cc80d67308c22c857c872cabf0364cd7876fcb2d`, workflow run `49246778842` confirmed all 42 migrations install and restore in disposable PostgreSQL. The incremental migration checks still expected 41 total / 40 applied, and the new RLS HTTP contract lacked its `asyncio` import; both failures are fixed in the next candidate. CI rerun pending. No cloud migration or deployment.
+- Follow-up candidate `3dcb45b7e0a7b1b17239ecc3c9c8d3330e3da7c8`, run `49247624385`: the remaining PostgreSQL catalog contract expected the old 41-row registry, and the HTTP contract also needed its `asyncpg` import. Corrected the registry count and included the new read-only roster role in the no-ledger-write catalog guard. Rerun pending; 0009 remains frozen and no cloud operation occurred.
 ## 2026-11-26 evidence update (append-only)
 - FLEX-018/019: previous candidate dc9c72d scope and admin route contract CI PASS (45748453456, 45748453586). New HEAD requires retest.
 - FLEX-020/021 remain IN PROGRESS: source comparison identified canonical recovery and exact session binding as successors of obsolete alternate implementations; added regression in d46f286 (CI pending). Legacy read-only catalog flag-off behavior and remaining UX differences need verification; preserve old heads.
