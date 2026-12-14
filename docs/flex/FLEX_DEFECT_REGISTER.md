@@ -25,6 +25,10 @@ Owner roadmap edition 1.0; work strictly in current stage. CODE READY is not TES
  
 No defect closed merely because code exists. No unrelated repo or active cloud changes authorized by this record.
 
+## 2026-12-14 — SUPER_ADMIN access roster (append-only)
+- Release status review identified a concrete remaining SUPER_ADMIN gap: no account/role directory in the QA console. Added a read-only roster slice with explicit verified-MFA enforcement, a dedicated NOLOGIN RLS reader, and only subject/role/active/timestamp/hotel-assignment fields; no email, mutation, payment, payout, or identity-provider data is exposed. Migration 0042 is code-only and has NOT been applied; API and Console are NOT deployed.
+- Contract sequence: source contract test was run before implementation and failed on the missing route (RED); after implementation it passes (GREEN). Focused Console contract initially exposed test-harness dependency extraction errors, corrected in the harness; targeted Console test then passed. Local disposable PostgreSQL integration and final CI remain pending at this entry. No defect is closed until that evidence exists.
+
 ## 2026-11-26 evidence update (append-only)
 - FLEX-018/019: previous candidate dc9c72d scope and admin route contract CI PASS (45748453456, 45748453586). New HEAD requires retest.
 - FLEX-020/021 remain IN PROGRESS: source comparison identified canonical recovery and exact session binding as successors of obsolete alternate implementations; added regression in d46f286 (CI pending). Legacy read-only catalog flag-off behavior and remaining UX differences need verification; preserve old heads.

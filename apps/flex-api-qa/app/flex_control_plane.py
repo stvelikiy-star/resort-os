@@ -158,7 +158,8 @@ app = FastAPI(
 
 async def _switch_to_reader(conn: asyncpg.Connection, reader_role: str, scope: str, value: str):
     """Call only *inside* a transaction; reader role is a code literal."""
-    if reader_role not in ("flex_identity_reader", "flex_hotel_reader", "flex_platform_admin_reader"):
+    if reader_role not in ("flex_identity_reader", "flex_hotel_reader", "flex_platform_admin_reader",
+                           "flex_super_admin_identity_reader"):
         raise RuntimeError("Invalid database reader role")
     await conn.execute("SELECT set_config($1,$2,true)", scope, value)
     # Role string has already been allowlisted; no user input reaches SQL syntax.

@@ -913,3 +913,27 @@ test('tariff analytics reconciles all four kinds and distinct hotel counts witho
  assert.equal(check({...r,tariff_breakdown:[base,business,{...zero,package_kind:'BUSINESS'},{...zero,package_kind:'CUSTOM'}]}),false);
  assert.equal(check({...r,terms:{...r.terms,current_terms:3}}),false);
 });
+
+test('SUPER_ADMIN access roster is MFA-backed read only, rejects overbroad data and stale responses',async()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const extract=name=>{const start=src.indexOf('function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const asyncExtract=name=>{const start=src.indexOf('async function '+name+'('),end=src.indexOf('\n}',start)+2;assert.ok(start>=0&&end>start);return src.slice(start,end);};
+ const valid={mode:'QA_READ_ONLY',payments_enabled:false,payouts_enabled:false,members:[{subject_id:'admin-A',role:'SUPER_ADMIN',active:true,created_at:'2026-12-14T00:00:00Z',updated_at:'2026-12-14T00:00:00Z',hotels:[]}]};
+ const state={lang:'en',view:'access-roster',serial:1,me:{role:'SUPER_ADMIN',subject_id:'admin-A'}};
+ const check=vm.runInNewContext(extract('accessRosterResponseValid')+'\naccessRosterResponseValid');
+ assert.equal(check(valid),true);
+ for(const bad of [{...valid,payments_enabled:true},{...valid,members:[{...valid.members[0],email:'private@example.invalid'}]},{...valid,members:[{...valid.members[0],hotels:[{hotel_id:'not-uuid',hotel_name:'Hotel'}]}]}])assert.equal(check(bad),false);
+ const calls=[];
+ const ctx={state,api:async(path)=>{calls.push(path);return valid;},accessRosterLabels:()=>({nav:'Users',title:'Roles and access',note:'Read only',subject:'Member',role:'Role',state:'Access',active:'Active',inactive:'Inactive',hotels:'Hotels',noMembers:'No members',readOnly:'No edits'}),heading:(a,b)=>a+b,info:x=>x,table:(heads,rows)=>'<table>'+heads.join('|')+rows.join('')+'</table>',empty:String,safe:String,t:key=>key,contractBalancesLabels:()=>({scope:'bad scope'})};
+ const render=vm.runInNewContext([extract('accessRosterResponseValid'),asyncExtract('accessRoster')].join('\n')+'\naccessRoster',ctx);
+ const html=await render();
+ assert.match(html,/admin-A/);assert.match(html,/SUPER_ADMIN/);assert.doesNotMatch(html,/<form|<input|data-submit/);
+ assert.deepEqual(calls,['/v1/platform/access-roster']);
+ state.me.role='HOTEL_OWNER';
+ await assert.rejects(render(),/accessDenied/);
+ assert.equal(calls.length,1);
+ state.me={role:'SUPER_ADMIN',subject_id:'admin-A'};state.view='access-roster';state.serial=3;
+ let resolve;ctx.api=()=>new Promise(done=>{resolve=done;});
+ const staleRender=vm.runInNewContext([extract('accessRosterResponseValid'),asyncExtract('accessRoster')].join('\n')+'\naccessRoster',ctx)();
+ state.view='overview';resolve(valid);assert.equal(await staleRender,'');
+});

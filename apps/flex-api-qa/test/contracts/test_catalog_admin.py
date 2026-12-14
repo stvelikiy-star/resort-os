@@ -220,3 +220,44 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
             self.assertIsNone(data["actual_revenue"])
             self.assertFalse(data["payments_enabled"])
             self.assertFalse(data["payouts_enabled"])
+
+
+    def test_23_super_admin_access_roster_is_mfa_only_read_only_and_rls_scoped(self):
+        path="/v1/platform/access-roster"
+        self.assertEqual(self.client.get(path).status_code,401)
+        self.assertEqual(self.get(path,who="owner-a").status_code,403)
+        self.assertEqual(self.get(path,mfa=False).status_code,403)
+        response=self.get(path)
+        self.assertEqual(response.status_code,200,response.text)
+        data=response.json()
+        self.assertEqual(set(data),{"mode","members","payments_enabled","payouts_enabled"})
+        self.assertEqual(data["mode"],"QA_READ_ONLY")
+        self.assertFalse(data["payments_enabled"])
+        self.assertFalse(data["payouts_enabled"])
+        by_subject={row["subject_id"]:row for row in data["members"]}
+        self.assertIn("administrator",by_subject)
+        self.assertEqual(by_subject["owner-a"]["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])
+        self.assertEqual(by_subject["owner-b"]["hotels"],[{"hotel_id":contract.HOTEL_B,"hotel_name":"Hotel B"}])
+        for row in data["members"]:
+            self.assertEqual(set(row),{"subject_id","role","active","created_at","updated_at","hotels"})
+            self.assertIsInstance(row["active"],bool)
+            self.assertIsInstance(row["hotels"],list)
+            self.assertNotIn("email",row)
+
+        async def verify_database_boundary():
+            con=await asyncpg.connect(os.environ["FLEX_DATABASE_URL"])
+            try:
+                async with con.transaction(readonly=True):
+                    await con.execute("SET LOCAL ROLE flex_super_admin_identity_reader")
+                    hidden=await con.fetchval("SELECT count(*) FROM flex_platform_memberships")
+                    self.assertEqual(hidden,0)
+                    await con.execute("SELECT set_config('flex.super_admin_mfa_verified','true',true)")
+                    visible=await con.fetchval("SELECT count(*) FROM flex_platform_memberships")
+                    self.assertGreaterEqual(visible,4)
+                    for table in ("flex_platform_memberships","flex_platform_hotel_grants","flex_hotels"):
+                        self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,$1,'INSERT')",table))
+                        self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,$1,'UPDATE')",table))
+                        self.assertFalse(await con.fetchval("SELECT has_table_privilege(current_user,$1,'DELETE')",table))
+            finally:
+                await con.close()
+        asyncio.run(verify_database_boundary())

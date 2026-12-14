@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Branch HEAD before this status refresh:** `27dbe2539baec0b383c947fcc3a839faf1b34609`
+**Branch HEAD before this status refresh:** `c665d098264774cca0a16f692c2f5a41fed09189`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 ## Accepted and verified
@@ -14,6 +14,7 @@
 - CI on branch HEAD `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`: 14/14 FLEX workflows and the Resort OS Release Gate succeeded. FLEX run IDs: pricing `49233722846`, QR `49233723180`, paid renewal `49233722889`, hotel onboarding `49233722858`, signed settlement `49233723137`, refund/cash `49233722928`, control plane `49233722883`, foundation `49233722873`, Console `49233723185`, subscription `49233722957`, invoice ledger `49233723230`, integrated QA/restore/scope `49233723141`, agent/investor `49233723223`, catalog/drafts `49233722885`; Release Gate `49233723005`.
 - MFA implementation and contract coverage exist in source/tests. A read-only QA query counted 2 auth users and 0 with TOTP enabled (0/2); the owner performs enrollment.
 - 0009 remains `SKIPPED_PAYMENT_FREEZE`.
+- SUPER_ADMIN read-only access roster implementation is in progress from base `c665d098264774cca0a16f692c2f5a41fed09189`: explicit MFA gate, limited membership/role/hotel fields, NOLOGIN RLS reader, no write actions. Focused contract checks show RED before implementation and GREEN after; local tests pass. Disposable PostgreSQL integration test and CI are pending. Migration 0042 is not applied; API/Console are not deployed.
 - CI on the branch HEAD before this status refresh (`27dbe2539baec0b383c947fcc3a839faf1b34609`): all 14 FLEX workflows and Resort OS Release Gate `SUCCESS`. Run IDs: pricing `49236157650`, renewal `49236158040`, invoice/ledger `49236157617`, Console `49236157703`, refund/cash `49236157610`, onboarding `49236157771`, foundation `49236157872`, integrated QA/restore `49236157604`, QR `49236157727`, catalog `49236157612`, agent/investor `49236157709`, signed settlement `49236158049`, subscription `49236157801`, control plane `49236157950`; Release Gate `49236157869`.
 
 ## Red / open / not verified
@@ -42,4 +43,4 @@
 
 ## Следующий шаг
 
-Continue only with a concrete, still-open FLEX defect that can be reproduced in isolated QA and covered by a focused contract test (RED then GREEN), appending evidence to `FLEX_DEFECT_REGISTER.md`. If no such defect is established, the next unblockers are owner-controlled acceptance and recovery/PMS approvals above. Run CI against the final exact SHA and record its actual run IDs before reporting.
+Finish the SUPER_ADMIN access-roster contract on disposable PostgreSQL and CI, then record the exact candidate and workflow run IDs. Keep migration 0042 unapplied and API/Console undeployed. Next after that: continue to the next concrete open FLEX defect in plan order, with focused RED/GREEN contract evidence; owner-controlled cloud acceptance and the listed approvals remain separate gates.

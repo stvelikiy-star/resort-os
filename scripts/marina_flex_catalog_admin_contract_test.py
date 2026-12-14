@@ -20,6 +20,19 @@ from app.flex_foundation import PlatformPrincipal  # noqa: E402
 
 
 class CatalogAdminP0(unittest.TestCase):
+    def test_super_admin_access_roster_is_registered_as_mfa_read_only_route(self):
+        source = Path(__file__).resolve().parents[1] / "services" / "api" / "app" / "flex_catalog_admin.py"
+        text = source.read_text()
+        self.assertIn('@app.get("/v1/platform/access-roster")', text)
+        start = text.index("async def platform_access_roster(")
+        end = text.find("\n@app.", start + 1)
+        route = text[start:end if end >= 0 else None]
+        self.assertIn('principal.role!="SUPER_ADMIN" or not principal.mfa_verified', route)
+        self.assertIn('"flex_super_admin_identity_reader"', route)
+        self.assertNotIn("INSERT INTO", route)
+        self.assertNotIn("UPDATE ", route)
+        self.assertNotIn("DELETE FROM", route)
+
     def test_only_super_admin_with_mfa(self):
         admin = PlatformPrincipal(subject_id="qa-verified-admin", role="SUPER_ADMIN",
                                   mfa_verified=True)

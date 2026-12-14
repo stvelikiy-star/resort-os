@@ -62,11 +62,11 @@ CREATE SCHEMA flex_auth AUTHORIZATION flex_ci;
 GRANT USAGE ON SCHEMA flex_auth TO flex_auth_runtime;
 ALTER ROLE flex_auth_runtime IN DATABASE flex_qa SET search_path=flex_auth;
 ALTER ROLE flex_qa_read_runtime IN DATABASE flex_qa SET search_path=flex_private;
-GRANT flex_hotel_reader,flex_identity_reader,flex_platform_admin_reader,flex_catalog_draft_writer,
+GRANT flex_hotel_reader,flex_identity_reader,flex_platform_admin_reader,flex_super_admin_identity_reader,flex_catalog_draft_writer,
       flex_agent_statement_reader,flex_investor_statement_reader,flex_platform_statement_reader,flex_customer_acceptance_writer,flex_onboarding_writer
       TO flex_qa_read_runtime WITH INHERIT FALSE, SET TRUE;
 GRANT USAGE ON SCHEMA flex_private TO flex_qa_read_runtime,flex_hotel_reader,flex_identity_reader,
-      flex_platform_admin_reader,flex_catalog_draft_writer,flex_agent_statement_reader,
+      flex_platform_admin_reader,flex_super_admin_identity_reader,flex_catalog_draft_writer,flex_agent_statement_reader,
       flex_investor_statement_reader,flex_platform_statement_reader,flex_customer_acceptance_writer,flex_onboarding_writer;
 SQL
 db -c 'SET search_path TO flex_private, pg_catalog' -f docs/flex/sql/0038_flex_qa_cash_append_guard.sql >/dev/null
