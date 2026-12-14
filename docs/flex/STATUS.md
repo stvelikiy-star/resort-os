@@ -5,7 +5,8 @@
 **Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
-**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships is being added behind MFA and append-only audit controls. Source checks pass locally; commit, disposable PostgreSQL HTTP/RLS contract and FLEX CI are pending. Migration 0043 is not applied; no API/Console deployment was made. The current branch SHA and CI result will be refreshed after acceptance.
+**Current branch SHA:** `1fcffbd282836fc836c1998bf3f4ef4b3b2e974e` (current work is an uncommitted follow-up).
+**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. First CI at this SHA exposed that the serverless QA wrapper rejected the new PUT route and the bundled API module had not been mirrored to its FLEX source-of-truth. These are being corrected; rerun CI is pending. Migration 0043 is not applied; no API/Console deployment was made.
 
 ## Accepted and verified
 

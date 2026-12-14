@@ -58,6 +58,11 @@ async def lifespan(app: FastAPI):
             roster_inherited=await conn.fetchval("SELECT pg_has_role(current_user,'flex_super_admin_identity_reader','USAGE')")
             if not roster_member or roster_inherited:
                 raise RuntimeError("FLEX SUPER_ADMIN roster reader must be a NOINHERIT membership")
+            access_member=await conn.fetchval("SELECT pg_has_role(current_user,'flex_super_admin_access_writer','MEMBER')")
+            access_inherited=await conn.fetchval("SELECT pg_has_role(current_user,'flex_super_admin_access_writer','USAGE')")
+            access_elevated=await conn.fetchval("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='flex_super_admin_access_writer'")
+            if not access_member or access_inherited or access_elevated:
+                raise RuntimeError("FLEX SUPER_ADMIN access writer must be a non-elevated NOINHERIT membership")
         yield
 
 
@@ -1063,6 +1068,7 @@ async def platform_access_roster(request: Request,
                 LEFT JOIN flex_platform_hotel_grants g ON g.subject_id=m.subject_id
                 LEFT JOIN flex_hotels h ON h.id=g.hotel_id
                 ORDER BY m.role,m.subject_id,h.display_name,h.id""")
+            available_hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels ORDER BY display_name,id")
             members_by_subject={}
             for row in rows:
                 member=members_by_subject.get(row["subject_id"])
@@ -1076,6 +1082,66 @@ async def platform_access_roster(request: Request,
                         "hotel_name":row["hotel_name"]})
             members=list(members_by_subject.values())
             return {"mode":"QA_READ_ONLY","members":members,
+                "available_hotels":[{"hotel_id":str(row["id"]),"hotel_name":row["display_name"]} for row in available_hotels],
+                "payments_enabled":False,"payouts_enabled":False}
+
+
+class OwnerHotelGrantReplacement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hotel_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+    @field_validator("hotel_ids")
+    @classmethod
+    def unique_hotels(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("Hotel IDs must be unique")
+        return value
+
+
+@app.put("/v1/platform/access-roster/{subject_id}/hotel-grants")
+async def replace_owner_hotel_grants(subject_id: str, payload: OwnerHotelGrantReplacement,
+    request: Request, principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Replace hotel grants for an existing active HOTEL_OWNER; no identity or role changes."""
+    if principal.role!="SUPER_ADMIN" or not principal.mfa_verified:
+        raise HTTPException(403,detail="SUPER_ADMIN with verified MFA required")
+    if subject_id==principal.subject_id:
+        raise HTTPException(409,detail="Self-service access changes are not allowed")
+    requested=sorted(payload.hotel_ids,key=str)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="serializable"):
+            await conn.execute("SELECT set_config('flex.actor_subject_id',$1,true)",principal.subject_id)
+            await conn.execute("SELECT set_config('flex.super_admin_mfa_verified','true',true)")
+            await conn.execute("SET LOCAL ROLE flex_super_admin_access_writer")
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))",subject_id)
+            member=await conn.fetchrow(
+                "SELECT role,active FROM flex_platform_memberships WHERE subject_id=$1",subject_id)
+            if member is None or member["role"]!="HOTEL_OWNER" or not member["active"]:
+                raise HTTPException(404,detail="Active hotel owner not found")
+            hotels=await conn.fetch("SELECT id,display_name FROM flex_hotels WHERE id=ANY($1::uuid[])",requested)
+            if len(hotels)!=len(requested):
+                raise HTTPException(422,detail="Every selected hotel must exist")
+            existing=sorted(await conn.fetchval(
+                "SELECT coalesce(array_agg(hotel_id ORDER BY hotel_id),ARRAY[]::uuid[]) "
+                "FROM flex_platform_hotel_grants WHERE subject_id=$1",subject_id),key=str)
+            if existing!=requested:
+                removed=sorted(set(existing)-set(requested),key=str)
+                if removed:
+                    await conn.execute(
+                        "DELETE FROM flex_platform_hotel_grants WHERE subject_id=$1 AND hotel_id=ANY($2::uuid[])",
+                        subject_id,removed)
+                added=sorted(set(requested)-set(existing),key=str)
+                if added:
+                    await conn.executemany(
+                        "INSERT INTO flex_platform_hotel_grants(subject_id,hotel_id,granted_by) VALUES($1,$2,$3)",
+                        [(subject_id,hotel_id,principal.subject_id) for hotel_id in added])
+                await conn.execute(
+                    "INSERT INTO flex_audit_events(platform_subject_id,action,resource_type,resource_id,metadata) "
+                    "VALUES($1,'HOTEL_OWNER_GRANTS_REPLACED','platform_membership',$2,$3::jsonb)",
+                    principal.subject_id,subject_id,json.dumps({
+                        "before":[str(value) for value in existing],
+                        "after":[str(value) for value in requested]}))
+            return {"mode":"QA_ACCESS_UPDATED","subject_id":subject_id,
+                "hotels":[{"hotel_id":str(row["id"]),"hotel_name":row["display_name"]} for row in sorted(hotels,key=lambda x:x["id"])],
                 "payments_enabled":False,"payouts_enabled":False}
 
 

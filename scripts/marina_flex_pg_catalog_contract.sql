@@ -25,7 +25,7 @@ DECLARE
   roles text[] := ARRAY['flex_hotel_reader','flex_identity_reader','flex_platform_admin_reader',
     'flex_onboarding_writer','flex_agent_statement_reader','flex_investor_statement_reader',
     'flex_platform_statement_reader','flex_catalog_draft_writer','flex_customer_acceptance_writer',
-    'flex_super_admin_identity_reader'];
+    'flex_super_admin_identity_reader','flex_super_admin_access_writer'];
 BEGIN
   -- Registry is deliberately created separately by the disposable runner fixture;
   -- do not conflate that fixture with business tables or the deployed private registry.

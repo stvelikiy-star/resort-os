@@ -74,6 +74,17 @@ async def _flex_lifespan(application: FastAPI):
                 )
                 if not membership or inherited:
                     raise RuntimeError("FLEX catalog writer must be a NOINHERIT member")
+                access_member = await conn.fetchval(
+                    "SELECT pg_has_role(current_user,'flex_super_admin_access_writer','MEMBER')"
+                )
+                access_inherited = await conn.fetchval(
+                    "SELECT pg_has_role(current_user,'flex_super_admin_access_writer','USAGE')"
+                )
+                access_elevated = await conn.fetchval(
+                    "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname='flex_super_admin_access_writer'"
+                )
+                if not access_member or access_inherited or access_elevated:
+                    raise RuntimeError("FLEX access writer must be a non-elevated NOINHERIT member")
         yield
 
 
@@ -112,10 +123,15 @@ for source in _ROUTES:
         route_keys = {(method, route.path) for method in route.methods}
         if _seen.intersection(route_keys):
             raise RuntimeError("FLEX_ROUTE_COLLISION: " + route.path)
-        if not (route.methods <= {"GET", "POST"}):
+        if not (route.methods <= {"GET", "POST", "PUT"}):
             raise RuntimeError("FLEX_UNEXPECTED_MUTATION_ROUTE")
         if "POST" in route.methods and source not in (flex_onboarding.app, flex_catalog_admin.app):
             raise RuntimeError("FLEX_UNAUTHORIZED_WRITE_ROUTE")
+        if "PUT" in route.methods and not (
+            source is flex_catalog_admin.app and _ENABLE_CATALOG
+            and route.path == "/v1/platform/access-roster/{subject_id}/hotel-grants"
+        ):
+            raise RuntimeError("FLEX_UNAUTHORIZED_ACCESS_ROUTE")
         _seen.update(route_keys)
         app.router.routes.append(route)
 

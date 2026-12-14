@@ -38,12 +38,12 @@ SUITES = {
     "catalog_admin": {
         # Historical CI schema only: 0009 may exist in this throwaway fixture.
         # This is NOT the frozen migration runner for a deployed database.
-        "migrations": list(range(1, 43)),
+        "migrations": list(range(1, 44)),
         "fixtures": ["catalog_draft_sql_contract", "tariff_package_sql_contract", "rls_isolation_contract"],
         "runtime": "flex_catalog_runtime_ci",
         "roles": ["flex_hotel_reader", "flex_identity_reader", "flex_platform_admin_reader",
                   "flex_catalog_draft_writer", "flex_customer_acceptance_writer",
-                  "flex_super_admin_identity_reader"],
+                  "flex_super_admin_identity_reader", "flex_super_admin_access_writer"],
     },
     "partner_portal": {
         "migrations": list(range(1, 12)) + [27, 28, 29, 30, 31, 34, 35, 36],

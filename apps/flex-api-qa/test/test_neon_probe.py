@@ -88,11 +88,25 @@ class NeonProbePolicy(unittest.TestCase):
         import subprocess
         check = ("from index import app; "
                  "methods = {m for r in app.routes if r.path == '/v1/platform/tariff-templates' "
-                 "for m in r.methods}; assert methods == {'GET', 'POST'}")
+                 "for m in r.methods}; assert methods == {'GET', 'POST'}; "
+                 "grant_methods = {m for r in app.routes if r.path == '/v1/platform/access-roster/{subject_id}/hotel-grants' "
+                 "for m in r.methods}; assert grant_methods == {'PUT'}")
         subprocess.run([sys.executable, "-c", check], check=True,
                        cwd=Path(__file__).resolve().parents[1],
                        env={**os.environ, "FLEX_ENVIRONMENT": "qa",
                             "FLEX_ENABLE_QA_CATALOG_DRAFTS": "true"})
+
+    def test_owner_grant_write_route_is_qa_flag_gated(self):
+        import subprocess
+        check = "from index import app; path='/v1/platform/access-roster/{subject_id}/hotel-grants'; methods={m for r in app.routes if r.path==path for m in r.methods}; expected={'PUT'} if EXPECTED else set(); assert methods==expected"
+        for environment, flag in (("qa", "false"), ("production", "true"), ("qa", "true")):
+            expected = environment == "qa" and flag == "true"
+            with self.subTest(environment=environment, flag=flag):
+                subprocess.run([sys.executable, "-c", "EXPECTED="+repr(expected)+"; "+check], check=True,
+                               cwd=Path(__file__).resolve().parents[1],
+                               env={**os.environ, "FLEX_ENVIRONMENT": environment,
+                                    "FLEX_ENABLE_QA_CATALOG_DRAFTS": flag,
+                                    "FLEX_ENABLE_QA_ONBOARDING": "false"})
 
     def test_synthetic_routes_are_only_registered_in_enabled_qa(self):
         import subprocess
