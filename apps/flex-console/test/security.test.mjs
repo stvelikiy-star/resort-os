@@ -214,7 +214,9 @@ test('SUPER ADMIN draft dates mirror the API bounds without sending malformed pe
 
 test('commercial hotel card presents honest role-bound tabs without inventing usage or partner figures',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const section=source.slice(source.indexOf('function hotelCardTabs(){'),source.indexOf('async function hotelDetail(){'));
+ const begin=source.indexOf('function hotelCardTabs(){');
+ const end=source.indexOf('\n}',begin)+2;
+ const section=source.slice(begin,end);
  const context={state:{me:{role:'HOTEL_OWNER'},hotelTab:'overview'},safe:x=>String(x),t:x=>x};
  const tabs=vm.runInNewContext('('+section.trim()+')',context);
  const owner=tabs();
