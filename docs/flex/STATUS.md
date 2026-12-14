@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Branch HEAD before this status refresh:** `f0d477ff77a4a5c0a435de58b878b301082862e2`
+**Branch HEAD before this status refresh:** `ec94178b77cba6923b5616cd9419537eca575e9d`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 ## Accepted and verified
@@ -15,6 +15,7 @@
 - MFA implementation and contract coverage exist in source/tests. A read-only QA query counted 2 auth users and 0 with TOTP enabled (0/2); the owner performs enrollment.
 - 0009 remains `SKIPPED_PAYMENT_FREEZE`.
 - SUPER_ADMIN access roster candidate `f0d477ff77a4a5c0a435de58b878b301082862e2`: explicit verified-MFA gate, limited membership/role/hotel fields, dedicated NOLOGIN RLS reader, read-only interface. Contract followed RED then GREEN; focused local checks pass. All 14 FLEX workflows and Release Gate succeeded on this candidate. FLEX run IDs: renewal `49249120231`, invoice/ledger `49249120192`, Console `49249120246`, control plane `49249120208`, agent/investor `49249120233`, QR `49249120299`, onboarding `49249120310`, pricing `49249120300`, subscription `49249120187`, signed settlement `49249120413`, foundation `49249120217`, refund/cash `49249120219`, integrated restore/scope `49249120240`, catalog/drafts `49249120223`; Release Gate `49249120245`. Migration 0042 is not applied; API/Console are not deployed.
+- Final documentation candidate `ec94178b77cba6923b5616cd9419537eca575e9d`: 14/14 FLEX workflows and Resort OS Release Gate `SUCCESS`. FLEX run IDs: agent/investor `49250428104`, QR `49250428260`, pricing `49250429247`, renewal `49250428656`, invoice/ledger `49250428167`, settlement `49250428615`, refund/cash `49250428718`, onboarding `49250428679`, foundation `49250428178`, Console `49250428691`, control plane `49250428464`, subscription `49250428688`, catalog/drafts `49250428826`, integrated restore/scope `49250428736`; Release Gate `49250428265`.
 - CI on the branch HEAD before this status refresh (`27dbe2539baec0b383c947fcc3a839faf1b34609`): all 14 FLEX workflows and Resort OS Release Gate `SUCCESS`. Run IDs: pricing `49236157650`, renewal `49236158040`, invoice/ledger `49236157617`, Console `49236157703`, refund/cash `49236157610`, onboarding `49236157771`, foundation `49236157872`, integrated QA/restore `49236157604`, QR `49236157727`, catalog `49236157612`, agent/investor `49236157709`, signed settlement `49236158049`, subscription `49236157801`, control plane `49236157950`; Release Gate `49236157869`.
 
 ## Red / open / not verified
@@ -43,4 +44,4 @@
 
 ## Следующий шаг
 
-Next: record this successful disposable/CI roster acceptance, then continue to the next concrete open item in FLEX plan order using focused RED/GREEN evidence. Keep cloud acceptance, independent recovery, PMS approval, real-money policy, and launch gates with the owner. Verify FLEX CI on the final documentation SHA before reporting.
+Next in plan order: proceed with remaining participant-role program acceptance only where an isolated contract gap is demonstrated. Actual owner login, owner TOTP enrollment, cloud agreement acceptance, cross-hotel acceptance, current independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.
