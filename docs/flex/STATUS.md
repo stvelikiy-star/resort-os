@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Branch HEAD at update:** `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`
+**Branch HEAD before this status refresh:** `27dbe2539baec0b383c947fcc3a839faf1b34609`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 ## Accepted and verified
@@ -10,10 +10,11 @@
 - FLEX-005 / HOTEL_OWNER login and cabinet: personally accepted by owner; not repeated.
 - Migration 0039 was applied to QA and accepted by the owner on 2026-12-10 at SHA `5f75376`; do not reapply.
 - Platform expense journal, partner/investor statements, and billing reconciliation: implemented and checked against a disposable database. This does not establish real payments, real profit, or commercial acceptance.
-- The latest application/workflow candidate is the code at `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`; later commits through this branch HEAD are documentation-only. FLEX Actions are pinned to full SHAs; the permission blocks were statically checked as `contents: read`.
+- Application candidate: `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`; workflow pinning commit: `440e49c533e1dba44c5f6b75e6d6d022189daf42`; later commits through `27dbe2539baec0b383c947fcc3a839faf1b34609` are documentation-only. FLEX Actions are pinned to full SHAs; the permission blocks were statically checked as `contents: read`.
 - CI on branch HEAD `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`: 14/14 FLEX workflows and the Resort OS Release Gate succeeded. FLEX run IDs: pricing `49233722846`, QR `49233723180`, paid renewal `49233722889`, hotel onboarding `49233722858`, signed settlement `49233723137`, refund/cash `49233722928`, control plane `49233722883`, foundation `49233722873`, Console `49233723185`, subscription `49233722957`, invoice ledger `49233723230`, integrated QA/restore/scope `49233723141`, agent/investor `49233723223`, catalog/drafts `49233722885`; Release Gate `49233723005`.
 - MFA implementation and contract coverage exist in source/tests. A read-only QA query counted 2 auth users and 0 with TOTP enabled (0/2); the owner performs enrollment.
 - 0009 remains `SKIPPED_PAYMENT_FREEZE`.
+- CI on the branch HEAD before this status refresh (`27dbe2539baec0b383c947fcc3a839faf1b34609`): all 14 FLEX workflows and Resort OS Release Gate `SUCCESS`. Run IDs: pricing `49236157650`, renewal `49236158040`, invoice/ledger `49236157617`, Console `49236157703`, refund/cash `49236157610`, onboarding `49236157771`, foundation `49236157872`, integrated QA/restore `49236157604`, QR `49236157727`, catalog `49236157612`, agent/investor `49236157709`, signed settlement `49236158049`, subscription `49236157801`, control plane `49236157950`; Release Gate `49236157869`.
 
 ## Red / open / not verified
 
