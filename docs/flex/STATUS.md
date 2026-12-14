@@ -2,22 +2,23 @@
 
 ## Current follow-up — 2026-12-14
 
-- Observed branch head before this correction: `3517a56d008ec1f6a41d99c488503dbe085e3427`. Changes in progress: align two disposable-database assertions with the implemented roster contract; update the migration runner's exact registry cardinality from 42 to 43 (42 `APPLIED`, with 0009 still frozen). Workflow commands and security policy are unchanged.
-- CI on `3517a56d008ec1f6a41d99c488503dbe085e3427`: Catalog & Drafts `49259190505` failed its disposable PostgreSQL HTTP contract on two over-specific assertions; Integrated QA Restore and Scope `49259190203` failed stale 42-migration expectations; local-launcher job `151548539207` repeated the same two contract assertion failures. Other FLEX workflows and Release Gate were reported successful on that SHA. Corrected-candidate CI is pending.
+- Observed branch head before the correction: `3517a56d008ec1f6a41d99c488503dbe085e3427`. The roster assertions and migration registry checks have since been corrected and passed on candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`.
+- CI on `3517a56d008ec1f6a41d99c488503dbe085e3427`: Catalog & Drafts `49259190505` failed its disposable PostgreSQL HTTP contract on two over-specific assertions; Integrated QA Restore and Scope `49259190203` failed stale 42-migration expectations; local-launcher job `151548539207` repeated the same two contract assertion failures. These were corrected and the full FLEX set subsequently passed, as recorded below.
 - Migration 0043 remains unapplied in cloud QA. No API/Console deployment, cloud data write, real payment, owner acceptance, or Production action was performed.
 
 ## CI correction follow-up — 2026-12-14
 
-- Corrected-candidate `b1f78fe038e8d8bca85e125285b43a52400b1613`: 13/14 FLEX workflows succeeded; `MARINA FLEX Integrated QA Restore and Scope` run `49260648416` failed its separate PostgreSQL catalog guard, which still expected 42 migrations / 41 applied. Release Gate run `49260647750` succeeded. The migration runner and HTTP/catalog-drafts jobs passed on this SHA.
-- Updated the catalog guard to 43/42 and corrected its informational NOLOGIN-role count to 11. Rerun of all FLEX CI is pending on the next branch head.
+- Intermediate `b1f78fe038e8d8bca85e125285b43a52400b1613`: 13/14 FLEX workflows succeeded; `MARINA FLEX Integrated QA Restore and Scope` run `49260648416` failed its PostgreSQL catalog guard, which expected 42 migrations / 41 applied. Release Gate `49260647750` succeeded. The migration runner and HTTP/catalog-drafts jobs passed.
+- Corrected the catalog guard to 43/42 and its informational NOLOGIN-role count to 11. All 14 FLEX workflows and Release Gate then succeeded on code candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`. FLEX run IDs: Catalog `49261854479`, Foundation `49261854604`, Console `49261854573`, QR `49261854416`, Signed Settlement `49261854693`, Invoice/Ledger `49261854461`, Subscription `49261854586`, Paid Renewal `49261854431`, Integrated Restore/Scope `49261854696`, Control Plane `49261855061`, Agent/Investor `49261854445`, Refund/Cash `49261854946`, Hotel Onboarding `49261855000`, Pricing `49261854527`; Release Gate `49261854491`.
+- These CI results are for the exact code candidate above and disposable test infrastructure. Migration 0043 remains unapplied in cloud QA; API/Console are not deployed. This status refresh is documentation-only; CI on its resulting branch SHA is being run separately.
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
 **Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
-**Current branch SHA:** `1fcffbd282836fc836c1998bf3f4ef4b3b2e974e` (current work is an uncommitted follow-up).
-**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. First CI at this SHA exposed that the serverless QA wrapper rejected the new PUT route and the bundled API module had not been mirrored to its FLEX source-of-truth. These are being corrected; rerun CI is pending. Migration 0043 is not applied; no API/Console deployment was made.
+**Latest code candidate SHA:** `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782` (14/14 FLEX workflows and Release Gate succeeded on this SHA; see CI run IDs above). This status refresh is documentation-only, with CI pending on its resulting commit SHA.
+**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. Migration 0043 is not applied in cloud QA; no API/Console deployment was made.
 
 ## Accepted and verified
 

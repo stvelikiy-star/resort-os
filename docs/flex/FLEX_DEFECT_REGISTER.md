@@ -332,3 +332,6 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 
 ### 2026-12-14 — PostgreSQL catalog guard cardinality
 - FLEX Integrated QA Restore and Scope run `49260648416` on `b1f78fe038e8d8bca85e125285b43a52400b1613`: migration application/idempotence passed, but `scripts/marina_flex_pg_catalog_contract.sql` rejected the disposable registry because its frozen-payment guard still expected 42 rows / 41 applied after migration 0043 was added. Updated the exact expected values to 43/42 and the success notice's role count to 11; the explicit 0009 frozen-state checks are unchanged. Rerun pending.
+
+### 2026-12-14 — corrected SUPER_ADMIN access candidate CI
+- Code candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`: all 14 FLEX workflows and Resort OS Release Gate succeeded. Integrated QA Restore/Scope `49261854696`, Catalog & Drafts `49261854479`, and Release Gate `49261854491` specifically passed after the contract/cardinality corrections. All disposable-database checks ran in CI; no cloud migration, deploy, or real business operation occurred. Migration 0043 remains unapplied in cloud QA.
