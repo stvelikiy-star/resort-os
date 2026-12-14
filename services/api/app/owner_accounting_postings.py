@@ -374,6 +374,19 @@ async def reverse_posting(posting_id:uuid.UUID,body:PostingAction,request:Reques
                 pid,original["proposalId"])
             if not decision:
                 raise HTTPException(409,detail={"code":"ACCOUNTING_REVERSAL_DECISION_REQUIRED"})
+            # Match the table-then-property lock order used by period close.
+            await conn.execute("LOCK TABLE owner_accounting_postings IN ROW EXCLUSIVE MODE")
+            await conn.execute('SELECT id FROM properties WHERE id=$1 FOR UPDATE',pid)
+            accounting_date=await conn.fetchval(
+                "SELECT owner_documented_reversal_date($1,$2,$3)",
+                pid,original["accountingDate"],decision["createdAt"])
+            if accounting_date is None:
+                raise HTTPException(409,detail={"code":"ACCOUNTING_REVERSAL_DATE_UNAVAILABLE"})
+            if await conn.fetchval(
+                """SELECT EXISTS(SELECT 1 FROM owner_accounting_period_closes
+                   WHERE "propertyId"=$1 AND $2 BETWEEN "fromDate" AND "toDate")""",
+                pid,accounting_date):
+                raise HTTPException(409,detail={"code":"OWNER_LEDGER_PERIOD_CLOSED"})
             row=await conn.fetchrow(
                 """INSERT INTO owner_accounting_postings
                    (id,"propertyId","proposalId","decisionId",action,"reversesId",
@@ -382,7 +395,7 @@ async def reverse_posting(posting_id:uuid.UUID,body:PostingAction,request:Reques
                    VALUES($1,$2,$3,$4,'REVERSE',$5,$6,$7,$8,true,$9)
                    ON CONFLICT (id) DO NOTHING RETURNING *""",
                 body.id,pid,original["proposalId"],decision["id"],posting_id,
-                original["accountingDate"],original["policyVersion"],actor,body.reason)
+                accounting_date,original["policyVersion"],actor,body.reason)
             if row is None:
                 raise HTTPException(409,detail={"code":"ACCOUNTING_REVERSAL_ID_CONFLICT"})
             lines=await conn.fetch(
