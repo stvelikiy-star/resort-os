@@ -133,6 +133,24 @@ jobs:
           cfg.expo.ios.bundleIdentifier='kg.go.ms.staff';
           fs.writeFileSync(f, JSON.stringify(cfg,null,2)+'\n');
           console.log('SIMULATOR_ONLY_BUNDLE_ID=kg.go.ms.staff; source repo unchanged');
+          // Keep the SDK scanner active. These are the complete public Apple module lists.
+          // ExpoModulesCore instantiates its internal CoreModule directly via AppContext.
+          for (const [name, version, modules] of [
+            ['expo-haptics', '58.0.8', ['HapticsModule']],
+            ['expo-modules-core', '58.2.2', []],
+          ]) {
+            const root = `node_modules/${name}`;
+            if (JSON.parse(fs.readFileSync(`${root}/package.json`, 'utf8')).version !== version) {
+              throw new Error(`Review the Simulator Apple module declaration for ${name}`);
+            }
+            const path = `${root}/expo-module.config.json`;
+            const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+            if (config.ios || config.apple?.modules !== undefined) {
+              throw new Error(`Review the upstream Apple module declaration for ${name}`);
+            }
+            config.apple = { ...config.apple, modules };
+            fs.writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          }
           NODE
           npx expo prebuild --platform ios --no-install --non-interactive
       - name: CocoaPods dependencies
