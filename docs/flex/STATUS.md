@@ -7,7 +7,7 @@
 ## Environment and release boundary
 
 - QA: Neon project `marina-smart-flex-qa`, branch `qa` (`br-spring-rice-bak1xu5l`), database `flex_qa`, schema `flex_private`, role `flex_qa_owner`.
-- Last API deployment SHA supplied in the task: `b5bb8d13402e1c55a1c87775053711e4297edf47`; deployment was **НЕ ПРОВЕРЕНО** in this update. No API deployment was made.
+- Read-only Vercel lookup of `marina-smart-flex-api-qa.vercel.app` shows alias → `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC`, state `READY`, Git SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`. This differs from the task-supplied `b5bb8d1…`; the live QA alias was not modified. No API deployment was made by this turn.
 - Production and the main MARINA SMART project were not touched. `0009` remains `SKIPPED_PAYMENT_FREEZE`.
 
 ## Accepted and verified
@@ -28,10 +28,10 @@
 
 ## Migration/API owner approval packet
 
-- Candidate SHA for any later API deployment request: `440e49c533e1dba44c5f6b75e6d6d022189daf42`; deployment itself was not performed.
+- Current candidate SHA at this snapshot: `b521779523b85ab7e31262db4415ffcc98236cf1`; the API changes after deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382` remain unpublished to the canonical QA alias. Deployment itself was not performed.
 - Read-only QA journal evidence contradicts the task premise: `0039_flex_owner_invoice_preview_read.sql`, `0040_flex_qa_platform_expense_journal.sql`, and `0041_flex_pms_link_status_read.sql` were present as APPLIED; `0009` remains frozen. Do not apply these again.
 - Dry-run only: `python scripts/marina_flex_migration_runner.py --schema flex_private` (configure `FLEX_MIGRATION_DATABASE_URL` to the QA database as `flex_qa_owner`; never disclose its value).
-- Exact rollback procedure for the reported current API deployment and 0039 is **НЕ ПРОВЕРЕНО**. Therefore no migration/deployment approval request is ready to execute; first establish a verified deployment rollback target and reconcile the applied journal.
+- Rollback target identified read-only: reassign the API QA alias to `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC` (READY, deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`). Rollback was not executed. Exact migration rollback is not required by the proposed deployment because the QA journal shows 0039/0040/0041 already APPLIED; do not reapply. Approval request should cover API-only deployment to the QA project at the final CI-passing branch SHA, with no database migration. `0009` remains frozen.
 
 ## Migration 0039 reconciliation
 
@@ -42,7 +42,7 @@
 
 ## ЖДЁТ ВЛАДЕЛЬЦА
 
-- Exact-SHA approval for any cloud migration or API deployment. The prior generic “делай дальше” is not authorization under this status rule.
+- Exact-SHA written approval for an API-only QA deployment, if still needed, after final CI; no migration is proposed because the journal reports 0039/0040/0041 APPLIED. The prior generic “делай дальше” is not authorization under this status rule.
 - SUPER_ADMIN TOTP enrollment (0 of 2 users; owner binds personally).
 - Owner acceptance of the agreement in a browser; cloud acceptance of two hotels and cloud isolation check.
 - Launch payment policy and any decision to unfreeze 0009.
