@@ -77,7 +77,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 
 APPROVED_P0_BLOBS = {
     "AGENT_RULES.md": "06450ced0d29953ea202b3ad71a361d7e364a9ff",
-    "STATUS.md": "49da480197bccef4dd84a2af6b52d0f37d31d9a7",
+    "STATUS.md": "7f6bdd4310d7283505691d20d7b9a72d2045dcd6",
     "apps/mobile/src/components/OwnerRefundReview.tsx": "0d0891242ccff25ca41e8be4ff36c446bc9e0aa8",
     "apps/mobile/src/api/http.ts": "ec121dfd3b278dea16a5b814ea309623b03d35d3",
     "apps/admin/components/ReservationFolioPanel.tsx": "61b5e7b993e68bc3cacb33a681ae538a5fb4c616",
