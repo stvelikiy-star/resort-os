@@ -1,5 +1,5 @@
 -- FLEX audit 3.3. Read-only catalog contract, ONLY disposable PostgreSQL 16.
--- Run after the migration runner applies 0040 with 0009 frozen, before rollback.
+-- Run after the migration runner applies 0041 with 0009 frozen, before rollback.
 BEGIN TRANSACTION READ ONLY;
 DO $guard$
 BEGIN
@@ -9,8 +9,8 @@ BEGIN
      OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN
     RAISE EXCEPTION 'FLEX_CATALOG_CONTRACT_DISPOSABLE_ONLY';
   END IF;
-  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 40
-     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 39
+  IF (SELECT count(*) FROM public.flex_schema_migrations) <> 41
+     OR (SELECT count(*) FROM public.flex_schema_migrations WHERE disposition='APPLIED') <> 40
      OR NOT EXISTS (SELECT 1 FROM public.flex_schema_migrations WHERE migration_id=9 AND disposition='SKIPPED_PAYMENT_FREEZE')
      OR to_regclass('public.flex_qa_settlement_evidence') IS NOT NULL
      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_settlement_writer') THEN
@@ -86,6 +86,17 @@ BEGIN
       AND (has_table_privilege(r.oid,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE')
         OR has_any_column_privilege(r.oid,c.oid,'INSERT,UPDATE'));
   IF bad IS NOT NULL THEN RAISE EXCEPTION 'FLEX_CATALOG_REAL_LEDGER_WRITE: %',bad; END IF;
+
+  -- Link status grants cannot expose signer keys or permit modification.
+  IF NOT has_column_privilege('flex_platform_admin_reader','flex_hotel_links','verified_at','SELECT')
+     OR NOT has_column_privilege('flex_platform_admin_reader','flex_trusted_deployments','state','SELECT')
+     OR has_column_privilege('flex_platform_admin_reader','flex_trusted_deployments','public_key_pem','SELECT')
+     OR has_any_column_privilege('flex_platform_admin_reader','flex_hotel_links','INSERT,UPDATE')
+     OR has_table_privilege('flex_platform_admin_reader','flex_hotel_links','DELETE,TRUNCATE')
+     OR has_any_column_privilege('flex_platform_admin_reader','flex_trusted_deployments','INSERT,UPDATE')
+     OR has_table_privilege('flex_platform_admin_reader','flex_trusted_deployments','DELETE,TRUNCATE') THEN
+    RAISE EXCEPTION 'FLEX_PMS_LINK_STATUS_PRIVILEGES';
+  END IF;
 
   -- Exact table/trigger pairing, enabled on normal writes, BEFORE ROW UPDATE+DELETE.
   WITH required(table_name,trigger_name) AS (VALUES

@@ -603,6 +603,24 @@ class ActualDatabaseAdminHTTP(unittest.TestCase):
             self.assertTrue(all(Decimal(v)==0 for v in data["totals"].values()))
 
 
+    def test_13b_pms_link_status_read_only(self):
+        path="/v1/platform/pms-link-status?hotel_id="
+        self.assertEqual(self.get(path+HOTEL_A,who="owner-a").status_code,403)
+        self.assertEqual(self.get(path+HOTEL_A,mfa=False).status_code,403)
+        self.assertEqual(self.get(path+str(uuid.uuid4())).status_code,404)
+        for hotel in (HOTEL_A,HOTEL_B):
+            response=self.get(path+hotel)
+            self.assertEqual(response.status_code,200,response.text)
+            data=response.json()
+            self.assertEqual(data["hotel_id"],hotel)
+            self.assertEqual(data["link_status"],"NOT_LINKED")
+            self.assertEqual(data["recorded_links"],0)
+            self.assertIsNone(data["live_connectivity"])
+            self.assertFalse(data["usage_available"])
+            self.assertFalse(data["entitlements_enabled"])
+            self.assertFalse(data["payments_enabled"])
+            self.assertFalse(data["payouts_enabled"])
+
     def test_13a_billing_review_mfa_and_hotel_grant(self):
         async def provision():
             con=await asyncpg.connect(os.environ["FLEX_TEST_DB_OWNER_URL"])

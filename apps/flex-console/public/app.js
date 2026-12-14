@@ -1755,6 +1755,14 @@ function hotelCardTabs(){
    '<button type="button" data-hotel-tab="'+key+'" class="'+(state.hotelTab===key?'primary':'outline')+'" aria-current="'+(state.hotelTab===key?'page':'false')+'">'+safe(t(label))+'</button>').join('')+'</nav>';
 }
 
+async function pmsLinkStatusPanel(id){
+ const labels=({ru:{title:'Привязка к PMS',NOT_LINKED:'Привязки нет',VERIFIED_RECORD:'Запись подтверждённой привязки',REVIEW_REQUIRED:'Требуется проверка привязки',records:'Записей привязки',trusted:'Доверенных записей',verified:'Дата подтверждения',note:'Статус отражает только сохранённую аттестацию. Живая связь с PMS не подтверждена. Обмен данными, статистика использования и управление модулями отключены.'},kg:{title:'PMS байланышы',NOT_LINKED:'Байланыш жок',VERIFIED_RECORD:'Ырасталган байланыш жазуусу',REVIEW_REQUIRED:'Байланышты текшерүү керек',records:'Байланыш жазуулары',trusted:'Ишенимдүү жазуулар',verified:'Ырастоо күнү',note:'Абалы сакталган аттестацияны гана көрсөтөт. PMS менен жандуу байланыш ырасталган эмес. Маалымат алмашуу, колдонуу статистикасы жана модулдарды башкаруу өчүрүлгөн.'},en:{title:'PMS linkage',NOT_LINKED:'Not linked',VERIFIED_RECORD:'Verified link record',REVIEW_REQUIRED:'Link review required',records:'Link records',trusted:'Trusted records',verified:'Verification date',note:'Status reflects stored attestation only. Live PMS connectivity is unverified. Data exchange, usage statistics and module control remain disabled.'}})[state.lang];
+ const subject=state.me?.subject_id,serial=state.serial;
+ const r=await api('/v1/platform/pms-link-status?hotel_id='+id);
+ if(state.me?.role!=='SUPER_ADMIN'||state.me?.subject_id!==subject||state.hotelId!==id||state.view!=='hotel'||state.serial!==serial)return '';
+ if(r.hotel_id!==id||r.mode!=='QA_READ_ONLY'||r.live_connectivity!==null||r.usage_available!==false||r.entitlements_enabled!==false||r.payments_enabled!==false||r.payouts_enabled!==false||!Number.isSafeInteger(r.recorded_links)||!Number.isSafeInteger(r.trusted_links)||r.recorded_links<0||r.trusted_links<0||r.trusted_links>r.recorded_links||r.link_status!==(r.recorded_links===0?'NOT_LINKED':r.recorded_links===1&&r.trusted_links===1?'VERIFIED_RECORD':'REVIEW_REQUIRED'))throw Error(contractBalancesLabels().scope);
+ return '<section class="panel"><h2>'+safe(labels.title)+'</h2>'+info(labels.note,'info')+'<div class="grid two">'+kv(t('status'),safe(labels[r.link_status]))+kv(labels.records,r.recorded_links)+kv(labels.trusted,r.trusted_links)+kv(labels.verified,date(r.latest_verified_at))+'</div></section>';
+}
 async function hotelDetail(){
  const id=state.hotelId;
  if(!/^[0-9a-fA-F-]{36}$/.test(id||'')) return heading(t('noSelected'))+empty(t('noSelected'));
@@ -1770,6 +1778,7 @@ async function hotelDetail(){
   (state.me?.role==='SUPER_ADMIN'?'<button type="button" class="subtle" data-view="hotels">← '+safe(t('openBack'))+'</button>':'');
  if(state.hotelTab==='history'&&state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled)return metadata+await customerProfilePanel(true).catch(e=>info(e.message,'error'))+await agreementPanel().catch(e=>info(e.message,'error'));
  if(state.hotelTab==='relations'&&state.me?.role==='SUPER_ADMIN'&&state.status?.qa_catalog_admin_enabled)return metadata+await agentAssignmentPanel().catch(e=>info(e.message,'error'))+await agentCommissionReviewPanel().catch(e=>info(e.message,'error'));
+ if(state.hotelTab==='usage'&&admin&&state.status?.qa_catalog_admin_enabled)return metadata+await pmsLinkStatusPanel(id).catch(e=>info(e.message,'error'));
  if(['usage','relations','history'].includes(state.hotelTab)){
   return metadata+'<section class="panel spacing-top"><h2>'+
    safe(t(state.hotelTab==='usage'?'hotelTabUsage':state.hotelTab==='relations'?'hotelTabRelations':'hotelTabHistory'))+

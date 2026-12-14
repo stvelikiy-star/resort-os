@@ -2184,6 +2184,27 @@ async def append_platform_expense(payload: PlatformExpenseEvent,request: Request
                 "payments_enabled":False,"payouts_enabled":False}
 
 
+@app.get("/v1/platform/pms-link-status")
+async def pms_link_status(request: Request,hotel_id: uuid.UUID=Query(...),
+    principal: PlatformPrincipal=Depends(resolve_platform_principal)):
+    """Stored attestation status only; never claim live PMS connectivity."""
+    require_admin(principal)
+    async with request.app.state.flex_pool.acquire() as conn:
+        async with conn.transaction(isolation="repeatable_read",readonly=True):
+            await _switch_to_reader(conn,"flex_platform_admin_reader","flex.authorized_hotel_id",str(hotel_id))
+            if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM flex_hotels WHERE id=$1)",hotel_id):
+                raise HTTPException(404,detail="Commercial hotel unavailable")
+            r=await conn.fetchrow("""SELECT count(*) AS recorded_links,
+                count(*) FILTER (WHERE l.verified_at IS NOT NULL AND d.state='TRUSTED') AS trusted_links,
+                max(l.verified_at) FILTER (WHERE l.verified_at IS NOT NULL AND d.state='TRUSTED') AS latest_verified_at
+                FROM flex_hotel_links l LEFT JOIN flex_trusted_deployments d ON d.deployment_id=l.deployment_id
+                WHERE l.hotel_id=$1""",hotel_id)
+            state="NOT_LINKED" if r["recorded_links"]==0 else "VERIFIED_RECORD" if r["recorded_links"]==1 and r["trusted_links"]==1 else "REVIEW_REQUIRED"
+            return {"hotel_id":str(hotel_id),"mode":"QA_READ_ONLY","link_status":state,**dict(r),
+                "live_connectivity":None,"usage_available":False,"entitlements_enabled":False,
+                "payments_enabled":False,"payouts_enabled":False}
+
+
 @app.get("/v1/platform/commercial-analytics")
 async def commercial_analytics(request: Request,period: str=Query("month",pattern="^(day|week|month)$"),
     principal: PlatformPrincipal=Depends(resolve_platform_principal)):
