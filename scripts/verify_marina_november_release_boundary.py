@@ -95,6 +95,7 @@ APPROVED_P0_BLOBS = {
     "packages/database/prisma/migrations/zz146_marina_owner_period_review_snapshots_20261201/migration.sql": "fbad75c22ee7fb4e7de767c520c79ef872c299f5",
     "packages/database/prisma/migrations/zz147_marina_owner_ledger_period_close_20261201/migration.sql": "63765cff33ecb7d72e2a1a300f38e1d43fe1bb10",
     "packages/database/prisma/migrations/zz148_marina_single_owner_period_close_20261201/migration.sql": "c48d9204d12c2f44415668c5416fe0a4b007563e",
+    "packages/database/prisma/migrations/zz149_marina_sealed_posting_documented_reversal_20261214/migration.sql": "f9906b151bfa7d0fbbeed9636a328ac3ff482e06",
     "packages/database/prisma/migrations/zz144_marina_owner_partial_refund_reconciliation_20261201/migration.sql": "f0face375e395f7f3e21008ed8b9c27ab4bd518a",
     "packages/database/prisma/migrations/zz143_marina_owner_multinight_package_posting_20261201/migration.sql": "9584d2835a60460451d956ea496e7c973f11604b",
     "packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql": "6c99cc39d7c705dc1f104a03f20564b2fe6f3259",
@@ -145,7 +146,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "e3a6792c1cb5f156abe6b3ebdeba09f20908abc1",
+    "scripts/marina_rc3_additive_gate.py": "8a14e79326ddfc0d35b2d0ccb19af0e24f13e0d4",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -197,7 +198,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/SharedDiningShift.tsx": "193b5a27d698a89914433cffa3a22d798fb2b285",
     # MARINA batch provenance: reviewed additive migration, API and executable test.
     "scripts/marina_shared_three_hotel_restore_ci.py": "0f00022721637c58d3897f5164496af7173e37dd",
-    "scripts/release_contract.py": "35ed04b1a5e9cd1d22295ae3c3030f6a1b097faf",
+    "scripts/release_contract.py": "bca792a2d4d7b699b0c5718ba57cec570fb79275",
     "scripts/release_contract_test.py": "5bb30d041cb0d14276835aef5481905097c49003",
     ".github/workflows/marina-zz113-rollback-ci.yml": "643d8e1be790f4d4f0d05fcfe69722c2b418fb07",
     "scripts/marina_disposable_upgrade_acceptance_ci.py": "b877c5976def9451853953b86ec48b6804ab16b0",

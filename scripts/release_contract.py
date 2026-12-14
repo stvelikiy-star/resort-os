@@ -83,6 +83,7 @@ EXPECTED_MIGRATIONS = (
     "zz146_marina_owner_period_review_snapshots_20261201",
     "zz147_marina_owner_ledger_period_close_20261201",
     "zz148_marina_single_owner_period_close_20261201",
+    "zz149_marina_sealed_posting_documented_reversal_20261214",
 )
 
 # Explicit business/data-integrity CHECK/EXCLUDE constraints whose loss must make
