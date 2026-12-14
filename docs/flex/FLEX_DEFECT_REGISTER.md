@@ -323,3 +323,9 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 ## 2026-12-14 — QA wrapper contract correction after first CI
 - FLEX Catalog & Drafts run `49258267379` on `1fcffbd282836fc836c1998bf3f4ef4b3b2e974e` failed: the API source-of-truth mirror was not synchronized, and the isolated serverless wrapper correctly rejected an unlisted `PUT` route. The connected Console/API smoke consequently could not start the API server. No cloud mutation occurred.
 - Corrective candidate now synchronizes only the FLEX `flex_catalog_admin.py` source and bundle, explicitly allows the single HOTEL_OWNER grant `PUT` only when FLEX QA catalog writes are enabled, and adds runtime NOINHERIT membership checks plus environment-matrix contracts. Rerun CI pending; no migration/deployment applied.
+
+
+### 2026-12-14 — CI contract and migration-count correction
+- CI on `3517a56d008ec1f6a41d99c488503dbe085e3427` showed the new access-roster tests assumed exactly two hotels although the disposable baseline contains additional hotels, and expected 404 for a self-target request which is intentionally rejected as 409. Tightened the assertions to require both test hotels, unique IDs, 409 for self-target, and 404 for a distinct unknown subject.
+- The same head included migration `0043`, while `.github/workflows/marina-flex-integration-ci.yml` still asserted a 42-row contiguous registry and 41 applied rows. Updated those expected cardinalities to 43/42; `0009 = SKIPPED_PAYMENT_FREEZE` and all integrity assertions remain. No trigger, permissions, or workflow command changed.
+- Focused local checks after correcting the contract: API flag/security suite 15/15 PASS; catalog static contract 7/7 PASS; `git diff --check` PASS. Disposable PostgreSQL HTTP and final-head FLEX CI are pending. No cloud migration or deployment.

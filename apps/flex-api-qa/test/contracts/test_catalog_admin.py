@@ -237,7 +237,9 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
         self.assertEqual(data["mode"],"QA_READ_ONLY")
         self.assertFalse(data["payments_enabled"])
         self.assertFalse(data["payouts_enabled"])
-        self.assertEqual({x["hotel_id"] for x in data["available_hotels"]},{contract.HOTEL_A,contract.HOTEL_B})
+        available_ids=[x["hotel_id"] for x in data["available_hotels"]]
+        self.assertTrue({contract.HOTEL_A,contract.HOTEL_B}.issubset(set(available_ids)))
+        self.assertEqual(len(available_ids),len(set(available_ids)))
         by_subject={row["subject_id"]:row for row in data["members"]}
         self.assertIn("administrator",by_subject)
         self.assertEqual(by_subject["owner-a"]["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])
@@ -275,7 +277,11 @@ class TestCatalogAdmin(contract.ActualDatabaseAdminHTTP):
         self.assertEqual(self.post("/v1/platform/access-roster/owner-a/hotel-grants",
             {"hotel_ids":[contract.HOTEL_A]},who="owner-a").status_code,405)
         self.assertEqual(self.client.put(path,json={"hotel_ids":[contract.HOTEL_A,contract.HOTEL_A]},headers=self.auth()).status_code,422)
+        # The authenticated administrator cannot target its own membership;
+        # a different unknown identity is reported as not found.
         self.assertEqual(self.client.put("/v1/platform/access-roster/administrator/hotel-grants",
+            json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth()).status_code,409)
+        self.assertEqual(self.client.put("/v1/platform/access-roster/missing-subject/hotel-grants",
             json={"hotel_ids":[contract.HOTEL_A]},headers=self.auth()).status_code,404)
         unchanged=next(row for row in self.get("/v1/platform/access-roster").json()["members"] if row["subject_id"]=="owner-a")
         self.assertEqual(unchanged["hotels"],[{"hotel_id":contract.HOTEL_A,"hotel_name":"Hotel A"}])

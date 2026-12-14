@@ -253,9 +253,9 @@ jobs:
           python scripts/marina_flex_migration_runner.py --ci --schema public --apply
           python scripts/marina_flex_migration_runner.py --ci --schema public --apply | tee /tmp/flex_runner_repeat.log
           grep -q '0 pending' /tmp/flex_runner_repeat.log
-          test "$(psql -X -Atqc 'SELECT count(*) FROM flex_schema_migrations')" = 42
-          test "$(psql -X -Atqc "SELECT count(*) FROM flex_schema_migrations WHERE disposition='APPLIED'")" = 41
-          test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 42)"
+          test "$(psql -X -Atqc 'SELECT count(*) FROM flex_schema_migrations')" = 43
+          test "$(psql -X -Atqc "SELECT count(*) FROM flex_schema_migrations WHERE disposition='APPLIED'")" = 42
+          test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 43)"
           test "$(psql -X -Atqc 'SELECT disposition FROM flex_schema_migrations WHERE migration_id=9')" = SKIPPED_PAYMENT_FREEZE
           test "$(psql -X -Atqc 'SELECT count(*) FROM flex_confirmed_payments')" = 0
       - name: Verify frozen-settlement database security from PostgreSQL catalogs
@@ -271,6 +271,6 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -c "UPDATE flex_schema_migrations SET git_blob_sha=repeat('0',40) WHERE migration_id=14"
           if python scripts/marina_flex_migration_runner.py --ci --schema public --apply > /tmp/flex_runner_bad.log 2>&1; then exit 1; fi
           grep -q 'SHA or filename mismatch' /tmp/flex_runner_bad.log
-          test "$(psql -X -Atqc 'SELECT count(*) FROM flex_schema_migrations')" = 42
-          test "$(psql -X -Atqc "SELECT count(*) FROM flex_schema_migrations WHERE disposition='APPLIED'")" = 41
-          test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 42)"
+          test "$(psql -X -Atqc 'SELECT count(*) FROM flex_schema_migrations')" = 43
+          test "$(psql -X -Atqc "SELECT count(*) FROM flex_schema_migrations WHERE disposition='APPLIED'")" = 42
+          test "$(psql -X -Atqc 'SELECT string_agg(migration_id::text,CHR(44) ORDER BY migration_id) FROM flex_schema_migrations')" = "$(seq -s, 1 43)"

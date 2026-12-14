@@ -1,5 +1,11 @@
 # MARINA SMART FLEX status
 
+## Current follow-up — 2026-12-14
+
+- Observed branch head before this correction: `3517a56d008ec1f6a41d99c488503dbe085e3427`. Changes in progress: align two disposable-database assertions with the implemented roster contract; update the migration runner's exact registry cardinality from 42 to 43 (42 `APPLIED`, with 0009 still frozen). Workflow commands and security policy are unchanged.
+- CI on `3517a56d008ec1f6a41d99c488503dbe085e3427`: Catalog & Drafts `49259190505` failed its disposable PostgreSQL HTTP contract on two over-specific assertions; Integrated QA Restore and Scope `49259190203` failed stale 42-migration expectations; local-launcher job `151548539207` repeated the same two contract assertion failures. Other FLEX workflows and Release Gate were reported successful on that SHA. Corrected-candidate CI is pending.
+- Migration 0043 remains unapplied in cloud QA. No API/Console deployment, cloud data write, real payment, owner acceptance, or Production action was performed.
+
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
 **Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
