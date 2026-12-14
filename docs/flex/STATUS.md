@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Candidate SHA:** `440e49c533e1dba44c5f6b75e6d6d022189daf42` (FLEX application code unchanged; workflow actions pinned)
+**Application/workflow candidate SHA:** `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd` (the later commits are documentation-only)
 
 ## Environment and release boundary
 
@@ -15,7 +15,7 @@
 - FLEX-005 / HOTEL_OWNER login and cabinet: accepted by the owner; do not repeat.
 - Source branch is at `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. The isolated-console extraction-boundary regression was fixed on this SHA.
 - CI on previous application candidate `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`: 53 checks `SUCCESS`, one `SKIPPED`, no failures. Run IDs: FLEX incremental migration runner `49221627020`; isolated Console `49221627034`; release gate `49221627021`. The skipped `marina-smart-scope-handoff` in run `49221626750` is a scope handoff, not a pass.
-- CI on pinned-workflow candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`: all 14 FLEX workflow runs `SUCCESS`. Key runs: Console `49231604353`, catalog `49231604352`, subscription `49231604512`, integrated QA/restore/migration runner `49231604472`, foundation `49231604319`. Repository-wide `Resort OS Release Gate` run `49231604154` was still in progress at this status snapshot. Static action pin/permissions check also passed.
+- CI on pinned-workflow candidate `440e49c533e1dba44c5f6b75e6d6d022189daf42`: all 14 FLEX workflow runs `SUCCESS`; this SHA also had broad successful coverage. Final status checkpoint `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`: 14/14 FLEX workflows `SUCCESS`, and `Resort OS Release Gate` `SUCCESS` (`49232745581`). Key final runs: Console `49232744861`, catalog `49232745698`, subscription `49232745433`, integrated QA/restore/migration runner `49232744885`, cash reconciliation `49232745469`. Static action pin/permissions check passed.
 - QA migration journal was read before the 0041 change: 40 entries, 39 `APPLIED`, 0009 frozen. The source manifest's filenames and blob hashes matched those 40 entries.
 - **0041 state:** migration `0041_flex_pms_link_status_read.sql` (blob SHA `18595b99be6866abfce0a475eced9fe26f81fbe9`) was applied to QA and journaled against release SHA `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`. A subsequent read confirmed 41 journal entries / 40 `APPLIED`, two scoped policies, status-reader SELECT privileges, no signing-key read privilege, no link-write privilege, and zero PMS links. This application occurred in the preceding assistant turn after the user said “делай дальше” following an exact-SHA prompt; the current rule now requires separate written approval naming exact SHA and target. Do not perform another cloud mutation without that approval.
 
@@ -28,7 +28,7 @@
 
 ## Migration/API owner approval packet
 
-- Current candidate SHA at this snapshot: `b521779523b85ab7e31262db4415ffcc98236cf1`; the API changes after deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382` remain unpublished to the canonical QA alias. Deployment itself was not performed.
+- Application/API candidate at this snapshot: `0ef97c3cf9f0b12cb98d8f319b0fccdf5cce3edd`; API changes after deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382` remain unpublished to the canonical QA alias. Deployment itself was not performed.
 - Read-only QA journal evidence contradicts the task premise: `0039_flex_owner_invoice_preview_read.sql`, `0040_flex_qa_platform_expense_journal.sql`, and `0041_flex_pms_link_status_read.sql` were present as APPLIED; `0009` remains frozen. Do not apply these again.
 - Dry-run only: `python scripts/marina_flex_migration_runner.py --schema flex_private` (configure `FLEX_MIGRATION_DATABASE_URL` to the QA database as `flex_qa_owner`; never disclose its value).
 - Rollback target identified read-only: reassign the API QA alias to `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC` (READY, deployed SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`). Rollback was not executed. Exact migration rollback is not required by the proposed deployment because the QA journal shows 0039/0040/0041 already APPLIED; do not reapply. Approval request should cover API-only deployment to the QA project at the final CI-passing branch SHA, with no database migration. `0009` remains frozen.
