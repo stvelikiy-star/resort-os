@@ -145,7 +145,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "dc008e92e12120f4e8493e777aa25d99353ebd0e",
+    "scripts/marina_rc3_additive_gate.py": "e3a6792c1cb5f156abe6b3ebdeba09f20908abc1",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -183,7 +183,7 @@ APPROVED_P0_BLOBS = {
     "apps/admin/components/AdminExperienceRuntime.tsx": "7891381c49ee47a5ba96ded2022e30a98c900df4",
     "services/api/app/hotel_finance.py": "c4e2ebf37d6e33563444bf601e2136b9db8c56aa",
     "services/api/app/owner_kitchen_reconciliation.py": "3730a87ee12ff4b724af1b76fbe43eb164a85f5f",
-    "apps/mobile/scripts/verify-backend-contract.mjs": "0f3332531d3183a37ac0a8918ed26500eac334d3",
+    "apps/mobile/scripts/verify-backend-contract.mjs": "0c39cce9df2de1f2e0d5ae5afba09018c859cd84",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",
     "apps/mobile/src/api/liveModules.ts": "b704172f700e1e310a68d617ddc25690a92815ab",
     "services/api/app/kitchen_menu_management.py": "d0735da85ab1b795e5293eaa39a60f7bfa0e872c",
@@ -211,7 +211,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accounting_journal.py": "3d3bd07f6117fe5ad125cc20adcddc928b781e33",
     "services/api/app/owner_recognition_policy.py": "b379a397c079581bdbeef843c76374fa67250209",
     "services/api/app/owner_ledger_policy.py": "9bc533ae24f5cf559a9eb739cd205dd88a3fc6db",
-    "services/api/app/owner_accounting_postings.py": "b14f04e772a6747e38409641307c61bdd3146c4a",
+    "services/api/app/owner_accounting_postings.py": "d586097eceb296796b9bf1c531e8fe7dd283ec16",
     "services/api/app/owner_revenue_corrections.py": "10f52e7f916598620c73fa2d3a61f08bed435aaa",
     "services/api/app/owner_delivered_revenue.py": "1e8881079cd4d4a64f96aaabbb51c1d21e59a035",
     "scripts/test_owner_ledger_policy.py": "af71729172cf2b6ef4ad43fc41c5d51cac67bf37",
