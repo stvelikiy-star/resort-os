@@ -3,6 +3,13 @@
 BEGIN;
 
 CREATE ROLE flex_super_admin_access_writer NOLOGIN;
+DO $runtime_grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_read_runtime') THEN
+    EXECUTE 'GRANT flex_super_admin_access_writer TO flex_qa_read_runtime WITH INHERIT FALSE, SET TRUE';
+  END IF;
+END
+$runtime_grant$;
 GRANT USAGE ON SCHEMA public TO flex_super_admin_access_writer;
 GRANT SELECT(subject_id,role,active) ON flex_platform_memberships
   TO flex_super_admin_access_writer;

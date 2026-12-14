@@ -4,6 +4,13 @@
 BEGIN;
 
 CREATE ROLE flex_super_admin_identity_reader NOLOGIN;
+DO $runtime_grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='flex_qa_read_runtime') THEN
+    EXECUTE 'GRANT flex_super_admin_identity_reader TO flex_qa_read_runtime WITH INHERIT FALSE, SET TRUE';
+  END IF;
+END
+$runtime_grant$;
 GRANT USAGE ON SCHEMA public TO flex_super_admin_identity_reader;
 GRANT SELECT(subject_id,role,active,created_at,updated_at)
   ON flex_platform_memberships TO flex_super_admin_identity_reader;

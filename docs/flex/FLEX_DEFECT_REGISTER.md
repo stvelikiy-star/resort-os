@@ -344,3 +344,8 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 
 ### 2026-12-14 — current status-head CI confirmation
 - Exact branch head `6960788764f417c0ca0494396737dc75b9f73692`: all 14 FLEX workflows and Resort OS Release Gate succeeded. This documentation-only commit recorded the already completed disposable PostgreSQL candidate; the route and migration remain unapplied/undeployed in cloud QA. Run IDs are recorded in `docs/flex/STATUS.md`.
+## 2026-12-14 — runtime membership for SUPER_ADMIN roster roles (append-only)
+- **Finding:** API paths use `SET LOCAL ROLE flex_super_admin_identity_reader` and `flex_super_admin_access_writer`; migrations 0042 and 0043 created the NOLOGIN roles but did not grant membership to `flex_qa_read_runtime`, so the runtime cannot assume either role after migration.
+- **RED:** Added a contract requiring each exact membership to be `INHERIT FALSE, SET TRUE`; it failed on both migrations before the fix.
+- **Fix / GREEN:** Both migrations now conditionally grant only their dedicated role to `flex_qa_read_runtime` with inheritance disabled and explicit SET permission. The disposable migration fixture creates the runtime role, and the PostgreSQL catalog contract checks both membership options. Focused contract test 8/8 and migration runner 7/7 pass locally; full FLEX CI is pending.
+- **Scope:** 0042/0043 remain unapplied in Neon QA; API/Console remain undeployed. No users, hotel grants, agreements, payments, or other business records were created. Production unchanged.

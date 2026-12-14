@@ -238,6 +238,7 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f scripts/marina_flex_qa_db_preflight.sql
           psql -X -v ON_ERROR_STOP=1 -c 'CREATE TABLE flex_schema_migrations(migration_id integer PRIMARY KEY,filename text NOT NULL,git_blob_sha char(40) NOT NULL,release_sha char(40) NOT NULL,disposition text NOT NULL,completed_at timestamptz DEFAULT now())'
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE ROLE flex_qa_read_runtime NOLOGIN'
           for file in docs/flex/sql/00{01,02,03,04,05,06,07,08,09,10,11,12,13,14,15}_*.sql; do
             name=$(basename "$file")
             n=$((10#${name:0:4}))

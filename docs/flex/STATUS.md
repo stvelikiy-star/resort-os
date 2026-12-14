@@ -4,7 +4,9 @@
 
 - Observed branch head before the correction: `3517a56d008ec1f6a41d99c488503dbe085e3427`. The roster assertions and migration registry checks have since been corrected and passed on candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`.
 - CI on `3517a56d008ec1f6a41d99c488503dbe085e3427`: Catalog & Drafts `49259190505` failed its disposable PostgreSQL HTTP contract on two over-specific assertions; Integrated QA Restore and Scope `49259190203` failed stale 42-migration expectations; local-launcher job `151548539207` repeated the same two contract assertion failures. These were corrected and the full FLEX set subsequently passed, as recorded below.
-- Migration 0043 remains unapplied in cloud QA. No API/Console deployment, cloud data write, real payment, owner acceptance, or Production action was performed.
+- Fresh read-only Neon QA query on 2026-12-14: 41 migration rows, 40 `APPLIED`, `0009 = SKIPPED_PAYMENT_FREEZE`; migrations 0042 and 0043 are pending. No migration or database write was performed.
+- The same read-only query found 4 hotels (`PENDING`), 1 customer agreement acceptance, 1 QA subscription activation, 0 verified PMS links, 6 synthetic cash events, 0 confirmed real payments, 0 platform expense events, 0 invoices, and 0 of 2 auth users with TOTP enabled. This supersedes the stale zero-acceptance/zero-activation summary below.
+- Found release blocker: API routes use `SET LOCAL ROLE flex_super_admin_identity_reader` and `flex_super_admin_access_writer`, but migrations 0042/0043 did not grant those roles to `flex_qa_read_runtime`. Added the missing non-inheriting, `SET`-enabled memberships and a disposable `pg_catalog` assertion. Focused contract and migration-runner tests now pass; full FLEX CI is pending. No cloud migration, API/Console deployment, real payment, Production action, or owner action was performed.
 
 ## CI correction follow-up — 2026-12-14
 
@@ -15,13 +17,13 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Observed branch HEAD before the current code change:** `d702d842f84162e0b98fc54ad1f583a9b383f9ef`
+**Observed branch HEAD before the current code change:** `e3dab1d2adb8f5366338b49f3416acd9b40e5f68`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 **Latest code candidate SHA:** `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782` (14/14 FLEX workflows and Release Gate succeeded; run IDs above).
 **Latest tested branch head:** `ef2f3617bdeac653657f5b70f9e996873f7a57ec` (documentation-only after the code candidate); 14/14 FLEX workflows and Release Gate succeeded. FLEX run IDs: Hotel Onboarding `49263983115`, Control Plane `49263982970`, QR `49263982849`, Signed Settlement `49263983021`, Refund/Cash `49263983343`, Foundation `49263982987`, Invoice/Ledger `49263982805`, Integrated Restore/Scope `49263982946`, Pricing `49263983314`, Agent/Investor `49263983305`, Paid Renewal `49263983039`, Subscription `49263982571`, Console `49263982712`, Catalog `49263982661`; Release Gate `49263983074`.
 **Latest status-head CI:** `6960788764f417c0ca0494396737dc75b9f73692` passed all 14 FLEX workflows and Release Gate. FLEX run IDs: Control Plane `49272406615`, Paid Renewal `49272406981`, Invoice/Ledger `49272406622`, Console `49272406748`, Catalog `49272406742`, Subscription `49272406926`, Hotel Onboarding `49272406630`, Integrated Restore/Scope `49272406903`, QR `49272406830`, Agent/Investor `49272406685`, Refund/Cash `49272406735`, Signed Settlement `49272406746`, Pricing `49272406698`, Foundation `49272406669`; Release Gate `49272406755`.
-**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. Migration 0043 is not applied in cloud QA; no API/Console deployment was made.
+**Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls, plus the required runtime `SET` memberships for migrations 0042/0043. Code candidate is being committed from observed branch head `e3dab1d2adb8f5366338b49f3416acd9b40e5f68`; full FLEX CI is pending. Migrations 0042/0043 remain absent from cloud QA; no API/Console deployment was made.
 
 ## Accepted and verified
 
@@ -38,16 +40,16 @@
 
 ## Red / open / not verified
 
-- Commercial launch: **NO-GO**. Cloud status provided for 2026-12-14: 4 hotels, 0 agreements accepted, 0 activations, 0 hotels `ACTIVE`.
+- Commercial launch: **NO-GO**. Fresh Neon QA query: 4 hotels, all `PENDING`; 1 agreement accepted and 1 QA activation; 0 verified PMS links.
 - PMS has no recorded hotel links and no jointly approved signer, enrollment, or exchange protocol; live exchange is **НЕ ПРОВЕРЕНО**.
 - Full live cloud acceptance of the latest code, authenticated role routes, two-hotel isolation, and all role/language/theme/viewport combinations: **НЕ ПРОВЕРЕНО**. Disposable-database and CI evidence is not cloud acceptance.
 - FLEX-010 independent restore from an independent backup remains open. Snapshot quota blocks creating a fresh snapshot; the existing 2026-12-01 snapshot predates migration 0038. Same-project rehearsal is not independent-backup acceptance.
-- Historical QA read confirmed migration 0041 had already been applied at release SHA `8b7b950cf4a0bee60f7c11c6692ef0783adadc04`; no new cloud mutation is authorized or proposed here. Current journal state was not re-read in this update.
-- Current API alias was last read as READY on deployment `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC`, Git SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`. Current alias was not re-read in this update; newer code has not been deployed by this work.
+- Fresh registry read confirms migrations 0039–0041 are `APPLIED`; 0042–0043 are absent. The payment freeze row remains present.
+- Fresh Vercel QA read: API deployment `dpl_AWoXhRK1dewcacY6YYTkiAENrzHC` and Console deployment `dpl_De9RW4Tv42pAZaeVUMDwjsMGFUxv` are `READY` on SHA `a5cad7170d6c61d7d29b51f817539a465e35d382`, not the current branch candidate. `/health`, Console `/api/status`, and Console `/` returned HTTP 200. Runtime reports QA mode, least privilege, payments/payouts/linking disabled; QA onboarding and catalog drafts enabled.
 
 ## ЖДЁТ ВЛАДЕЛЬЦА
 
-- Personally accept the actual agreement in a browser. On 2026-12-14, cloud evidence is 0 acceptances, 0 activations, and 0 of 4 hotels in `ACTIVE`; the agent must not sign or simulate acceptance.
+- The owner personally accepts the next hotel's actual agreement in a browser. Current QA has 1 acceptance and 1 activation; the agent must not sign or simulate another acceptance.
 - Cloud browser acceptance of owner routes and cross-hotel isolation. Operator access cannot run `SET ROLE`; verify through the owner's real login.
 - FLEX-010 independent restore: sanctioned recovery path and snapshot capacity; current historical snapshot is from 2026-12-01 and predates 0038.
 - SUPER_ADMIN TOTP enrollment: current count is 0 of 2 users; owner binds personally.
@@ -62,4 +64,4 @@
 
 ## Следующий шаг
 
-SUPER_ADMIN hotel-access management is complete in disposable PostgreSQL and CI. The next cloud step is to apply migration 0043 and deploy API/Console to QA on an exact SHA after the separate written owner approval. No account creation, role assignment, or cloud acceptance is implied. Actual owner login, TOTP enrollment, agreement acceptance, cross-hotel acceptance, independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.
+Verify this correction in the disposable PostgreSQL CI, then record the exact resulting branch SHA and request separate written owner approval for migrations 0042 and 0043, the non-inheriting `SET` memberships for `flex_qa_read_runtime`, and API/Console QA deployment. Do not apply migrations, change runtime grants, or deploy before that approval. No account creation, hotel access change, or customer acceptance is implied.

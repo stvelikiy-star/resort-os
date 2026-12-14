@@ -52,6 +52,20 @@ class CatalogAdminP0(unittest.TestCase):
         self.assertNotIn("flex_confirmed_payments", sql)
         self.assertNotIn("flex_hotel_links", sql)
 
+    def test_super_admin_roster_roles_are_settable_but_not_inherited_by_runtime(self):
+        sql_root = Path(__file__).resolve().parents[1] / "docs" / "flex" / "sql"
+        grants = {
+            "0042_flex_super_admin_access_roster_read.sql": "flex_super_admin_identity_reader",
+            "0043_flex_super_admin_owner_access_write.sql": "flex_super_admin_access_writer",
+        }
+        for filename, role in grants.items():
+            with self.subTest(migration=filename):
+                sql = (sql_root / filename).read_text()
+                self.assertIn(
+                    f"GRANT {role} TO flex_qa_read_runtime WITH INHERIT FALSE, SET TRUE",
+                    sql,
+                )
+
     def test_only_super_admin_with_mfa(self):
         admin = PlatformPrincipal(subject_id="qa-verified-admin", role="SUPER_ADMIN",
                                   mfa_verified=True)

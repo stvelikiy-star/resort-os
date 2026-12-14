@@ -43,6 +43,15 @@ BEGIN
     RAISE EXCEPTION 'FLEX_CATALOG_ROLE_BOUNDARY';
   END IF;
 
+  IF (SELECT count(*) FROM pg_auth_members m
+      JOIN pg_roles granted ON granted.oid=m.roleid
+      JOIN pg_roles member ON member.oid=m.member
+      WHERE member.rolname='flex_qa_read_runtime'
+        AND granted.rolname=ANY(ARRAY['flex_super_admin_identity_reader','flex_super_admin_access_writer'])
+        AND NOT m.inherit_option AND m.set_option)<>2 THEN
+    RAISE EXCEPTION 'FLEX_CATALOG_SUPER_ADMIN_RUNTIME_ROLE_MEMBERSHIP';
+  END IF;
+
   SELECT string_agg(DISTINCT c.relname,', ') INTO bad
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
@@ -139,7 +148,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relname IN ('properties','reservations','guests','folio','staff_users'))
   THEN RAISE EXCEPTION 'FLEX_CATALOG_PMS_OBJECT_PRESENT'; END IF;
-  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 11 NOLOGIN roles; 13 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
+  RAISE NOTICE 'PASS FLEX pg_catalog: % business tables FORCE RLS; 11 constrained app roles; 13 immutable journal triggers; frozen settlement; no ledger writes or PMS objects',business_tables;
 END $catalog$;
 
 SELECT c.relname AS table_name,c.relrowsecurity AS rls,c.relforcerowsecurity AS force_rls,
