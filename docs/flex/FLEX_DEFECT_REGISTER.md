@@ -341,3 +341,6 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 
 ### 2026-12-14 — final branch-head CI confirmation
 - Exact branch head `ef2f3617bdeac653657f5b70f9e996873f7a57ec`: all 14 FLEX workflows and Resort OS Release Gate succeeded. Run IDs are recorded in `docs/flex/STATUS.md`. This was documentation-only after the tested code candidate; migration 0043 remains unapplied in cloud QA and API/Console remain undeployed.
+
+### 2026-12-14 — current status-head CI confirmation
+- Exact branch head `6960788764f417c0ca0494396737dc75b9f73692`: all 14 FLEX workflows and Resort OS Release Gate succeeded. This documentation-only commit recorded the already completed disposable PostgreSQL candidate; the route and migration remain unapplied/undeployed in cloud QA. Run IDs are recorded in `docs/flex/STATUS.md`.

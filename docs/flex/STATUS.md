@@ -20,6 +20,7 @@
 
 **Latest code candidate SHA:** `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782` (14/14 FLEX workflows and Release Gate succeeded; run IDs above).
 **Latest tested branch head:** `ef2f3617bdeac653657f5b70f9e996873f7a57ec` (documentation-only after the code candidate); 14/14 FLEX workflows and Release Gate succeeded. FLEX run IDs: Hotel Onboarding `49263983115`, Control Plane `49263982970`, QR `49263982849`, Signed Settlement `49263983021`, Refund/Cash `49263983343`, Foundation `49263982987`, Invoice/Ledger `49263982805`, Integrated Restore/Scope `49263982946`, Pricing `49263983314`, Agent/Investor `49263983305`, Paid Renewal `49263983039`, Subscription `49263982571`, Console `49263982712`, Catalog `49263982661`; Release Gate `49263983074`.
+**Latest status-head CI:** `6960788764f417c0ca0494396737dc75b9f73692` passed all 14 FLEX workflows and Release Gate. FLEX run IDs: Control Plane `49272406615`, Paid Renewal `49272406981`, Invoice/Ledger `49272406622`, Console `49272406748`, Catalog `49272406742`, Subscription `49272406926`, Hotel Onboarding `49272406630`, Integrated Restore/Scope `49272406903`, QR `49272406830`, Agent/Investor `49272406685`, Refund/Cash `49272406735`, Signed Settlement `49272406746`, Pricing `49272406698`, Foundation `49272406669`; Release Gate `49272406755`.
 **Current candidate:** SUPER_ADMIN hotel-grant editing for existing active HOTEL_OWNER memberships, behind MFA and append-only audit controls. Migration 0043 is not applied in cloud QA; no API/Console deployment was made.
 
 ## Accepted and verified
@@ -61,4 +62,4 @@
 
 ## Следующий шаг
 
-Complete the current SUPER_ADMIN access-management candidate in disposable PostgreSQL and CI, then continue remaining SUPER_ADMIN scope. Do not treat access-grant editing as account creation, role assignment, or cloud acceptance. Actual owner login, owner TOTP enrollment, cloud agreement acceptance, cross-hotel acceptance, current independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.
+SUPER_ADMIN hotel-access management is complete in disposable PostgreSQL and CI. The next cloud step is to apply migration 0043 and deploy API/Console to QA on an exact SHA after the separate written owner approval. No account creation, role assignment, or cloud acceptance is implied. Actual owner login, TOTP enrollment, agreement acceptance, cross-hotel acceptance, independent recovery, PMS approval, real-money policy, and launch decisions remain owner-controlled.
