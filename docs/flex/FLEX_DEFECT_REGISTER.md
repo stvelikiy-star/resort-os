@@ -335,3 +335,6 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 
 ### 2026-12-14 — corrected SUPER_ADMIN access candidate CI
 - Code candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`: all 14 FLEX workflows and Resort OS Release Gate succeeded. Integrated QA Restore/Scope `49261854696`, Catalog & Drafts `49261854479`, and Release Gate `49261854491` specifically passed after the contract/cardinality corrections. All disposable-database checks ran in CI; no cloud migration, deploy, or real business operation occurred. Migration 0043 remains unapplied in cloud QA.
+
+### 2026-12-14 — exact branch-head CI confirmation
+- Exact branch head `37ee482d417bc457ea5065cf507ff1a1cfd1c52f`: all 14 FLEX workflows and Resort OS Release Gate succeeded. This confirms the documentation refresh on the tested code candidate; no application behavior changed. Migration 0043 remains unapplied in cloud QA; no deploy or business data operation occurred.
