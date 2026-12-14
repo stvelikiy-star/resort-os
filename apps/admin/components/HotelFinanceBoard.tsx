@@ -285,7 +285,7 @@ type LedgerCoverage = {
   counts: Record<string, number>;
   blockers: string[];
   package_split_documented_candidates_kgs?: { lodging: string; dining: string; other: string };
-  package_document_balance_kgs?: { unclassified: string; excess: string };
+  package_document_balance_kgs?: { unclassified: string; excess: string; documented_discount?: string };
   package_allocation_verified?: false;
   posted_ledger_subtotals: {
     posting_line_count: number; revenue_kgs: string; expense_cogs_kgs: string; contribution_kgs: string;
@@ -704,6 +704,8 @@ export default function HotelFinanceBoard() {
                 <div><span>Разбивка пакетов: другие услуги</span><strong>{exactSom(ledger.package_split_documented_candidates_kgs.other)}</strong></div>
                 {ledger.package_document_balance_kgs && <>
                   <div><span>Суммы пакетов совпали по документам</span><strong>{ledger.counts.package_document_balanced_count ?? "—"} / {ledger.counts.package_document_source_count ?? "—"}</strong></div>
+                  {ledger.package_document_balance_kgs.documented_discount !== undefined &&
+                    <div><span>Документированные скидки по пакетам до налогов</span><strong>{exactSom(ledger.package_document_balance_kgs.documented_discount)}</strong></div>}
                   <div><span>Не распределено до налогов</span><strong>{exactSom(ledger.package_document_balance_kgs.unclassified)}</strong></div>
                   <div><span>Превышение суммы пакетов</span><strong>{exactSom(ledger.package_document_balance_kgs.excess)}</strong></div>
                 </>}

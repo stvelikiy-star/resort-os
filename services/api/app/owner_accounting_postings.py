@@ -729,6 +729,8 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
              SELECT e.id,e."faceValueKgs",
                     COALESCE(sum(c."amountKgs") FILTER(
                       WHERE c.kind IN ('DISCOUNT','CANCELLATION')),0) AS reductions,
+                    COALESCE(sum(c."amountKgs") FILTER(WHERE c.kind='DISCOUNT'),0)
+                      AS documented_discount,
                     COALESCE(sum(c."amountKgs") FILTER(
                       WHERE c.kind='PACKAGE_SPLIT' AND c.component IN
                             ('LODGING','DINING','OTHER')),0) AS classified,
@@ -753,6 +755,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
                     AND splits>0)::int AS package_document_balanced_count,
                   count(*) FILTER(WHERE difference>0)::int AS package_document_under_count,
                   count(*) FILTER(WHERE difference<0)::int AS package_document_over_count,
+                  COALESCE(sum(documented_discount),0) AS documented_discount,
                   COALESCE(sum(difference) FILTER(WHERE difference>0),0) AS unclassified,
                   COALESCE(sum(-difference) FILTER(WHERE difference<0),0) AS excess
            FROM balances""",pid,from_date,to_date)
@@ -1053,7 +1056,7 @@ async def period_coverage(conn,pid,from_date,to_date,tz):
             },
             "package_document_balance_kgs":{
                 component:str(Decimal(package_balance[component]).quantize(Decimal("0.0001")))
-                for component in ("unclassified","excess")
+                for component in ("unclassified","excess","documented_discount")
             },
             "package_allocation_verified":package_verified,
             "package_partial_delivery_adjustment_kgs":None,
