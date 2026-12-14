@@ -106,7 +106,7 @@ REVIEWED_SHARED_STAFF_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "7891381c49ee47a5ba96ded2022e30a98c900df4",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "f34772c8b9c51ee2e961fb3067a4b0120f45ccae",
     "services/api/app/hotel_finance.py": "c4e2ebf37d6e33563444bf601e2136b9db8c56aa",
     "apps/mobile/scripts/verify-backend-contract.mjs": "0c39cce9df2de1f2e0d5ae5afba09018c859cd84",
     "apps/mobile/app/finance.tsx": "f2da18c769ad7af5a2246664ea10bf49f9a94943",

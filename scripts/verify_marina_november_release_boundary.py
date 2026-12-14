@@ -76,6 +76,8 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "AGENT_RULES.md": "06450ced0d29953ea202b3ad71a361d7e364a9ff",
+    "STATUS.md": "cf797c9b2c54b83348cf81796facc8f98a859c92",
     "apps/mobile/src/components/OwnerRefundReview.tsx": "0d0891242ccff25ca41e8be4ff36c446bc9e0aa8",
     "apps/mobile/src/api/http.ts": "ec121dfd3b278dea16a5b814ea309623b03d35d3",
     "apps/admin/components/ReservationFolioPanel.tsx": "61b5e7b993e68bc3cacb33a681ae538a5fb4c616",
@@ -146,7 +148,7 @@ APPROVED_P0_BLOBS = {
     "apps/staff/components/WaiterEntry.tsx": "939bf766588432200172b4d9f14fe96f0b13611b",
     # The additive RC3 gate is also pinned: immutable historical evidence
     # remains unchanged, only reviewed current-release additions are accepted.
-    "scripts/marina_rc3_additive_gate.py": "8a14e79326ddfc0d35b2d0ccb19af0e24f13e0d4",
+    "scripts/marina_rc3_additive_gate.py": "a0174aa88c625ae45fa85c85900451f3ec1f6741",
     # PR #592: reviewed staging-only shared Staff operational routes and
     # two-hotel auth regression. Exact blob pins keep this exception fail-closed.
     "services/api/app/shared_auth_preview.py": "22d59980e7bf38531ea887b62e64f08a179f9067",
@@ -181,7 +183,7 @@ APPROVED_P0_BLOBS = {
     "services/api/app/owner_accrual_readiness.py": "a6484821beaae10aa3f3de3bbf5011e38389872f",
     "scripts/test_owner_served_kitchen_cost_trace.py": "c30f2859bd5769228c7cbcd1a1c6159797369abf",
     "scripts/marina_shared_served_cost_trace_ci.py": "0d8a608004d04fd6b4ad01f548da34fc59627385",
-    "apps/admin/components/AdminExperienceRuntime.tsx": "7891381c49ee47a5ba96ded2022e30a98c900df4",
+    "apps/admin/components/AdminExperienceRuntime.tsx": "f34772c8b9c51ee2e961fb3067a4b0120f45ccae",
     "services/api/app/hotel_finance.py": "c4e2ebf37d6e33563444bf601e2136b9db8c56aa",
     "services/api/app/owner_kitchen_reconciliation.py": "3730a87ee12ff4b724af1b76fbe43eb164a85f5f",
     "apps/mobile/scripts/verify-backend-contract.mjs": "0c39cce9df2de1f2e0d5ae5afba09018c859cd84",
