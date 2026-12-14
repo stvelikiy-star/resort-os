@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-14
 **Branch:** `qa/flex-pilot-20261124`
-**Branch HEAD before this status refresh:** `cc80d67308c22c857c872cabf0364cd7876fcb2d`
+**Branch HEAD before this status refresh:** `f0d477ff77a4a5c0a435de58b878b301082862e2`
 **Environment:** isolated QA (Neon `marina-smart-flex-qa`, database `flex_qa`; Vercel QA project `marina-smart-flex-api-qa`). No Production work.
 
 ## Accepted and verified
@@ -14,7 +14,7 @@
 - CI on branch HEAD `ee5f2aaf0013fb82758b1478ec3a6a6a843d82da`: 14/14 FLEX workflows and the Resort OS Release Gate succeeded. FLEX run IDs: pricing `49233722846`, QR `49233723180`, paid renewal `49233722889`, hotel onboarding `49233722858`, signed settlement `49233723137`, refund/cash `49233722928`, control plane `49233722883`, foundation `49233722873`, Console `49233723185`, subscription `49233722957`, invoice ledger `49233723230`, integrated QA/restore/scope `49233723141`, agent/investor `49233723223`, catalog/drafts `49233722885`; Release Gate `49233723005`.
 - MFA implementation and contract coverage exist in source/tests. A read-only QA query counted 2 auth users and 0 with TOTP enabled (0/2); the owner performs enrollment.
 - 0009 remains `SKIPPED_PAYMENT_FREEZE`.
-- SUPER_ADMIN read-only access roster implementation is in progress at candidates `cc80d67308c22c857c872cabf0364cd7876fcb2d`, `3dcb45b7e0a7b1b17239ecc3c9c8d3330e3da7c8`, and `bc50fe8262bf2fd515f4c9674143ade99338d640`: explicit MFA gate, limited membership/role/hotel fields, NOLOGIN RLS reader, no write actions. RED-before/GREEN-after source contracts and focused local tests pass. Disposable install/restore and incremental migration checks passed after count fixes. CI `49248190149` found a final missing `os` import in the HTTP RLS contract; corrected in the next candidate. Rerun pending. Migration 0042 is not applied; API/Console are not deployed.
+- SUPER_ADMIN access roster candidate `f0d477ff77a4a5c0a435de58b878b301082862e2`: explicit verified-MFA gate, limited membership/role/hotel fields, dedicated NOLOGIN RLS reader, read-only interface. Contract followed RED then GREEN; focused local checks pass. All 14 FLEX workflows and Release Gate succeeded on this candidate. FLEX run IDs: renewal `49249120231`, invoice/ledger `49249120192`, Console `49249120246`, control plane `49249120208`, agent/investor `49249120233`, QR `49249120299`, onboarding `49249120310`, pricing `49249120300`, subscription `49249120187`, signed settlement `49249120413`, foundation `49249120217`, refund/cash `49249120219`, integrated restore/scope `49249120240`, catalog/drafts `49249120223`; Release Gate `49249120245`. Migration 0042 is not applied; API/Console are not deployed.
 - CI on the branch HEAD before this status refresh (`27dbe2539baec0b383c947fcc3a839faf1b34609`): all 14 FLEX workflows and Resort OS Release Gate `SUCCESS`. Run IDs: pricing `49236157650`, renewal `49236158040`, invoice/ledger `49236157617`, Console `49236157703`, refund/cash `49236157610`, onboarding `49236157771`, foundation `49236157872`, integrated QA/restore `49236157604`, QR `49236157727`, catalog `49236157612`, agent/investor `49236157709`, signed settlement `49236158049`, subscription `49236157801`, control plane `49236157950`; Release Gate `49236157869`.
 
 ## Red / open / not verified
@@ -43,4 +43,4 @@
 
 ## Следующий шаг
 
-Finish the SUPER_ADMIN access-roster contract on disposable PostgreSQL and CI, then record the exact candidate and workflow run IDs. Keep migration 0042 unapplied and API/Console undeployed. Next after that: continue to the next concrete open FLEX defect in plan order, with focused RED/GREEN contract evidence; owner-controlled cloud acceptance and the listed approvals remain separate gates.
+Next: record this successful disposable/CI roster acceptance, then continue to the next concrete open item in FLEX plan order using focused RED/GREEN evidence. Keep cloud acceptance, independent recovery, PMS approval, real-money policy, and launch gates with the owner. Verify FLEX CI on the final documentation SHA before reporting.
