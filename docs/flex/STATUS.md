@@ -11,7 +11,7 @@ This checkpoint supersedes older statements below that describe the current clou
 - Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The recorded terms acceptance is not evidence of a legally signed agreement.
 - Current catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. The commercial catalogue and subscription lifecycle have not passed operational acceptance.
 - At the earlier source-project inventory, the original project remained on Free with its six-hour history, the 2026-12-01 snapshot, and the historical 2026-12-09 backup/restore pair. Those objects were not independent current backups; see the verified separate-project recovery follow-up below.
-- Owner-driven authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
+- The owner has declined personal browser login/logout and live user acceptance. Authenticated cloud role and cross-hotel acceptance remain OPEN; no user login or logout was attempted. Continue only with internal and automated work. No real payment, Production change, or new business record was performed.
 
 ## Verified separate-project QA recovery — 2026-12-15
 
@@ -88,5 +88,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Продолжить QA-приёмку действий владельца: личный вход SUPER_ADMIN, проверка своих гостиниц и отказа в доступе к чужой гостинице, затем визуальная, договорная и PMS-приёмка. Отдельная копия восстановлена, но не подключена к приложениям. Миграции и API/Console deployments не выполнять без отдельного разрешения на точный SHA и QA-цель.
+Продолжить внутреннюю UX-проверку без входа: расширить существующий изолированный Playwright-сценарий до матрицы RU/KG/EN × Dark/Light × 390/820/1440 px и зафиксировать переполнение и переключение темы. Личную облачную авторизацию и приёмку двух гостиниц оставить OPEN по решению владельца. Отдельную копию к приложениям не подключать; миграции и API/Console deployments не выполнять без отдельного разрешения на точный SHA и QA-цель.
 
