@@ -367,3 +367,10 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 - Test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Console Read-Only run `49527639186` passed the 18-combination Playwright matrix. Two-hotel template reuse, locale state, theme token change, `aria-pressed`, and no horizontal overflow were checked against local assets and synthetic API fixtures.
 - Same-SHA focused acceptance: Two-Property Isolation `49527638365`, Integrated QA Restore and Scope `49527638486`, Catalog & Drafts `49527638601`, Resort OS Release Gate `49527638262`: SUCCESS; all 14 FLEX workflows succeeded. No cloud database, deployment, owner identity, real agreement, payment, or email was used.
 - Limits: no screenshot review or actual owner authentication occurred, by owner instruction. Keep live role/visual acceptance OPEN. Tax treatment remains explicitly unresolved; pricing quotes stay pre-tax with `NOT_CALCULATED`, and no tax policy version or business term was added.
+
+
+### 2026-12-15 — owner-independent tariff/agreement/subscription contract review
+- Reviewed current branch HEAD `2736c8e3fc8fc1ef199d87b90b4b4859bdb6ac98`; application logic is unchanged from candidate `774074e7dc7e6ddf689fae2560552816984d3da1` (comparison shows only documentation and the isolated browser coverage script changed after that candidate).
+- Source contracts keep quotes pre-tax (`NOT_CALCULATED`); invoice preparation requires explicit approved-tax evidence, signed agreement and verified PMS link, and does not issue invoices. Subscription state logic is proposal-only and is not connected to a live scheduler or PMS enforcement. No code defect found in this scoped review.
+- Exact test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Pricing Contract `49527639227`, Invoice and Ledger `49527638245`, Subscription State Contracts `49527638566` SUCCESS; all 14 FLEX workflows and Resort OS Release Gate SUCCESS.
+- No owner login, cloud write, migration, deployment, agreement acceptance, tax-policy creation, payment, or customer record occurred. Live acceptance and legal/tax/PMS decisions remain OPEN.

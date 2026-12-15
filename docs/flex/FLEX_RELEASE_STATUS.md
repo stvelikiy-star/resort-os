@@ -1,5 +1,10 @@
 # FLEX release status — Stage 0
 
+## 2026-12-15 — owner-independent commercial contract review
+
+At branch HEAD `2736c8e3fc8fc1ef199d87b90b4b4859bdb6ac98`, the scoped source review found no contract-code defect. Quotes remain `NOT_CALCULATED` for tax; invoice planning requires explicit tax evidence, signed agreement and verified PMS link; subscription transitions remain non-operational proposals. Exact focused CI on `9ec7fed8a48ac72731593930efb467e09d6d0f0d` passed Pricing Contract `49527639227`, Invoice and Ledger `49527638245`, Subscription State Contracts `49527638566`; all 14 FLEX workflows and Resort OS Release Gate passed. This does not establish live owner/cloud acceptance. Tax/legal terms, real agreement, PMS trust and live acceptance remain open. No code, database, deployment, commercial record or payment changed.
+
+
 ## Current verified release checkpoint — 2026-12-15
 
 This checkpoint supersedes older current-state claims below; earlier dated entries are historical records.

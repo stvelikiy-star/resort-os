@@ -1,5 +1,16 @@
 # MARINA SMART FLEX status
 
+## 2026-12-15 — owner-independent commercial contract review
+
+Reviewed at branch HEAD `2736c8e3fc8fc1ef199d87b90b4b4859bdb6ac98`. Compare with application candidate `774074e7dc7e6ddf689fae2560552816984d3da1` shows only the locale/theme/viewport browser test and documentation changed afterward; application contract code is unchanged.
+
+- Pricing quotes remain pre-tax with `tax_status=NOT_CALCULATED`. The invoice planning function requires explicit tax-rule evidence, a signed agreement and a verified PMS link; it prepares a plan and does not issue an invoice.
+- Subscription logic is a pure transition decision. Evidence must come from trusted transactionally scoped records; the preview SQL records immutable events and does not run a scheduler or enforce access in PMS.
+- The package-term calculator supports 1, 3, 6 and 12 month terms, but current policy values and tax treatment are not confirmed commercial terms. No tax rate, agreement, subscription, payment, or customer record was created.
+- Exact test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Pricing Contract `49527639227`, Invoice and Ledger `49527638245`, Subscription State Contracts `49527638566` — SUCCESS. All 14 FLEX workflows and Resort OS Release Gate succeeded. These are source/CI checks, not live account or cloud business acceptance.
+- No code defect found in this scoped review. Legal/tax approval, verified PMS link, actual signed agreement, and live operational acceptance remain open.
+
+
 ## Current verified QA checkpoint — 2026-12-15
 
 This checkpoint supersedes older statements below that describe the current cloud state. Dated entries remain as history.
@@ -90,5 +101,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Продолжить следующий owner-independent пункт коммерческой приёмки: сверить существующие тарифные, договорные и подписочные контракты на кодовом кандидате `774074e7dc7e6ddf689fae2560552816984d3da1`. Не задавать налоговые ставки, не принимать договоры и не создавать бизнес-записи без решения владельца. Личные облачные роли и гостиничная приёмка остаются OPEN. QA-базу и Vercel не менять.
+Проверить без изменений и без оплаты, какие независимые варианты восстановления доступны для FLEX QA; сохранить текущую QA-базу и существующие точки восстановления. Если независимое восстановление нельзя выполнить на бесплатном плане, зафиксировать конкретный блокер. Не просить владельца входить в браузер и не менять базу или Vercel.
 
