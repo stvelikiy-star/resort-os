@@ -381,3 +381,9 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 - QA has one 2026-12-01 manual snapshot and existing 2026-12-09 backup/restore branches; recovery project has no snapshots. Snapshot schedule reads returned empty for both root branches.
 - Per current Neon docs (Backup & Restore; Automate pg_dump backups), the Free plan supports one manual snapshot and scheduled snapshots are paid-plan functionality; a separate export requires an external destination. No external destination/access is configured or authorized.
 - No database, branch, snapshot, project, credential, paid plan, deployment, or business record was modified. FLEX-010 remains OPEN; next action is to obtain an authorized external destination/access method, then rehearse export and restore without changing source QA.
+
+
+### 2026-12-15 — recovery-path note correction
+- Correction to this turn's earlier wording: “no external destination/access is configured or authorized” was too broad. PR #614 owner comment 7183379783 records an owner-approved Ubuntu backup directory and a 336,980-byte archive used for a 2026-11-26 restore. That is historical evidence; current host and archive state were not rechecked.
+- The 2026-12-10 handoff explicitly says a new export was blocked by tool security and must not be bypassed. Therefore do not request a new destination solely on the basis of the earlier wording, and do not try another route around the block.
+- FLEX-010 remains OPEN because the archived restore predates current QA state. Next step is a sanctioned execution path for a fresh export and restore to the existing approved directory. No host, database or backup object was changed.

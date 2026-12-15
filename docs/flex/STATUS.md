@@ -6,7 +6,7 @@
 - Source QA has one manual snapshot dated 2026-12-01 and the existing 2026-12-09 backup/restore branches. Recovery QA has no snapshot. Snapshot schedules are empty on both root branches.
 - Current Neon documentation says Free includes one manual snapshot and automated snapshot schedules are available on paid plans; independent exports can be stored externally via `pg_dump`. References: https://neon.com/docs/guides/backup-restore and https://neon.com/docs/manage/backup-pg-dump-automate
 - Therefore a separate Neon project copy exists, but an independently stored, current backup-and-restore acceptance is NOT VERIFIED. No snapshot, branch, project, database, credential, or external storage was created or changed. No plan purchase.
-- Next requirement: an authorized external backup destination and its approved access method. Until available, preserve QA and existing recovery points; do not claim FLEX-010 closed.
+- Historical evidence: the owner-approved Ubuntu backup directory was used for an older 2026-11-26 recovery archive (PR #614 comment 7183379783). Later release notes (2026-12-10) explicitly state that a new export remains blocked by tool security and must not be bypassed. The current directory/archive state was not rechecked in this turn. A new storage destination is not required by the recorded evidence; FLEX-010 needs a current export/restore through a sanctioned execution path.
 
 
 ## 2026-12-15 — owner-independent commercial contract review
@@ -110,5 +110,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Получить разрешённый внешний адрес хранения и способ доступа для независимой копии FLEX QA; затем выполнить export/restore rehearsal без изменения исходной базы. До появления этого ресурса независимое восстановление остаётся OPEN. Личный вход владельца не запрашивается; QA и Vercel не менять.
+Использовать ранее одобренный Ubuntu backup-каталог для актуального export/restore только после появления разрешённого способа выполнения выгрузки. Запись от 2026-12-10 запрещает обходить блок инструмента безопасности; до санкционированного способа FLEX-010 остаётся OPEN. Состояние хоста и каталога в этом ходе не проверялось.
 
