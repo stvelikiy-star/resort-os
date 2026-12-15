@@ -12,6 +12,8 @@ This checkpoint supersedes older statements below that describe the current clou
 - Current catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. The commercial catalogue and subscription lifecycle have not passed operational acceptance.
 - At the earlier source-project inventory, the original project remained on Free with its six-hour history, the 2026-12-01 snapshot, and the historical 2026-12-09 backup/restore pair. Those objects were not independent current backups; see the verified separate-project recovery follow-up below.
 - The owner has declined personal browser login/logout and live user acceptance. Authenticated cloud role and cross-hotel acceptance remain OPEN; no user login or logout was attempted. Continue only with internal and automated work. No real payment, Production change, or new business record was performed.
+- Internal Playwright matrix PASS on code/test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Console Read-Only CI run `49527639186` passed all 18 RU/KG/EN × Dark/Light × 390/820/1440 px cases, including template reuse between two synthetic hotels. It asserts locale/theme state and no horizontal overflow; it is not screenshot review or live role acceptance. Full visual/cloud acceptance remains OPEN.
+- Pricing quote contract intentionally keeps `tax_status=NOT_CALCULATED`; the versioned commercial policy marks tax treatment unresolved. No tax rate/version or customer agreement was created. The latest recorded cloud checkpoint lists 0 tax-policy versions.
 
 ## Verified separate-project QA recovery — 2026-12-15
 
@@ -88,5 +90,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Матрица RU/KG/EN × Dark/Light × 390/820/1440 px добавлена в изолированный Chromium-сценарий. Дождаться профильных CI; исправлять только воспроизведённое переполнение или ошибку переключения темы. Личную облачную авторизацию и приёмку гостиниц оставить OPEN по решению владельца. К QA-базе и Vercel не подключаться и не выполнять миграции/деплои.
+Продолжить следующий owner-independent пункт коммерческой приёмки: сверить существующие тарифные, договорные и подписочные контракты на кодовом кандидате `774074e7dc7e6ddf689fae2560552816984d3da1`. Не задавать налоговые ставки, не принимать договоры и не создавать бизнес-записи без решения владельца. Личные облачные роли и гостиничная приёмка остаются OPEN. QA-базу и Vercel не менять.
 

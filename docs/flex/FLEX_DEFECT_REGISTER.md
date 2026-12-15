@@ -361,3 +361,9 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 ### 2026-12-15 — isolated visual matrix expanded; CI pending
 - Extended the existing `scripts/marina_flex_tariff_template_browser.py` scenario from three paired width/locale cases to all 18 combinations of 390/820/1440 px, RU/KG/EN and Dark/Light. It asserts that the theme token changes, `aria-pressed` and body class agree, the document locale is correct, and the page has no horizontal overflow before and after the existing two-hotel template-reuse flow.
 - This is a disposable local-asset/API-fixture browser run; it does not sign in to QA or test live user accounts. Focused CI on the resulting branch SHA is PENDING; no visual matrix PASS is claimed yet. No application route, database, deployment, secret, payment, or business record changed.
+
+
+### 2026-12-15 — full isolated locale/theme/viewport matrix PASS
+- Test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Console Read-Only run `49527639186` passed the 18-combination Playwright matrix. Two-hotel template reuse, locale state, theme token change, `aria-pressed`, and no horizontal overflow were checked against local assets and synthetic API fixtures.
+- Same-SHA focused acceptance: Two-Property Isolation `49527638365`, Integrated QA Restore and Scope `49527638486`, Catalog & Drafts `49527638601`, Resort OS Release Gate `49527638262`: SUCCESS; all 14 FLEX workflows succeeded. No cloud database, deployment, owner identity, real agreement, payment, or email was used.
+- Limits: no screenshot review or actual owner authentication occurred, by owner instruction. Keep live role/visual acceptance OPEN. Tax treatment remains explicitly unresolved; pricing quotes stay pre-tax with `NOT_CALCULATED`, and no tax policy version or business term was added.
