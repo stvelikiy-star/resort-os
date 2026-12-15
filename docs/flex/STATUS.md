@@ -10,8 +10,16 @@ This checkpoint supersedes older statements below that describe the current clou
 - Exact-SHA CI: all 14 FLEX workflows and Resort OS Release Gate succeeded. One of 45 repository pull-request workflow runs failed: non-FLEX `PMS Owner Grid CI` (ambiguous Playwright selector for “Шахматка”). This failure is outside PR #597's FLEX changes; the PR remains draft.
 - Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The recorded terms acceptance is not evidence of a legally signed agreement.
 - Current catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. The commercial catalogue and subscription lifecycle have not passed operational acceptance.
-- Neon remains on the free plan with six-hour history retention. After inventory, obsolete restored branch `flex-qa-independent-restore-20261202` (`br-bold-moon-bafue40z`, 31 migrations, restored from the retained 2026-12-01 snapshot) was removed from the active branch list. The active `qa` branch and snapshot were verified present after cleanup. Three branches remain: `qa`, the 2026-12-09 backup, and its restore child. No paid plan was purchased or enabled. The remaining backup/restore pair is historical (38 migrations) and is not an independent current backup; off-project recovery remains unverified.
+- At the earlier source-project inventory, the original project remained on Free with its six-hour history, the 2026-12-01 snapshot, and the historical 2026-12-09 backup/restore pair. Those objects were not independent current backups; see the verified separate-project recovery follow-up below.
 - Owner-driven authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
+
+## Verified separate-project QA recovery — 2026-12-15
+
+- Created a separate Free Neon project `marina-smart-flex-recovery-qa` (`delicate-hall-17952597`, `aws-eu-central-1`), with default branch `qa-restore` (`br-billowing-dew-bgkkrqjl`) and database `flex_qa`. The organization remains on Free.
+- Source: project `marina-smart-flex-qa` (`frosty-art-51219188`), default branch `qa` (`br-spring-rice-bak1xu5l`). The source branch was not changed. A temporary direct-TLS `pg_dump -Fc` archive (414,115 bytes; 815 TOC entries) was restored to the new project in one transaction and removed from the Linux host after success. The PostgreSQL 18.7 client emitted one PG18-only `SET transaction_timeout`, which was removed for the PG16 target. Five `ALTER DEFAULT PRIVILEGES` statements for source-owned roles were omitted because those roles are not grantors in the new project.
+- Read-only comparison of source and target: 63 base tables, 129 RLS policies, 14 FLEX roles, 43 migration records (42 `APPLIED`, one `SKIPPED_PAYMENT_FREEZE`), 4 hotels, 0 confirmed payments, 6 synthetic QA cash events, 1 terms acceptance, and 1 QA activation. Migration dispositions for 0009, 0042, and 0043 match. All 575 table-grant rows match, and the 11 `flex_qa_read_runtime` memberships match `INHERIT FALSE, SET TRUE`. Key access checks also match.
+- The copied `flex_auth_runtime` and `flex_qa_read_runtime` roles are `NOLOGIN`; no source role passwords were copied. The five future default-privilege rules were not restored, so this proves data/schema recovery into a separate Neon project, not an application failover or complete role-configuration parity. The recovery project is under the same Neon organization/provider; off-provider recovery remains unverified. No paid plan, app connection, payment, or Production action was made.
+
 
 
 ## Current follow-up — 2026-12-14
@@ -80,5 +88,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Проверить доступный бесплатный способ получить независимую текущую копию FLEX QA и подтвердить восстановление. До этого сохранить активную `qa`, snapshot от 2026-12-01 и оставшуюся пару веток от 9 декабря; ничего не покупать и не удалять. После восстановления продолжить приёмку QA-сценариев, требующих действий владельца.
+Продолжить QA-приёмку действий владельца: личный вход SUPER_ADMIN, проверка своих гостиниц и отказа в доступе к чужой гостинице, затем визуальная, договорная и PMS-приёмка. Отдельная копия восстановлена, но не подключена к приложениям. Миграции и API/Console deployments не выполнять без отдельного разрешения на точный SHA и QA-цель.
 
