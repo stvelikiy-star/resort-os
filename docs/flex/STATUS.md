@@ -1,5 +1,14 @@
 # MARINA SMART FLEX status
 
+## 2026-12-15 — read-only independent recovery-path check
+
+- Neon organization `org-damp-sound-57938456` is on Free. Source QA project `frosty-art-51219188` and recovery project `delicate-hall-17952597` are separate projects in the same organization and region; each reports a six-hour history window.
+- Source QA has one manual snapshot dated 2026-12-01 and the existing 2026-12-09 backup/restore branches. Recovery QA has no snapshot. Snapshot schedules are empty on both root branches.
+- Current Neon documentation says Free includes one manual snapshot and automated snapshot schedules are available on paid plans; independent exports can be stored externally via `pg_dump`. References: https://neon.com/docs/guides/backup-restore and https://neon.com/docs/manage/backup-pg-dump-automate
+- Therefore a separate Neon project copy exists, but an independently stored, current backup-and-restore acceptance is NOT VERIFIED. No snapshot, branch, project, database, credential, or external storage was created or changed. No plan purchase.
+- Next requirement: an authorized external backup destination and its approved access method. Until available, preserve QA and existing recovery points; do not claim FLEX-010 closed.
+
+
 ## 2026-12-15 — owner-independent commercial contract review
 
 Reviewed at branch HEAD `2736c8e3fc8fc1ef199d87b90b4b4859bdb6ac98`. Compare with application candidate `774074e7dc7e6ddf689fae2560552816984d3da1` shows only the locale/theme/viewport browser test and documentation changed afterward; application contract code is unchanged.
@@ -101,5 +110,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Проверить без изменений и без оплаты, какие независимые варианты восстановления доступны для FLEX QA; сохранить текущую QA-базу и существующие точки восстановления. Если независимое восстановление нельзя выполнить на бесплатном плане, зафиксировать конкретный блокер. Не просить владельца входить в браузер и не менять базу или Vercel.
+Получить разрешённый внешний адрес хранения и способ доступа для независимой копии FLEX QA; затем выполнить export/restore rehearsal без изменения исходной базы. До появления этого ресурса независимое восстановление остаётся OPEN. Личный вход владельца не запрашивается; QA и Vercel не менять.
 

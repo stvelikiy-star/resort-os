@@ -374,3 +374,10 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 - Source contracts keep quotes pre-tax (`NOT_CALCULATED`); invoice preparation requires explicit approved-tax evidence, signed agreement and verified PMS link, and does not issue invoices. Subscription state logic is proposal-only and is not connected to a live scheduler or PMS enforcement. No code defect found in this scoped review.
 - Exact test SHA `9ec7fed8a48ac72731593930efb467e09d6d0f0d`: Pricing Contract `49527639227`, Invoice and Ledger `49527638245`, Subscription State Contracts `49527638566` SUCCESS; all 14 FLEX workflows and Resort OS Release Gate SUCCESS.
 - No owner login, cloud write, migration, deployment, agreement acceptance, tax-policy creation, payment, or customer record occurred. Live acceptance and legal/tax/PMS decisions remain OPEN.
+
+
+### 2026-12-15 — read-only recovery-path inventory
+- Neon organization `org-damp-sound-57938456` is Free. QA project `frosty-art-51219188` and recovery project `delicate-hall-17952597` are separate projects in the same region and organization, both with 6-hour history.
+- QA has one 2026-12-01 manual snapshot and existing 2026-12-09 backup/restore branches; recovery project has no snapshots. Snapshot schedule reads returned empty for both root branches.
+- Per current Neon docs (Backup & Restore; Automate pg_dump backups), the Free plan supports one manual snapshot and scheduled snapshots are paid-plan functionality; a separate export requires an external destination. No external destination/access is configured or authorized.
+- No database, branch, snapshot, project, credential, paid plan, deployment, or business record was modified. FLEX-010 remains OPEN; next action is to obtain an authorized external destination/access method, then rehearse export and restore without changing source QA.

@@ -1,5 +1,10 @@
 # FLEX release status — Stage 0
 
+## 2026-12-15 — read-only recovery-path check
+
+Neon read-only inventory: source QA and `marina-smart-flex-recovery-qa` are separate projects in the same Free organization and region; both have six-hour history. Source QA retains one manual snapshot (2026-12-01) plus the existing 2026-12-09 backup/restore branches; recovery QA has no snapshot. Neither root branch has a snapshot schedule. Neon documentation states Free includes one manual snapshot and scheduled backups are paid-plan functionality; independent export requires an external destination (e.g. pg_dump workflow to S3). No destination is configured or authorized here. No provider resource or database was changed; FLEX-010 remains OPEN. References: https://neon.com/docs/guides/backup-restore and https://neon.com/docs/manage/backup-pg-dump-automate.
+
+
 ## 2026-12-15 — owner-independent commercial contract review
 
 At branch HEAD `2736c8e3fc8fc1ef199d87b90b4b4859bdb6ac98`, the scoped source review found no contract-code defect. Quotes remain `NOT_CALCULATED` for tax; invoice planning requires explicit tax evidence, signed agreement and verified PMS link; subscription transitions remain non-operational proposals. Exact focused CI on `9ec7fed8a48ac72731593930efb467e09d6d0f0d` passed Pricing Contract `49527639227`, Invoice and Ledger `49527638245`, Subscription State Contracts `49527638566`; all 14 FLEX workflows and Resort OS Release Gate passed. This does not establish live owner/cloud acceptance. Tax/legal terms, real agreement, PMS trust and live acceptance remain open. No code, database, deployment, commercial record or payment changed.
