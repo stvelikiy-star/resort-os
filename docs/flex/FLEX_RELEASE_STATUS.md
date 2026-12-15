@@ -10,7 +10,7 @@ This checkpoint supersedes older current-state claims below; earlier dated entri
 - All 14 FLEX CI workflows and Resort OS Release Gate pass on this SHA. One of 45 repository pull-request workflow runs failed: non-FLEX `PMS Owner Grid CI` (Playwright selector matched four “Шахматка” buttons). This failure is outside PR #597's FLEX changes; the PR remains draft.
 - Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The terms acceptance record does not establish a legally signed agreement.
 - Catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. Commercial configuration and operational acceptance remain incomplete.
-- Neon remains on the free plan with six-hour history retention. There are 4 branches and one manual snapshot dated 2026-12-01, before migration 0038. No branch or snapshot was deleted; no paid plan was purchased or enabled. Independent off-project backup and restore remain unverified.
+- Neon remains on the free plan with six-hour history retention. After inventory, obsolete restored branch `flex-qa-independent-restore-20261202` (`br-bold-moon-bafue40z`, 31 migrations, restored from the retained 2026-12-01 snapshot) was removed from the active branch list. The active `qa` branch and snapshot were verified present after cleanup. Three branches remain: `qa`, the 2026-12-09 backup, and its restore child. No paid plan was purchased or enabled. The remaining backup/restore pair is historical (38 migrations) and is not an independent current backup; off-project recovery remains unverified.
 - Owner-authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
 
 Roadmap: owner-approved MARINA_SMART_FLEX_MASTER_ROADMAP.md, edition 1.0 (2026-11-25), SHA256 04355f932ebe469e61dc17edf291b4934d182a074fccb2ddf31835a430ec8c93. This status record does not replace or revise the roadmap.
@@ -436,4 +436,5 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 
 ## Current next step — 2026-12-15
 
-Inventory the existing Neon QA branches and the 2026-12-01 snapshot, preserve the active `qa` branch and necessary recovery evidence, and identify only demonstrably obsolete objects for free cleanup. Do not purchase or upgrade a Neon plan. No deletion has been performed. After the inventory, continue owner-driven QA acceptance; do not claim commercial or Production readiness before the required gates pass.
+Determine and verify a zero-cost way to create an independent current QA backup and restore it. Preserve the active `qa` branch, the 2026-12-01 snapshot, and the remaining 2026-12-09 backup/restore pair while that is unresolved. No paid plan purchase or further branch deletion. Then continue owner-driven QA acceptance.
+
