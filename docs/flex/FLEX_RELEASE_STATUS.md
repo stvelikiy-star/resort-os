@@ -1,4 +1,18 @@
 # FLEX release status — Stage 0
+
+## Current verified release checkpoint — 2026-12-15
+
+This checkpoint supersedes older current-state claims below; earlier dated entries are historical records.
+
+- Application candidate `774074e7dc7e6ddf689fae2560552816984d3da1`; PR #597 is still open as a draft.
+- Neon `marina-smart-flex-qa / qa / flex_qa`: 43 migration records, 42 `APPLIED`, one `SKIPPED_PAYMENT_FREEZE`. Migrations 0042 and 0043 are applied with release SHA `774074e7dc7e6ddf689fae2560552816984d3da1`; migration 0009 remains frozen.
+- Vercel API and Console Preview deployments are both `READY` on `774074e7dc7e6ddf689fae2560552816984d3da1`. Current API `/health` and Console `/api/status` both return HTTP 200 and the same build SHA. QA mode is active; payments and payouts are disabled.
+- All 14 FLEX CI workflows and Resort OS Release Gate pass on this SHA. One of 45 repository pull-request workflow runs failed: non-FLEX `PMS Owner Grid CI` (Playwright selector matched four “Шахматка” buttons). This failure is outside PR #597's FLEX changes; the PR remains draft.
+- Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The terms acceptance record does not establish a legally signed agreement.
+- Catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. Commercial configuration and operational acceptance remain incomplete.
+- Neon remains on the free plan with six-hour history retention. There are 4 branches and one manual snapshot dated 2026-12-01, before migration 0038. No branch or snapshot was deleted; no paid plan was purchased or enabled. Independent off-project backup and restore remain unverified.
+- Owner-authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
+
 Roadmap: owner-approved MARINA_SMART_FLEX_MASTER_ROADMAP.md, edition 1.0 (2026-11-25), SHA256 04355f932ebe469e61dc17edf291b4934d182a074fccb2ddf31835a430ec8c93. This status record does not replace or revise the roadmap.
  
 ## Accepted integration checkpoint
@@ -418,3 +432,8 @@ Unlisted workflows have no run returned; NOT RUN on this exact SHA. In-progress 
 - Fresh read-only Neon QA evidence: 41 registry rows, 40 `APPLIED`, `0009 = SKIPPED_PAYMENT_FREEZE`; migrations 0042/0043 absent. Four hotels are `PENDING`; one agreement acceptance and one QA activation exist; no verified PMS link; six synthetic cash events; zero confirmed real payments, platform expense events, or invoices; 0/2 auth users have TOTP enabled. This corrects prior stale zero-acceptance/activation reporting. No cloud write occurred.
 - Fresh Vercel QA evidence: API and Console latest deployments are `READY` on `a5cad7170d6c61d7d29b51f817539a465e35d382`; `/health`, Console `/api/status`, and `/` returned HTTP 200. This SHA is behind current branch; no deployment occurred in this update.
 - Contract RED reproduced that migrations 0042/0043 created NOLOGIN roles without granting `flex_qa_read_runtime` the narrowly scoped `INHERIT FALSE, SET TRUE` membership required by API `SET LOCAL ROLE`. Added those memberships conditionally when the runtime role exists, a disposable CI fixture for it, and catalog assertions. Focused contract 8/8 and migration runner 7/7 PASS locally; full FLEX CI pending. No cloud migration/deploy or business operation performed.
+
+
+## Current next step — 2026-12-15
+
+Inventory the existing Neon QA branches and the 2026-12-01 snapshot, preserve the active `qa` branch and necessary recovery evidence, and identify only demonstrably obsolete objects for free cleanup. Do not purchase or upgrade a Neon plan. No deletion has been performed. After the inventory, continue owner-driven QA acceptance; do not claim commercial or Production readiness before the required gates pass.
