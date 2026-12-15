@@ -1,5 +1,19 @@
 # MARINA SMART FLEX status
 
+## Current verified QA checkpoint — 2026-12-15
+
+This checkpoint supersedes older statements below that describe the current cloud state. Dated entries remain as history.
+
+- FLEX branch and application candidate: `774074e7dc7e6ddf689fae2560552816984d3da1`. PR #597 remains open and marked draft.
+- Neon `marina-smart-flex-qa / qa / flex_qa`: 43 migration records; 42 `APPLIED`, one `SKIPPED_PAYMENT_FREEZE`. Migrations 0042 and 0043 are `APPLIED` with release SHA `774074e7dc7e6ddf689fae2560552816984d3da1`. Migration 0009 remains skipped under the payment freeze.
+- Vercel API project `marina-smart-flex-api-qa` and Console project `marina-smart-flex-qa`: both current Preview deployments are `READY` on `774074e7dc7e6ddf689fae2560552816984d3da1`. Live API `/health` and Console `/api/status` returned HTTP 200 and reported that same SHA. Both report QA mode; payments and payouts are disabled.
+- Exact-SHA CI: all 14 FLEX workflows and Resort OS Release Gate succeeded. One of 45 repository pull-request workflow runs failed: non-FLEX `PMS Owner Grid CI` (ambiguous Playwright selector for “Шахматка”). This failure is outside PR #597's FLEX changes; the PR remains draft.
+- Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The recorded terms acceptance is not evidence of a legally signed agreement.
+- Current catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. The commercial catalogue and subscription lifecycle have not passed operational acceptance.
+- Neon remains on its free plan with six-hour history retention. There are 4 branches and one manual snapshot dated 2026-12-01, before migration 0038. No branch or snapshot was deleted; no paid plan was purchased or enabled. Independent off-project backup and restore remain unverified.
+- Owner-driven authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
+
+
 ## Current follow-up — 2026-12-14
 
 - Observed branch head before the correction: `3517a56d008ec1f6a41d99c488503dbe085e3427`. The roster assertions and migration registry checks have since been corrected and passed on candidate `22784fbddb6b3a6f4b6622f19c5bb9f7fea07782`.
@@ -66,4 +80,5 @@
 
 ## Следующий шаг
 
-Request separate written owner approval for exact SHA `fc3763b413ca5532677f3101e2b63a6cda6a10b8`, target `Neon marina-smart-flex-qa / qa / flex_qa` and Vercel QA API/Console. The requested scope is migrations 0042 then 0043, their `INHERIT FALSE, SET TRUE` memberships for `flex_qa_read_runtime`, and QA deployment only. Until that approval: do not dry-run/apply migrations, change cloud grants, or deploy. No account creation, hotel-access change, or customer acceptance is implied.
+Перейти к инвентаризации Neon QA для бесплатной очистки: сохранить ветку `qa`, классифицировать три исторические ветки и snapshot от 2026-12-01, затем удалить только объекты, чья ненужность и отсутствие роли единственной точки восстановления подтверждены. Не покупать тариф. До удаления зафиксировать точные target IDs и состояние восстановления.
+
