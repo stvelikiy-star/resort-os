@@ -10,7 +10,7 @@ This checkpoint supersedes older statements below that describe the current clou
 - Exact-SHA CI: all 14 FLEX workflows and Resort OS Release Gate succeeded. One of 45 repository pull-request workflow runs failed: non-FLEX `PMS Owner Grid CI` (ambiguous Playwright selector for “Шахматка”). This failure is outside PR #597's FLEX changes; the PR remains draft.
 - Read-only QA counts: 4 hotels, all `PENDING`; 1 recorded customer terms acceptance; 1 QA subscription activation record; 0 active subscriptions; 0 verified PMS links; 0 trusted deployments; 6 synthetic cash events; 0 confirmed payments; 0 issued invoices; 0 platform expense events. The recorded terms acceptance is not evidence of a legally signed agreement.
 - Current catalog counts: 1 SKU, 1 price version, 3 tariff-package versions, 0 tax-policy versions. The commercial catalogue and subscription lifecycle have not passed operational acceptance.
-- Neon remains on its free plan with six-hour history retention. There are 4 branches and one manual snapshot dated 2026-12-01, before migration 0038. No branch or snapshot was deleted; no paid plan was purchased or enabled. Independent off-project backup and restore remain unverified.
+- Neon remains on the free plan with six-hour history retention. After inventory, obsolete restored branch `flex-qa-independent-restore-20261202` (`br-bold-moon-bafue40z`, 31 migrations, restored from the retained 2026-12-01 snapshot) was removed from the active branch list. The active `qa` branch and snapshot were verified present after cleanup. Three branches remain: `qa`, the 2026-12-09 backup, and its restore child. No paid plan was purchased or enabled. The remaining backup/restore pair is historical (38 migrations) and is not an independent current backup; off-project recovery remains unverified.
 - Owner-driven authenticated role, MFA, cross-hotel, visual, contract and PMS acceptance remain open. No owner action, real payment, Production change, or new business record was performed in this checkpoint.
 
 
@@ -80,5 +80,5 @@ This checkpoint supersedes older statements below that describe the current clou
 
 ## Следующий шаг
 
-Перейти к инвентаризации Neon QA для бесплатной очистки: сохранить ветку `qa`, классифицировать три исторические ветки и snapshot от 2026-12-01, затем удалить только объекты, чья ненужность и отсутствие роли единственной точки восстановления подтверждены. Не покупать тариф. До удаления зафиксировать точные target IDs и состояние восстановления.
+Проверить доступный бесплатный способ получить независимую текущую копию FLEX QA и подтвердить восстановление. До этого сохранить активную `qa`, snapshot от 2026-12-01 и оставшуюся пару веток от 9 декабря; ничего не покупать и не удалять. После восстановления продолжить приёмку QA-сценариев, требующих действий владельца.
 
