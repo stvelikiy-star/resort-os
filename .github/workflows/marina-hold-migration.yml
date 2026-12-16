@@ -6,6 +6,9 @@ on:
       - 'packages/database/prisma/migrations/zz114_marina_60minute_holds_20261029/**'
       - '.github/workflows/marina-hold-migration.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
 jobs:
   migration-restore:
     runs-on: ubuntu-24.04
