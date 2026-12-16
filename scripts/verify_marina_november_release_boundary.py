@@ -76,6 +76,13 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    ".github/workflows/admin-guest-pin-i18n-ci.yml": "2c3b49d87f19dd91cadc512ab98615cd0842f4dc",
+    ".github/workflows/marina-ai-embedded-ci.yml": "fdc71752c4f11c15ec680abec937167bab8fa3fb",
+    ".github/workflows/marina-guest-handoff-browser-ci.yml": "c6158959877d372ee159982991dd6ef5bc34cb12",
+    ".github/workflows/marina-hold-contract.yml": "bb228a1a35c996fec1cbca611965e3e17f90299c",
+    ".github/workflows/marina-hold-migration.yml": "34bcdab80291811f63af17f0c07cea10303bb105",
+    ".github/workflows/marina-qr-origin-guard-ci.yml": "7923dbbc69c7cabdf6d0bdd3e5599b7c866cf213",
+    ".github/workflows/owner-ops-corrections-ci.yml": "676a163b4b3a55175a86cbded0193ca1f5bb0e99",
     "AGENT_RULES.md": "06450ced0d29953ea202b3ad71a361d7e364a9ff",
     "STATUS.md": "8b8076c8bff2f9a87a2a214334bfe2c8dfeec5bd",
     "apps/mobile/src/components/OwnerRefundReview.tsx": "0d0891242ccff25ca41e8be4ff36c446bc9e0aa8",
