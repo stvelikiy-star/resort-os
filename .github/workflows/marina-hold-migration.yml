@@ -42,6 +42,40 @@ jobs:
           cp -a packages/database/prisma "$baseline"
           rm -rf "$baseline/migrations/zz114_marina_60minute_holds_20261029"
           rm -rf "$baseline/migrations/zz115_marina_chef_production_targets_20261110"
+          rm -rf "$baseline/migrations/zz116_marina_kitchen_recipes_20261111"
+          rm -rf "$baseline/migrations/zz117_marina_kitchen_stock_20261111"
+          rm -rf "$baseline/migrations/zz118_marina_kitchen_waste_spoilage_20261115"
+          rm -rf "$baseline/migrations/zz119_marina_kitchen_procurement_20261115"
+          rm -rf "$baseline/migrations/zz120_marina_owner_expenses_20261115"
+          rm -rf "$baseline/migrations/zz121_marina_supplier_documents_20261116"
+          rm -rf "$baseline/migrations/zz122_marina_supplier_returns_20261116"
+          rm -rf "$baseline/migrations/zz123_marina_owner_revenue_source_events_20261116"
+          rm -rf "$baseline/migrations/zz124_marina_owner_revenue_corrections_20261116"
+          rm -rf "$baseline/migrations/zz125_marina_owner_revenue_evidence_bytes_20261116"
+          rm -rf "$baseline/migrations/zz126_marina_owner_accounting_journal_proposals_20261116"
+          rm -rf "$baseline/migrations/zz127_marina_served_batch_allocation_20261124"
+          rm -rf "$baseline/migrations/zz128_marina_owner_accounting_decision_evidence_20261124"
+          rm -rf "$baseline/migrations/zz129_marina_owner_accounting_postings_20261125"
+          rm -rf "$baseline/migrations/zz130_marina_owner_revenue_accounting_certification_20261125"
+          rm -rf "$baseline/migrations/zz131_marina_owner_source_reversal_integrity_20261125"
+          rm -rf "$baseline/migrations/zz132_marina_owner_revenue_period_integrity_20261125"
+          rm -rf "$baseline/migrations/zz133_marina_owner_guest_service_revenue_20261125"
+          rm -rf "$baseline/migrations/zz134_marina_owner_guest_service_posting_lifecycle_20261125"
+          rm -rf "$baseline/migrations/zz135_marina_owner_certified_tax_correction_20261125"
+          rm -rf "$baseline/migrations/zz136_marina_owner_certified_revenue_reductions_20261125"
+          rm -rf "$baseline/migrations/zz137_marina_owner_certified_refund_cash_evidence_20261125"
+          rm -rf "$baseline/migrations/zz138_marina_owner_full_cancellation_certificate_20261125"
+          rm -rf "$baseline/migrations/zz139_marina_partial_refund_evidence_foundation_20261125"
+          rm -rf "$baseline/migrations/zz140_marina_owner_finance_property_calendar_20261126"
+          rm -rf "$baseline/migrations/zz141_marina_owner_package_delivery_evidence_20261201"
+          rm -rf "$baseline/migrations/zz142_marina_owner_same_day_package_posting_20261201"
+          rm -rf "$baseline/migrations/zz143_marina_owner_multinight_package_posting_20261201"
+          rm -rf "$baseline/migrations/zz144_marina_owner_partial_refund_reconciliation_20261201"
+          rm -rf "$baseline/migrations/zz145_marina_owner_partial_package_reduction_20261201"
+          rm -rf "$baseline/migrations/zz146_marina_owner_period_review_snapshots_20261201"
+          rm -rf "$baseline/migrations/zz147_marina_owner_ledger_period_close_20261201"
+          rm -rf "$baseline/migrations/zz148_marina_single_owner_period_close_20261201"
+          rm -rf "$baseline/migrations/zz149_marina_sealed_posting_documented_reversal_20261214"
           (cd packages/database && npx prisma migrate deploy --schema "$baseline/schema.prisma")
           test "$(psql -h localhost -U hold_ci -d hold_ci -Atc 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null')" = 38
           test "$(psql -h localhost -U hold_ci -d hold_ci -Atc "select count(*) from information_schema.tables where table_name='marina_reservation_holds'")" = 0
@@ -51,7 +85,7 @@ jobs:
           pg_dump -h localhost -U hold_ci -d hold_ci -Fc -f "$RUNNER_TEMP/backup.dump"
           (cd packages/database && npx prisma migrate deploy --schema prisma/schema.prisma)
           test "$(psql -h localhost -U hold_ci -d hold_ci -Atc "select count(*) from information_schema.tables where table_name='marina_reservation_holds'")" = 1
-          test "$(psql -h localhost -U hold_ci -d hold_ci -Atc "select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null")" = 40
+          test "$(psql -h localhost -U hold_ci -d hold_ci -Atc "select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null")" = 74
       - name: Verify HOLD 60-minute database invariants
         shell: bash
         run: |
@@ -70,7 +104,7 @@ jobs:
           createdb -h localhost -U hold_ci hold_upgraded_restore
           pg_restore -h localhost -U hold_ci -d hold_upgraded_restore --exit-on-error --no-owner --no-acl "$RUNNER_TEMP/upgraded.dump"
           for db in hold_ci hold_upgraded_restore; do
-            test "$(psql -h localhost -U hold_ci -d "$db" -Atc "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" = 40
+            test "$(psql -h localhost -U hold_ci -d "$db" -Atc "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")" = 74
             test "$(psql -h localhost -U hold_ci -d "$db" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_name='marina_reservation_holds'")" = 1
             test "$(psql -h localhost -U hold_ci -d "$db" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='marina_reservation_holds'::regclass AND conname IN ('marina_hold_valid_range','marina_hold_valid_expiration')")" = 2
           done
