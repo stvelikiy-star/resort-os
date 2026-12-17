@@ -19,11 +19,20 @@ export default function Connect() {
   const { c } = useTheme();
   const router = useRouter();
   const { hotelAddress } = useLocalSearchParams<{ hotelAddress?: string }>();
-  const { hotels, addHotel, selectHotel, startDemo, locale, setLocale } = useSession();
+  const { hotels, hotelBindingReady, hotelBindingReadFailed, retryHotelBinding, addHotel, selectHotel, startDemo, locale, setLocale } = useSession();
   const installed = hotels.find(h => !h.demo);
   const [addr, setAddr] = useState(typeof hotelAddress === 'string' ? hotelAddress : '');
   const [err, setErr] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
+
+  if (!hotelBindingReady) {
+    return <FutureScreen>{hotelBindingReadFailed ? <GlassCard style={{ gap: space.md }}>
+      <Text accessibilityRole="alert" style={[font.body, { color: c.danger }]}>{t('errors.generic')}</Text>
+      <Button testID="connect-binding-retry" label={t('common.retry')} onPress={retryHotelBinding}/>
+    </GlassCard> : <Text accessibilityRole="progressbar" style={[font.body, { color: c.text }]}>
+      {t('common.loading')}
+    </Text>}</FutureScreen>;
+  }
 
   const add = () => {
     const r = parseHotelAddress(addr);

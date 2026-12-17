@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # QA-only: verify native Android opens the trusted single-property login.
 set -euo pipefail
-EXPECTED='https://agent-vivobook-asuslaptop-x412ua.tail2066a4.ts.net/core'
+EXPECTED='https://app.ms.go.kg/core'
 test "${EXPO_PUBLIC_MARINA_TRUSTED_API_ORIGINS:-}" = "$EXPECTED" || { echo "QA origin mismatch"; exit 78; }
 mkdir -p android-qa-evidence
-curl --fail --silent --show-error --connect-timeout 8 --max-time 18 -o /dev/null "$EXPECTED/health/ready"
+curl --fail --silent --show-error --connect-timeout 8 --max-time 18 "$EXPECTED/health/ready" |
+  python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="ready" and d.get("service")=="marina-smart-core" and d.get("property")=="MARINA_FINAL_QA", "Unexpected QA environment"'
 adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 curl -fsSL https://get.maestro.mobile.dev -o /tmp/marina-maestro-qa-install.sh
 bash /tmp/marina-maestro-qa-install.sh

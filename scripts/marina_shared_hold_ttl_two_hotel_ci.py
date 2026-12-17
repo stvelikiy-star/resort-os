@@ -97,6 +97,26 @@ async def verify_holds(hold_a, hold_b, data, *, expired_b=False):
         await conn.close()
 
 
+async def verify_manual_release(hold_id):
+    conn = await asyncpg.connect(dsn())
+    try:
+        row = await conn.fetchrow(
+            '''SELECT h."releasedAt" < h."expiresAt" AS released_before_expiry,
+                      h."confirmedReservationId", b.active, b."reservationId"
+               FROM marina_reservation_holds h
+               JOIN inventory_blocks b ON b.id=h."inventoryBlockId"
+               WHERE h.id=$1''', uuid.UUID(hold_id),
+        )
+        assert row and row["released_before_expiry"] is True
+        assert row["active"] is False
+        assert row["confirmedReservationId"] is None
+        assert row["reservationId"] is None
+        assert await conn.fetchval("SELECT count(*) FROM reservations") == 0
+        assert await conn.fetchval("SELECT count(*) FROM payments") == 0
+    finally:
+        await conn.close()
+
+
 async def verify_idempotent_second_sweep():
     from app.db import expire_shared_holds_once
     pool = await asyncpg.create_pool(dsn(), min_size=1, max_size=2)
@@ -220,12 +240,32 @@ def main():
         assert must(call(owner["B"], "GET", base), 200, "B expire now")["holds"] == []
         assert must(call(owner["A"], "GET", base), 200, "A still empty")["holds"] == []
         asyncio.run(verify_holds(hold_a, hold_b, data, expired_b=True))
+
+        # A manual release is distinct from expiry: the hold is still live.
+        manager_a = login("A", "MANAGER")
+        fresh = must(call(owner["A"], "POST", base, json=payload("A")),
+                     201, "A creates fresh hold")
+        fresh_id = fresh["id"]
+        assert fresh["status"] == "HELD"
+        listed = must(call(manager_a, "GET", base), 200, "A MANAGER lists own holds")
+        assert [hold["id"] for hold in listed["holds"]] == [fresh_id]
+        release_path = base + "/" + fresh_id
+        must(call(owner["B"], "DELETE", release_path), 404, "B cannot release A hold")
+        must(call(reception_a, "DELETE", release_path), 403, "RECEPTION cannot release hold")
+        released = must(call(manager_a, "DELETE", release_path), 200, "A MANAGER releases hold")
+        assert released == {"id": fresh_id, "status": "RELEASED"}
+        assert must(call(manager_a, "DELETE", release_path), 200, "release replay") == released
+        must(call(owner["A"], "GET", release_path), 404, "released hold is unavailable")
+        owned = must(call(owner["A"], "GET", base), 200, "A lists remaining holds")
+        assert owned["holds"] == []
+        asyncio.run(verify_manual_release(fresh_id))
     asyncio.run(verify_idempotent_second_sweep())
     print(
         "PASS: 2 hotel OWNER sessions and distinct HOLDs; 60m TTL, 401/403/404, "
         "foreign property cannot read/mutate, overlap 409, A expiry releases only A, "
         "old HOLD cannot convert, B stays blocked until B expiry, "
-        "two worker sweeps idempotent, no bookings or payments created."
+        "MANAGER release and replay, two worker sweeps idempotent, "
+        "no bookings or payments created."
     )
 
 

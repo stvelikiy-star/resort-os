@@ -87,6 +87,14 @@ async def owner_inventory_reconciliation(conn, property_id):
         '''SELECT COALESCE(SUM("amountKgs"),0)
            FROM kitchen_supplier_settlements WHERE "propertyId"=$1''',
         property_id)
+    recent_settlements = await conn.fetch(
+        '''SELECT s.id, s."amountKgs", s."paidOn",
+                  d."supplierName", d."documentReference"
+           FROM kitchen_supplier_settlements s
+           JOIN kitchen_supplier_documents d
+             ON d."propertyId"=s."propertyId" AND d.id=s."documentId"
+           WHERE s."propertyId"=$1
+           ORDER BY s."paidOn" DESC, s.id DESC LIMIT 20''', property_id)
     credits=await conn.fetchrow(
         '''SELECT COUNT(*)::int AS return_count,
                   COALESCE(SUM("creditAmountKgs"),0) AS credit_amount,
@@ -116,6 +124,13 @@ async def owner_inventory_reconciliation(conn, property_id):
             "document_count":supplier_gross["document_count"],
             "gross_obligations_kgs":kgs(gross),
             "manual_settlements_kgs":kgs(settled),
+            "recent_settlements": [
+                {"id": str(row["id"]), "amount_kgs": kgs(row["amountKgs"]),
+                 "paid_on": row["paidOn"].isoformat(),
+                 "supplier_name": row["supplierName"],
+                 "document_reference": row["documentReference"]}
+                for row in recent_settlements
+            ],
             "credit_notes_kgs":kgs(credited),
             "outstanding_payables_kgs":kgs(outstanding),
             "return_count":credits["return_count"],

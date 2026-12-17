@@ -1,4 +1,4 @@
-"""Preserve previously existing DINING_STAFF portal entry only for single-property legacy sessions."""
+"""Legacy DINING_STAFF is recognized but never offered unauthorized operational panels."""
 from pathlib import Path
 import re
 import unittest
@@ -8,8 +8,13 @@ class LegacyDiningStaffPreservation(unittest.TestCase):
  def test_legacy_role_remains_recognized(self):
   self.assertRegex(source,r'OPERATIONAL_ROLES = new Set<Role>\(\[[^\]]*"DINING_STAFF"')
   self.assertIn('DINING_STAFF: "Питание"',source)
- def test_kitchen_navigation_kept_without_shared_grant(self):
-  self.assertIn('mode === "single_property" && user.role === "DINING_STAFF"',source)
+ def test_legacy_role_notice_precedes_operational_panels(self):
+  legacy=source.split('if (user.role === "DINING_STAFF") {',1)[1].split('if (mode === "shared_auth_preview" && isSharedDiningUser(user))',1)[0]
+  self.assertIn('legacy-dining-role-notice',legacy)
+  self.assertIn('Устаревшая роль.',legacy)
+  self.assertNotIn('href="/kitchen"',legacy)
+  self.assertNotIn('GuestRequestShiftPanel',legacy)
+  self.assertNotIn('mode === "single_property" && user.role === "DINING_STAFF"',source)
   self.assertIn('href="/kitchen"',source)
   self.assertIn('<GuestRequestShiftPanel />',source)
  def test_new_dining_roles_and_shared_boundaries_retained(self):

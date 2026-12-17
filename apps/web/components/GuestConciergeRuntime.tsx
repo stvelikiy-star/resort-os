@@ -3,7 +3,7 @@
 import Image from "next/image";
 import GuestAiAssistant from "./GuestAiAssistant";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MARINA_GUEST_LOCALES, MarinaGuestLocale, marinaGuestIntlLocale, useMarinaGuestLocale } from "../lib/marinaGuestLocale";
 
 type Locale = MarinaGuestLocale;
@@ -65,6 +65,7 @@ const COPY = {
     myRequests: "Мои заявки",
     noRequests: "Заявок пока нет.",
     refresh: "Обновить",
+    requestsStale: "Не удалось обновить заявки. Показаны последние доступные данные.",
     newRequest: "Новая заявка",
     service: "Услуга",
     date: "Дата",
@@ -150,6 +151,7 @@ const COPY = {
     myRequests: "Менин өтүнмөлөрүм",
     noRequests: "Азырынча өтүнмөлөр жок.",
     refresh: "Жаңыртуу",
+    requestsStale: "Өтүнмөлөр жаңыртылган жок. Акыркы жеткиликтүү маалымат көрсөтүлдү.",
     newRequest: "Жаңы өтүнмө",
     service: "Кызмат",
     date: "Күн",
@@ -235,6 +237,7 @@ const COPY = {
     myRequests: "Менің өтінімдерім",
     noRequests: "Әзірге өтінімдер жоқ.",
     refresh: "Жаңарту",
+    requestsStale: "Өтінімдер жаңартылмады. Соңғы қолжетімді деректер көрсетілді.",
     newRequest: "Жаңа өтінім",
     service: "Қызмет",
     date: "Күн",
@@ -320,6 +323,7 @@ const COPY = {
     myRequests: "My requests",
     noRequests: "No requests yet.",
     refresh: "Refresh",
+    requestsStale: "Requests could not be refreshed. Showing the last available information.",
     newRequest: "New request",
     service: "Service",
     date: "Date",
@@ -391,7 +395,11 @@ export default function GuestConciergeRuntime({ token }: { token: string }) {
   const [pin, setPin] = useState("");
   const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const [requests, setRequests] = useState<GuestRequest[]>([]);
+  const [requestSnapshot, setRequestSnapshot] = useState<{ token: string; items: GuestRequest[]; stale: boolean } | null>(null);
+  const currentRequests = requestSnapshot?.token === token ? requestSnapshot : null;
+  const requests = currentRequests?.items ?? [];
+  const requestsStale = currentRequests?.stale ?? false;
+  const requestsRevision = useRef(0);
   const [selected, setSelected] = useState<RequestCode | null>(null);
   const [comment, setComment] = useState("");
   const [serviceDate, setServiceDate] = useState("");
@@ -427,12 +435,22 @@ export default function GuestConciergeRuntime({ token }: { token: string }) {
   }, [token]);
 
   const loadRequests = useCallback(async () => {
+    const revision = ++requestsRevision.current;
+    const markStale = () => {
+      if (revision !== requestsRevision.current) return;
+      setRequestSnapshot(previous => ({ token, items: previous?.token === token ? previous.items : [], stale: true }));
+    };
     try {
       const response = await fetch(`/core/api/v1/guest-os/rooms/${encodeURIComponent(token)}/requests`, { credentials: "include", cache: "no-store" });
-      if (!response.ok) { setRequests([]); return; }
+      if (revision !== requestsRevision.current) return;
+      if (!response.ok) {
+        if (response.status >= 500) markStale();
+        else setRequestSnapshot(null);
+        return;
+      }
       const body = await response.json() as { items?: GuestRequest[] };
-      setRequests(body.items ?? []);
-    } catch { setRequests([]); }
+      if (revision === requestsRevision.current) setRequestSnapshot({ token, items: body.items ?? [], stale: false });
+    } catch { markStale(); }
   }, [token]);
 
   useEffect(() => { void loadContext(); }, [loadContext]);
@@ -440,7 +458,10 @@ export default function GuestConciergeRuntime({ token }: { token: string }) {
     if (!context?.authenticated) return;
     void loadRequests();
     const timer = window.setInterval(() => void loadRequests(), 15000);
-    return () => window.clearInterval(timer);
+    return () => {
+      requestsRevision.current++;
+      window.clearInterval(timer);
+    };
   }, [context?.authenticated, loadRequests]);
 
   async function verify(event: FormEvent) {
@@ -498,7 +519,7 @@ export default function GuestConciergeRuntime({ token }: { token: string }) {
 
   async function logout() {
     await fetch("/core/api/v1/guest-os/logout", { method: "POST", credentials: "include" }).catch(() => null);
-    setContext(null); setRequests([]); await loadContext();
+    requestsRevision.current++; setContext(null); setRequestSnapshot(null); await loadContext();
     window.dispatchEvent(new Event("marina:guest-session-updated"));
   }
 
@@ -533,10 +554,10 @@ export default function GuestConciergeRuntime({ token }: { token: string }) {
 
       <section className="concierge-section"><div className="concierge-heading"><div><h2>{copy.quick}</h2><p>{copy.quickNote}</p></div></div><div className="concierge-actions">{services.slice(0, 6).map((service) => <button key={service.code} data-service-code={service.code} onClick={() => { setSelected(service.code); setNotice(null); }}><span>{service.icon}</span><strong>{service.title}</strong><small>{service.note}</small></button>)}</div></section>
 
-      <section className="concierge-section concierge-requests"><div className="concierge-heading"><h2>{copy.myRequests}</h2><button onClick={() => void loadRequests()}>{copy.refresh}</button></div>{!requests.length ? <p className="concierge-empty">{copy.noRequests}</p> : <div className="concierge-request-list">{requests.map((item) => { const code = (SERVICE_ORDER.includes(item.request_code as RequestCode) || item.request_code === "PARKING" ? item.request_code : "ADMIN") as RequestCode; return <article key={item.id}><div><strong>{copy.services[code][0]}</strong><span data-status={item.status}>{copy.status[item.status]}</span></div>{item.description && <p>{item.description}</p>} {item.status === "OPEN" && <button onClick={() => void cancelRequest(item.id)}>{copy.cancel}</button>}</article>; })}</div>}</section>
+      <section className="concierge-section concierge-requests"><div className="concierge-heading"><h2>{copy.myRequests}</h2><button onClick={() => void loadRequests()}>{copy.refresh}</button></div>{requestsStale && <p className="concierge-empty" role="status">{copy.requestsStale}</p>}{!requests.length ? (!requestsStale && <p className="concierge-empty">{copy.noRequests}</p>) : <div className="concierge-request-list">{requests.map((item) => { const code = (SERVICE_ORDER.includes(item.request_code as RequestCode) || item.request_code === "PARKING" ? item.request_code : "ADMIN") as RequestCode; return <article key={item.id}><div><strong>{copy.services[code][0]}</strong><span data-status={item.status}>{copy.status[item.status]}</span></div>{item.description && <p>{item.description}</p>} {item.status === "OPEN" && <button onClick={() => void cancelRequest(item.id)}>{copy.cancel}</button>}</article>; })}</div>}</section>
 
       <section className="concierge-section"><div className="concierge-heading"><h2>{copy.rules}</h2></div><div className="concierge-info-grid"><article><p>{copy.rulesText}</p>{context.property?.checkout_instructions && <p>{context.property.checkout_instructions}</p>}</article><article><h3>{copy.contacts}</h3>{officialContact && <p>{officialContact}</p>}{phone && <a href={`tel:${phone}`}>{copy.call}</a>}{whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer">{copy.message}</a>}</article></div></section>
-      {context.guest_capabilities?.ai_available !== false && <GuestAiAssistant key={token} token={token} locale={locale} onSessionExpired={() => { setContext(null); setRequests([]); void loadContext(); }} onHandoffRequested={() => { void loadRequests(); }} />}
+      {context.guest_capabilities?.ai_available !== false && <GuestAiAssistant key={token} token={token} locale={locale} onSessionExpired={() => { requestsRevision.current++; setContext(null); setRequestSnapshot(null); void loadContext(); }} onHandoffRequested={() => { void loadRequests(); }} />}
       <button className="concierge-signout" onClick={() => void logout()}>{copy.signOut}</button>
     </>}
 

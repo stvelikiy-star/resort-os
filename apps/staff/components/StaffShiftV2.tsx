@@ -57,7 +57,7 @@ function typeForRole(role: Role) {
 }
 
 export default function StaffShiftV2({ sharedSession }: {
-  sharedSession?: { user: User; onEnd: () => void };
+  sharedSession?: { user: User; onEnd: (reason?: "ops-denied" | "expired") => void };
 }) {
   const [user, setUser] = useState<User | null>(sharedSession?.user ?? null);
   const [checking, setChecking] = useState(!sharedSession);
@@ -140,7 +140,12 @@ export default function StaffShiftV2({ sharedSession }: {
       const response = await fetch(`/core/api/v1/ops/tasks?limit=250${suffix}`, { cache: "no-store" });
       if (response.status === 401) {
         setUser(null);
-        endSharedSession?.();
+        endSharedSession?.("expired");
+        return;
+      }
+      if (response.status === 403 && endSharedSession) {
+        setTasks([]);
+        endSharedSession("ops-denied");
         return;
       }
       const body = await response.json().catch(() => ({}));

@@ -53,6 +53,7 @@ def guest_test():
         "PROPERTY_CODE": "ALPHA",
         "PUBLIC_BASE_URL": "https://3korony.com",
     }
+    load_function("services/api/app/guest_os.py", "configured_qr_origin", ns)
     origin = load_function("services/api/app/guest_os.py", "guest_qr_public_origin", ns)
     with patch.dict(os.environ, {}, clear=True):
         try:
@@ -66,7 +67,11 @@ def guest_test():
     ns["PROPERTY_CODE"] = "THREE_CROWNS"
     with patch.dict(os.environ, {}, clear=True):
         ns["PUBLIC_BASE_URL"] = "https://3korony.com"
-        assert origin() == "https://3korony.com"
+        try:
+            origin()
+            raise AssertionError("legacy hotel inherited an implicit QR hostname")
+        except HTTPException as exc:
+            assert exc.status_code == 503
 
 
 async def service_point_test():
@@ -77,6 +82,8 @@ async def service_point_test():
         "hash_secret": lambda token: "fakehash",
         "qr_svg": lambda url: "<svg/>",
     }
+    ns.update(urlsplit=urlsplit, MARINA_SHARED_AUTH_PREVIEW_ENABLED=False)
+    load_function("services/api/app/guest_os.py", "configured_qr_origin", ns)
     issue = load_function("services/api/app/service_points.py", "issue_qr", ns)
     with patch.dict(os.environ, {}, clear=True):
         db = FakeConn()
@@ -96,11 +103,14 @@ async def service_point_test():
     ns["PUBLIC_BASE_URL"] = "https://3korony.com"
     with patch.dict(os.environ, {}, clear=True):
         db = FakeConn()
-        value = await issue(db, pid=uuid.uuid4(), point_id=uuid.uuid4())
-        assert value["public_url"].startswith("https://3korony.com/p/")
+        try:
+            await issue(db, pid=uuid.uuid4(), point_id=uuid.uuid4())
+            raise AssertionError("legacy service point inherited an implicit QR hostname")
+        except HTTPException as exc:
+            assert exc.status_code == 503 and db.writes == 0
 
 
 if __name__ == "__main__":
     guest_test()
     asyncio.run(service_point_test())
-    print("PASS: foreign guest/service QR fail closed; no premature database write; legacy safe")
+    print("PASS: guest/service QR require explicit origin for every hotel; no premature database write")

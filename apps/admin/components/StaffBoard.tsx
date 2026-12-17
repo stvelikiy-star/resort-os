@@ -96,6 +96,7 @@ export default function StaffBoard({ userRole }: { userRole: string; propertyCod
   const [showCreate, setShowCreate] = useState(false);
   const [createDraft, setCreateDraft] = useState<StaffDraft>(emptyStaffDraft);
   const [editing, setEditing] = useState<StaffItem | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft>({ display_name: "", role: "RECEPTION", password: "", module_permissions: [] });
   const [saving, setSaving] = useState(false);
   const passwordMin = data?.staff_password_policy?.min_length ?? 8;
@@ -158,7 +159,7 @@ export default function StaffBoard({ userRole }: { userRole: string; propertyCod
     if (item.role === "OWNER" || item.role === "AGENT") return;
     setEditing(item);
     setEditDraft({ display_name: item.display_name, role: item.role, password: "", module_permissions: item.module_permissions || [] });
-    setError(null);
+    setEditError(null);
     setNotice(null);
   }
 
@@ -166,7 +167,7 @@ export default function StaffBoard({ userRole }: { userRole: string; propertyCod
     event.preventDefault();
     if (!editing) return;
     setSaving(true);
-    setError(null);
+    setEditError(null);
     setNotice(null);
     try {
       const payload: Record<string, unknown> = {
@@ -186,7 +187,7 @@ export default function StaffBoard({ userRole }: { userRole: string; propertyCod
       setNotice("Доступ обновлён. Сотруднику нужно войти заново.");
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка изменения доступа");
+      setEditError(e instanceof Error ? e.message : "Ошибка изменения доступа");
     } finally {
       setSaving(false);
     }
@@ -296,6 +297,7 @@ export default function StaffBoard({ userRole }: { userRole: string; propertyCod
     {editing && canManage && <div className="management-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditing(null); }}>
       <form className="management-modal" onSubmit={saveEdit}>
         <div className="management-modal-head"><div><p className="eyebrow">Учётная запись</p><h2>{editing.display_name}</h2><p>@{editing.username}</p></div><button type="button" className="btn mini" onClick={() => setEditing(null)}>Закрыть</button></div>
+        {editError && <div className="error-box" role="alert">{editError}</div>}
         <div className="management-form-grid">
           <label><span>Имя сотрудника</span><input required minLength={2} value={editDraft.display_name} onChange={(e) => setEditDraft({ ...editDraft, display_name: e.target.value })} /></label>
           <label><span>Роль</span><select value={editDraft.role} onChange={(e) => setEditDraft({ ...editDraft, role: e.target.value })}>{!data.managed_roles.includes(editing.role) && <option value={editing.role} disabled>{roleLabel[editing.role] || editing.role} · устаревшая</option>}{data.managed_roles.map((value) => <option key={value} value={value}>{roleLabel[value] || value}</option>)}</select></label>

@@ -213,6 +213,34 @@ describe('shared multi-hotel sign-in; one trusted host, unrelated owners', () =>
     await waitFor(() => expect(screen.getByTestId('selected-property').props.children).toBe('HOTEL_B'));
   });
 
+  it('rechecks after foreground recovery overlaps a failed session check', async () => {
+    const screen = await setup();
+    fireEvent.press(screen.getByTestId('login-a'));
+    await waitFor(() => expect(screen.getByTestId('selected-property').props.children).toBe('HOTEL_A'));
+
+    const outage = { finish: () => {} };
+    const failedRead = new Promise<AuthUser>((_resolve, reject) => {
+      outage.finish = () => reject(new TypeError('Network request failed'));
+    });
+    const me = jest.spyOn(mockApi, 'me').mockImplementationOnce(() => failedRead);
+    const foreground = () => { for (const handler of [...appStateHandlers]) handler('active'); };
+    try {
+      await act(async () => { foreground(); });
+      expect(me).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('selected-property').props.children).toBe('HOTEL_A');
+
+      revoked = true;
+      await act(async () => { foreground(); foreground(); });
+      expect(me).toHaveBeenCalledTimes(1);
+      await act(async () => { outage.finish(); });
+
+      expect(me).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('selected-property').props.children).toBe('none');
+    } finally {
+      me.mockRestore();
+    }
+  });
+
   it('removes hotel data before a blocked durable logout queue finishes', async () => {
     const screen = await setup();
     fireEvent.press(screen.getByTestId('login-a'));

@@ -19,6 +19,32 @@ jest.mock('react-native-safe-area-context',()=>({useSafeAreaInsets:()=>({top:0,b
 const screen=()=> <ThemeProvider initial="light"><StoreWorkspace/></ThemeProvider>;
 beforeEach(()=>{mockRecords.clear();movements.clear();mockSend.mockReset();jest.spyOn(Alert,'alert').mockImplementation(()=>{});});
 afterEach(()=>jest.restoreAllMocks());
+test('an in-flight receipt has no pending card before its server acknowledgement', async () => {
+ let completeReceipt!: () => void;
+ const receiptGate = new Promise<void>(resolve => { completeReceipt = resolve; });
+ mockSend.mockImplementation(async (payload: StockReceipt) => {
+  await receiptGate;
+  movements.set(payload.movement_id, payload);
+  return {id:payload.movement_id, stock_item_id:payload.stock_item_id, quantity:payload.quantity,
+    already_processed:false, unit_cost_kgs:'2.5000', payment_created:false};
+ });
+ const view = await render(screen());
+ await waitFor(() => expect(view.getByText('Rice (KG)')).toBeTruthy());
+ await fireEvent.press(view.getByText('Rice (KG)'));
+ await fireEvent.changeText(view.getByLabelText('Quantity'), '3');
+ await fireEvent.press(view.getByTestId('stock-receipt-save'));
+ const confirm = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2]?.find(button => button.style !== 'cancel')?.onPress;
+ expect(confirm).toBeDefined();
+ await act(async () => { confirm?.(); });
+ await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+ expect(view.queryByTestId('stock-receipt-pending')).toBeNull();
+ expect(movements.size).toBe(0);
+ expect(view.queryByText('Stock receipt saved')).toBeNull();
+ await act(async () => { completeReceipt(); });
+ await waitFor(() => expect(view.getByText('Stock receipt saved')).toBeTruthy());
+ expect(movements.get(ID)?.quantity).toBe('3');
+});
+
 test('timeout after commit -> remount -> explicit same-ID replay; only one movement',async()=>{
  mockSend.mockImplementation(async(p:StockReceipt)=>{const replay=movements.has(p.movement_id);movements.set(p.movement_id,p);if(!replay)throw new Error('lost acknowledgement');return {id:p.movement_id,stock_item_id:p.stock_item_id,quantity:'10.000000',already_processed:true,unit_cost_kgs:'2.5000',payment_created:false};});
  const view=await render(screen());await waitFor(()=>expect(view.getByText('Rice (KG)')).toBeTruthy());

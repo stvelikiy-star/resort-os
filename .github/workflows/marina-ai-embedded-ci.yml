@@ -28,6 +28,9 @@ on:
       - '.github/workflows/marina-ai-embedded-ci.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   contract:
     runs-on: ubuntu-latest

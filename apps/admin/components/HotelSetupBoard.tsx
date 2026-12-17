@@ -147,6 +147,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
 
   const [roomDraft, setRoomDraft] = useState<RoomDraft>(emptyRoom);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [editorError, setEditorError] = useState<string | null>(null);
   const [editRoomDraft, setEditRoomDraft] = useState<RoomDraft>(emptyRoom);
 
   const [bulkType, setBulkType] = useState("");
@@ -306,6 +307,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
   async function saveType(event: FormEvent) {
     event.preventDefault();
     if (!editingType) return;
+    setEditorError(null);
     setBusy("type-edit");
     try {
       await api(`/core/api/v1/admin/hotel-setup/room-types/${editingType.id}`, {
@@ -322,7 +324,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
       await load();
       done("Категория обновлена.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Ошибка категории");
+      setEditorError(cause instanceof Error ? cause.message : "Ошибка категории");
     } finally { setBusy(null); }
   }
 
@@ -364,6 +366,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
   }
 
   function openRoom(room: Room) {
+    setEditorError(null);
     setEditingRoom(room);
     setEditRoomDraft({
       room_type_id: room.room_type_id,
@@ -381,6 +384,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
   async function saveRoom(event: FormEvent) {
     event.preventDefault();
     if (!editingRoom) return;
+    setEditorError(null);
     setBusy("room-edit");
     try {
       await api(`/core/api/v1/admin/hotel-setup/rooms/${editingRoom.id}`, {
@@ -398,7 +402,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
       await load();
       done("Номер обновлён.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Ошибка изменения номера");
+      setEditorError(cause instanceof Error ? cause.message : "Ошибка изменения номера");
     } finally { setBusy(null); }
   }
 
@@ -544,7 +548,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
           {data.room_types.map((item) => <article key={item.id}>
             <div><strong>{item.name}</strong><small>{item.code} · {item.capacity_adults}+{item.capacity_children ?? 0} гостей · {item.area_label || "площадь не задана"}</small></div>
             <div className="hotel-type-stats"><span>{item.room_count} ном.</span><span>{item.rate_count} тариф.</span></div>
-            <div className="hotel-row-actions"><button className="btn mini secondary" onClick={() => setEditingType({ ...item })}>Изменить</button><button className="btn mini danger-ghost" disabled={busy === `type-${item.id}`} onClick={() => void removeType(item)}>Удалить</button></div>
+            <div className="hotel-row-actions"><button className="btn mini secondary" onClick={() => { setEditorError(null); setEditingType({ ...item }); }}>Изменить</button><button className="btn mini danger-ghost" disabled={busy === `type-${item.id}`} onClick={() => void removeType(item)}>Удалить</button></div>
           </article>)}
         </div>
       </section>
@@ -620,6 +624,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
 
       {editingType && <div className="management-modal-backdrop" onMouseDown={() => setEditingType(null)}><form className="management-modal" onSubmit={saveType} onMouseDown={(e) => e.stopPropagation()}>
         <div className="management-modal-head"><div><p className="eyebrow">Категория номера</p><h2>{editingType.name}</h2></div><button type="button" className="btn mini secondary" onClick={() => setEditingType(null)}>Закрыть</button></div>
+        {editorError && <div className="error-box" role="alert">{editorError}</div>}
         <div className="management-form-grid">
           <label><span>Код</span><input value={editingType.code} onChange={(e) => setEditingType({ ...editingType, code: e.target.value })} /></label>
           <label><span>Название</span><input value={editingType.name} onChange={(e) => setEditingType({ ...editingType, name: e.target.value })} /></label>
@@ -632,6 +637,7 @@ export default function HotelSetupBoard({ onModulesChanged, onNavigate, onIdenti
 
       {editingRoom && <div className="management-modal-backdrop" onMouseDown={() => setEditingRoom(null)}><form className="management-modal" onSubmit={saveRoom} onMouseDown={(e) => e.stopPropagation()}>
         <div className="management-modal-head"><div><p className="eyebrow">Физический номер</p><h2>Номер {editingRoom.code}</h2></div><button type="button" className="btn mini secondary" onClick={() => setEditingRoom(null)}>Закрыть</button></div>
+        {editorError && <div className="error-box" role="alert">{editorError}</div>}
         <div className="management-form-grid">
           <label><span>Категория</span><select value={editRoomDraft.room_type_id} onChange={(e) => setEditRoomDraft({ ...editRoomDraft, room_type_id: e.target.value })}>{data.room_types.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           <label><span>Код / номер</span><input value={editRoomDraft.code} onChange={(e) => setEditRoomDraft({ ...editRoomDraft, code: e.target.value })} /></label>

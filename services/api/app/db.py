@@ -69,6 +69,12 @@ async def expire_shared_holds_once(pool) -> int:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    property_code = os.environ.get("PROPERTY_CODE", "")
+    if app_env in {"staging", "production", "prod"} and (
+        not property_code.strip() or property_code != property_code.strip()
+    ):
+        raise RuntimeError("Explicit nonblank PROPERTY_CODE is required in staging/production")
     app.state.db = await asyncpg.create_pool(
         dsn=database_url(),
         min_size=1,
