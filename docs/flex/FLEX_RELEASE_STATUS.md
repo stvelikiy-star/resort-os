@@ -1,5 +1,10 @@
 # FLEX release status — Stage 0
 
+## Status authority — 2026-12-18
+
+This file is the release history. For the authoritative current-status index see [STATUS.md](STATUS.md). All dated cloud observations below are historical, not fresh checks. The 2026-12-14 pending 0042/0043 and deployment statements were superseded by the documented 2026-12-15 checkpoint: 43 registry records, 42 applied, 0009 frozen, API and Console at 774074e7dc7e6ddf689fae2560552816984d3da1. Separate-project recovery is partial PASS, not off-provider recovery or application failover. The reviewed source HEAD e8e02cee519a901c7dcb4fee60e21897c755bb78 had 45/45 successful PR workflows; its net diff from the application release contains only documentation and a browser test. No cloud recheck or deployment was performed. Stage 0 remains open; commercial launch NO-GO.
+
+
 ## 2026-12-15 — read-only recovery-path check
 
 Neon read-only inventory: source QA and `marina-smart-flex-recovery-qa` are separate projects in the same Free organization and region; both have six-hour history. Source QA retains one manual snapshot (2026-12-01) plus the existing 2026-12-09 backup/restore branches; recovery QA has no snapshot. Neither root branch has a snapshot schedule. Neon documentation states Free includes one manual snapshot and scheduled backups are paid-plan functionality; independent export requires an external destination (e.g. pg_dump workflow to S3). A prior owner-approved Ubuntu backup directory and 2026-11-26 archive are recorded in PR #614 comment 7183379783. The later 2026-12-10 handoff says a fresh export is blocked by tool security and explicitly forbids bypassing that block. Current host/path state was not rechecked. A new destination is not required by historical evidence; FLEX-010 needs a sanctioned way to create and restore a current export. No provider resource or database was changed; FLEX-010 remains OPEN. References: https://neon.com/docs/guides/backup-restore and https://neon.com/docs/manage/backup-pg-dump-automate.
