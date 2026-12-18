@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import asyncpg
 import jwt
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from jwt.exceptions import PyJWTError
 
 from .flex_foundation import PlatformPrincipal, platform_action_allowed
@@ -158,7 +158,8 @@ app = FastAPI(
 
 async def _switch_to_reader(conn: asyncpg.Connection, reader_role: str, scope: str, value: str):
     """Call only *inside* a transaction; reader role is a code literal."""
-    if reader_role not in ("flex_identity_reader", "flex_hotel_reader", "flex_platform_admin_reader"):
+    if reader_role not in ("flex_identity_reader", "flex_hotel_reader", "flex_platform_admin_reader",
+                           "flex_super_admin_identity_reader"):
         raise RuntimeError("Invalid database reader role")
     await conn.execute("SELECT set_config($1,$2,true)", scope, value)
     # Role string has already been allowlisted; no user input reaches SQL syntax.
@@ -228,6 +229,7 @@ async def health():
 async def me(principal: PlatformPrincipal = Depends(resolve_platform_principal)):
     return {
         "role": principal.role,
+        "subject_id": principal.subject_id,
         "hotels": sorted(principal.hotel_ids),
         "agent_id": principal.agent_id,
         "investor_id": principal.investor_id,
@@ -237,6 +239,7 @@ async def me(principal: PlatformPrincipal = Depends(resolve_platform_principal))
 @app.get("/v1/hotels")
 async def hotels(
     request: Request, principal: PlatformPrincipal = Depends(resolve_platform_principal),
+    offset: int = Query(0, ge=0, le=1000000),
 ):
     if principal.role != "SUPER_ADMIN" or not (principal.mfa_verified or qa_password_reads()):
         raise HTTPException(403, detail="Admin with MFA required")
@@ -245,7 +248,7 @@ async def hotels(
             await _switch_to_reader(conn, "flex_platform_admin_reader", "flex.unused", "1")
             rows = await conn.fetch(
                 "SELECT id,display_name,status,billing_currency FROM flex_hotels "
-                "ORDER BY created_at DESC,id DESC LIMIT 100"
+                "ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET $1", offset
             )
             return [
                 dict(id=str(r["id"]), name=r["display_name"], status=r["status"],

@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services" / "api"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "flex-api-qa"))
 from app.flex_catalog_admin import (  # noqa: E402
     NewSku, FuturePrice, NewConfigurationDraft, NewTariffPackageProposal,
     require_admin, ensure_draft_period, ensure_package_proposal,
@@ -20,6 +20,52 @@ from app.flex_foundation import PlatformPrincipal  # noqa: E402
 
 
 class CatalogAdminP0(unittest.TestCase):
+    def test_super_admin_access_roster_is_registered_as_mfa_read_only_route(self):
+        source = Path(__file__).resolve().parents[1] / "apps" / "flex-api-qa" / "app" / "flex_catalog_admin.py"
+        text = source.read_text()
+        self.assertIn('@app.get("/v1/platform/access-roster")', text)
+        start = text.index("async def platform_access_roster(")
+        end = text.find("\n@app.", start + 1)
+        route = text[start:end if end >= 0 else None]
+        self.assertIn('principal.role!="SUPER_ADMIN" or not principal.mfa_verified', route)
+        self.assertIn('"flex_super_admin_identity_reader"', route)
+        self.assertNotIn("INSERT INTO", route)
+        self.assertNotIn("UPDATE ", route)
+        self.assertNotIn("DELETE FROM", route)
+
+    def test_super_admin_existing_owner_hotel_access_route_is_mfa_gated(self):
+        source = Path(__file__).resolve().parents[1] / "apps" / "flex-api-qa" / "app" / "flex_catalog_admin.py"
+        text = source.read_text()
+        self.assertIn('@app.put("/v1/platform/access-roster/{subject_id}/hotel-grants")', text)
+        start = text.index("async def replace_owner_hotel_grants(")
+        end = text.find("\n@app.", start + 1)
+        route = text[start:end if end >= 0 else None]
+        self.assertIn('principal.role!="SUPER_ADMIN" or not principal.mfa_verified', route)
+        self.assertIn('flex_super_admin_access_writer', route)
+        self.assertIn('HOTEL_OWNER', route)
+        self.assertIn('subject_id==principal.subject_id', route)
+        migration = Path(__file__).resolve().parents[1] / "docs" / "flex" / "sql" / "0043_flex_super_admin_owner_access_write.sql"
+        sql = migration.read_text()
+        self.assertIn("CREATE ROLE flex_super_admin_access_writer NOLOGIN", sql)
+        self.assertIn("CREATE POLICY flex_super_admin_access_audit", sql)
+        self.assertNotIn("UPDATE ON flex_platform_memberships", sql)
+        self.assertNotIn("flex_confirmed_payments", sql)
+        self.assertNotIn("flex_hotel_links", sql)
+
+    def test_super_admin_roster_roles_are_settable_but_not_inherited_by_runtime(self):
+        sql_root = Path(__file__).resolve().parents[1] / "docs" / "flex" / "sql"
+        grants = {
+            "0042_flex_super_admin_access_roster_read.sql": "flex_super_admin_identity_reader",
+            "0043_flex_super_admin_owner_access_write.sql": "flex_super_admin_access_writer",
+        }
+        for filename, role in grants.items():
+            with self.subTest(migration=filename):
+                sql = (sql_root / filename).read_text()
+                self.assertIn(
+                    f"GRANT {role} TO flex_qa_read_runtime WITH INHERIT FALSE, SET TRUE",
+                    sql,
+                )
+
     def test_only_super_admin_with_mfa(self):
         admin = PlatformPrincipal(subject_id="qa-verified-admin", role="SUPER_ADMIN",
                                   mfa_verified=True)
