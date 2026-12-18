@@ -387,3 +387,13 @@ Exact audited integration HEAD `cf69a6845bd466a5ad30a50ac5491b570b84a67b`; GitHu
 - Correction to this turn's earlier wording: “no external destination/access is configured or authorized” was too broad. PR #614 owner comment 7183379783 records an owner-approved Ubuntu backup directory and a 336,980-byte archive used for a 2026-11-26 restore. That is historical evidence; current host and archive state were not rechecked.
 - The 2026-12-10 handoff explicitly says a new export was blocked by tool security and must not be bypassed. Therefore do not request a new destination solely on the basis of the earlier wording, and do not try another route around the block.
 - FLEX-010 remains OPEN because the archived restore predates current QA state. Next step is a sanctioned execution path for a fresh export and restore to the existing approved directory. No host, database or backup object was changed.
+
+## 2026-12-18 — stage 0 documentation reconciliation (append-only)
+
+- Current-status authority: [STATUS.md](STATUS.md). [FLEX_RELEASE_STATUS.md](FLEX_RELEASE_STATUS.md) preserves release history. Earlier pending-migration/deployment observations are historical.
+- FLEX-001/002/003: last documented 2026-12-15 checkpoint reports synchronized API/Console at 774074e7dc7e6ddf689fae2560552816984d3da1, 43 migration records, 42 applied, 0042/0043 applied and 0009 frozen. No fresh cloud check.
+- FLEX-010: separate-project restore partial PASS; five default-privilege rules omitted, application failover and current off-provider restore not verified. Remains OPEN.
+- FLEX-008/017: authenticated cross-hotel and full role visual acceptance remain OPEN; historical 18-case isolated browser matrix is not full acceptance.
+- Historical branch Audit Closure: initial comparison covered all 35 files; presence of historical additions is not semantic equivalence. Individual commit classification and final semantic review remain open.
+- Reviewed source e8e02cee519a901c7dcb4fee60e21897c755bb78: 45/45 PR workflow runs successful, including 14 FLEX workflows and Release Gate 49539816016. New documentation commits require their own CI evidence. No defect is closed solely by this note.
+- No cloud writes, deployment, payment, or Production change. Commercial launch NO-GO.
