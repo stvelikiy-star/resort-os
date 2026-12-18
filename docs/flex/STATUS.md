@@ -1,5 +1,18 @@
 # MARINA SMART FLEX status
 
+## Current status index — 2026-12-18 (repository review only)
+
+This is the authoritative current-status index. All dated entries below are preserved historical evidence, not fresh cloud observations. In particular, the 2026-12-14 pending-migration and deployment statements are superseded by the 2026-12-15 QA checkpoint.
+
+- Reviewed branch HEAD: `e8e02cee519a901c7dcb4fee60e21897c755bb78`. Application release: `774074e7dc7e6ddf689fae2560552816984d3da1` (last documented cloud checkpoint, not rechecked).
+- Exact reviewed HEAD: 45/45 pull-request workflow runs succeeded, including 14 FLEX workflows and Release Gate 49539816016. Individual job logs were not rechecked.
+- Net comparison from application release to reviewed HEAD: 11 commits, three FLEX documentation files and one tariff browser test; no net runtime or migration changes. Individual commit classification remains open.
+- Last documented QA registry: 43 records, 42 applied, 0009 frozen; 0042/0043 applied. API and Console reported the application release SHA. No fresh cloud check in this review.
+- Separate-project recovery: partial PASS only; five default-privilege rules omitted, no application failover or current off-provider backup verified.
+- Stage 0 remains open: historical branch semantic review, individual commit classification and new documentation CI remain outstanding. No new branches, deployments or migrations authorized by this entry.
+- Commercial launch: NO-GO. Live role acceptance, two-hotel isolation, legal/tax/PMS approval and financial acceptance remain open. Payments and payouts remain frozen.
+
+
 ## 2026-12-15 — read-only independent recovery-path check
 
 - Neon organization `org-damp-sound-57938456` is on Free. Source QA project `frosty-art-51219188` and recovery project `delicate-hall-17952597` are separate projects in the same organization and region; each reports a six-hour history window.
