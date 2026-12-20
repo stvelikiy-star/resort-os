@@ -305,7 +305,8 @@ async function trustedLinkAction(req,res,url) {
      !flexUuidRe.test(reply.hotel_id)||!reply.deployment_id||!reply.property_external_id){
     return json(res,502,{error:'UNEXPECTED_LINK_CONFIRMATION'});
   }
-  return json(res,200,{hotel_id:reply.hotel_id,link_status:'VERIFIED',subscription_activated:false});
+  return json(res,200,{hotel_id:reply.hotel_id,deployment_id:reply.deployment_id,
+    property_external_id:reply.property_external_id,link_status:'VERIFIED',subscription_activated:false});
 }
 
 

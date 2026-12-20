@@ -74,8 +74,10 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
       if(p.deployment_id!=='qa-deployment-01'||p.property_external_id!=='qa-property-01')return reply(res,404,{error:'not trusted'});
       const hotel=hotels.find(h=>h.id===challengeRoute[1]);
       if(!hotel||hotel.status!=='PENDING')return reply(res,404,{error:'not pending'});
-      const id='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',message='MARINA-FLEX-PMS-LINK-V1\n'+hotel.id+'\nqa-deployment-01\nqa-property-01';
-      challenges.set(id,{hotel_id:hotel.id,message,expires_at:new Date(Date.now()+60000).toISOString()});
+      const id='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',expiry=Date.now()+60000;
+      const nonce=randomBytes(32).toString('base64url');
+      const message=['MARINA-FLEX-PMS-LINK-V1',id,hotel.id,p.deployment_id,p.property_external_id,nonce,String(expiry)].join('\n');
+      challenges.set(id,{hotel_id:hotel.id,message,expires_at:new Date(expiry).toISOString()});
       return reply(res,201,{challenge_id:id,signed_message:message,expires_at:challenges.get(id).expires_at,
         status:'AWAITING_TRUSTED_PMS_SIGNATURE'});
     }
@@ -181,6 +183,11 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
     assert.equal(challengeResponse.status,201);
     const challenge=await challengeResponse.json();
     assert.equal(challenge.status,'AWAITING_TRUSTED_PMS_SIGNATURE');
+    const fields=challenge.signed_message.split('\n');
+    assert.equal(fields.length,7);
+    assert.deepEqual(fields.slice(0,5),['MARINA-FLEX-PMS-LINK-V1',challenge.challenge_id,hotelId,'qa-deployment-01','qa-property-01']);
+    assert.match(fields[5],/^[A-Za-z0-9_-]{43}$/);
+    assert.equal(Number(fields[6]),Date.parse(challenge.expires_at));
     const confirmURL=origin+'/api/actions/challenges/'+challenge.challenge_id+'/confirm';
     const badProof=await fetch(confirmURL,{method:'POST',headers:{
       Cookie:sessionCookie,Origin:origin,'Content-Type':'application/json','X-Flex-CSRF':session.csrf},
@@ -192,6 +199,9 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
       body:JSON.stringify({signature_b64:signature})});
     assert.equal(verified.status,200);
     const verifiedData=await verified.json();
+    assert.equal(verifiedData.hotel_id,hotelId);
+    assert.equal(verifiedData.deployment_id,'qa-deployment-01');
+    assert.equal(verifiedData.property_external_id,'qa-property-01');
     assert.equal(verifiedData.link_status,'VERIFIED');
     assert.equal(verifiedData.subscription_activated,false);
     const replayLink=await fetch(confirmURL,{method:'POST',headers:{
