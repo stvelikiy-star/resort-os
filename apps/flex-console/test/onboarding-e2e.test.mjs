@@ -27,7 +27,8 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
   const {publicKey,privateKey}=generateKeyPairSync('ed25519');
   const {publicKey:trustedPublic,privateKey:trustedPrivate}=generateKeyPairSync('ed25519');
   const jwk={...publicKey.export({format:'jwk'}),kid:'qa-test-key',alg:'EdDSA',use:'sig'};
-  const grants=new Map(),hotels=[],idem=new Map(),challenges=new Map(),linked=new Set();
+  const grants=new Map(),hotels=[],idem=new Map(),challenges=new Map(),linked=new Set(),ownerGrantWrites=[];
+  const ownerSubject='qa-owner:fixture@example.invalid';
   const jwt=claims=>{
     const head=b64({typ:'JWT',alg:'EdDSA',kid:'qa-test-key'});
     const payload=b64({iss:issuer,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+900,sub:'qa-platform-admin',...claims});
@@ -66,6 +67,14 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
       idem.set(key,{id,name:body.display_name});
       return reply(res,201,{hotel_id:id,status:'PENDING',billable:false,idempotent_replay:false});
     }
+    if(req.method==='PUT'&&url.pathname==='/v1/platform/access-roster/'+encodeURIComponent(ownerSubject)+'/hotel-grants'){
+      if(!req.headers.authorization?.startsWith('Bearer '))return reply(res,403,{error:'forbidden'});
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString());
+      ownerGrantWrites.push(body);
+      return reply(res,200,{mode:'QA_ACCESS_UPDATED',subject_id:ownerSubject,
+        hotels:body.hotel_ids.map(hotel_id=>({hotel_id})),payments_enabled:false,payouts_enabled:false});
+    }
     const challengeRoute=url.pathname.match(/^\/v1\/onboarding\/hotels\/([0-9a-fA-F-]{36})\/challenge$/);
     if(req.method==='POST'&&challengeRoute){
       if(!req.headers.authorization?.startsWith('Bearer '))return reply(res,403,{error:'forbidden'});
@@ -102,7 +111,8 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
       FLEX_PUBLIC_ORIGIN:origin,FLEX_API_ORIGIN:issuer,FLEX_PARTNER_API_ORIGIN:issuer,
       FLEX_OIDC_ISSUER:issuer,FLEX_OIDC_CLIENT_ID:'flex-console-test',FLEX_API_AUDIENCE:'flex-api-test',
       FLEX_SESSION_KEY:randomBytes(32).toString('base64'),FLEX_ENVIRONMENT:'qa',
-      FLEX_ONBOARDING_API_ORIGIN:issuer,FLEX_ENABLE_QA_ONBOARDING:'true',FLEX_ENABLE_QA_LINKING:'true'},
+      FLEX_ONBOARDING_API_ORIGIN:issuer,FLEX_ENABLE_QA_ONBOARDING:'true',FLEX_ENABLE_QA_LINKING:'true',
+      FLEX_CATALOG_ADMIN_API_ORIGIN:issuer,FLEX_ENABLE_QA_CATALOG_DRAFTS:'true'},
     stdio:'ignore'
   });
   try{
@@ -171,6 +181,18 @@ test('authenticated QA: platform login, CSRF-gated PENDING registration, safe re
     assert.equal(unauthorizedCurrency.status,422);
     assert.equal(hotels.length,1);
     const hotelId=hotels[0].id;
+    const grantPath=origin+'/api/actions/access-roster/owners/';
+    const grantHeaders={Cookie:sessionCookie,Origin:origin,'Content-Type':'application/json','X-Flex-CSRF':session.csrf};
+    const grantBody=JSON.stringify({hotel_ids:[hotelId]});
+    for(const malformed of ['qa-owner%2Ffixture','qa-owner%253Afixture','qa-owner%00fixture']){
+      const rejected=await fetch(grantPath+malformed+'/hotel-grants',{method:'POST',headers:grantHeaders,body:grantBody});
+      assert.equal(rejected.status,405);
+    }
+    assert.equal(ownerGrantWrites.length,0);
+    const updatedGrant=await fetch(grantPath+encodeURIComponent(ownerSubject)+'/hotel-grants',{method:'POST',headers:grantHeaders,body:grantBody});
+    assert.equal(updatedGrant.status,201);
+    assert.equal((await updatedGrant.json()).subject_id,ownerSubject);
+    assert.deepEqual(ownerGrantWrites,[{hotel_ids:[hotelId]}]);
     const challengeURL=origin+'/api/actions/hotels/'+hotelId+'/challenge';
     const challengePayload=JSON.stringify({deployment_id:'qa-deployment-01',property_external_id:'qa-property-01'});
     const linkNoCsrf=await fetch(challengeURL,{method:'POST',headers:{
