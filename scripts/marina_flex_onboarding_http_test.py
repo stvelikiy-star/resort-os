@@ -202,6 +202,17 @@ class CommercialHotelRegistration(unittest.TestCase):
         self.assertEqual(self.writer.post(
             url, headers={"Authorization": self.auth("owner-a")}, json=payload
         ).status_code, 403)
+        # The signed v1 envelope is line-delimited. Never mint a challenge
+        # whose property identifier can introduce extra protocol fields.
+        for invalid_property in ("hotel\nother", "hotel\rother", "hotel\x00other",
+                                 "hotel\tother", "hotel\u0085other", "hotel\u2028other",
+                                 "hotel\u2029other"):
+            with self.subTest(property_id=repr(invalid_property)):
+                invalid = self.writer.post(
+                    url, headers=headers,
+                    json={**payload, "property_external_id": invalid_property},
+                )
+                self.assertEqual(invalid.status_code, 422, invalid.text)
         response = self.writer.post(url, headers=headers, json=payload)
         self.assertEqual(response.status_code, 201, response.text)
         challenge = response.json()

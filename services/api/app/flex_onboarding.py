@@ -204,7 +204,10 @@ class LinkChallengeRequest(BaseModel):
     """An admin REQUESTS proof; this does not establish a trusted hotel link."""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     deployment_id: str = Field(min_length=4, max_length=100, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{3,99}$")
-    property_external_id: str = Field(min_length=1, max_length=180)
+    property_external_id: str = Field(
+        min_length=1, max_length=180,
+        pattern=r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029]+$",
+    )
 
 
 class SignedLinkProof(BaseModel):
