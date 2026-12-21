@@ -1,0 +1,104 @@
+name: MARINA Ubuntu QA image delivery
+
+# A request file is deliberately NOT created by this workflow-only commit.
+# Activate only on this isolated branch after the exact PR head passes CI.
+on:
+  push:
+    branches:
+      - qa/marina-ubuntu-image-build-20261221
+    paths:
+      - .github/marina-ubuntu-build-request.json
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: marina-ubuntu-qa-image-delivery
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify requested SHA and PR CI
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$(jq -er '.source_sha | select(type == "string" and test("^[0-9a-f]{40}$"))' .github/marina-ubuntu-build-request.json)"
+          test "$(gh api "repos/$REPO/pulls/615" --jq '.head.sha')" = "$sha"
+          gh api --paginate "repos/$REPO/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+            | jq -es '[.[].workflow_runs[]] | group_by(.workflow_id) | map(max_by(.id)) | length >= 100 and all(.[]; .status == "completed" and .conclusion == "success")'
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      max-parallel: 2
+      matrix:
+        include:
+          - component: api
+            dockerfile: services/api/Dockerfile
+          - component: admin
+            dockerfile: apps/admin/Dockerfile
+          - component: staff
+            dockerfile: apps/staff/Dockerfile
+          - component: guest-web
+            dockerfile: deploy/marina/guest-web.Dockerfile
+          - component: migrate
+            dockerfile: deploy/marina-demo-migrate.Dockerfile
+          - component: provision
+            dockerfile: deploy/marina-provisioner.Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+      - name: Build exact reviewed QA source
+        env:
+          SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+          COMPONENT: ${{ matrix.component }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          image="ghcr.io/${REPO,,}/marina-$COMPONENT:$SOURCE_SHA"
+          args=()
+          case "$COMPONENT" in
+            api|guest-web) args+=(--build-arg "RELEASE_SHA=$SOURCE_SHA");;
+            admin) args+=(--build-arg "RELEASE_SHA=$SOURCE_SHA" --build-arg "CORE_API_URL=http://api:8000" --build-arg "NEXT_PUBLIC_CORE_WS_URL=");;
+            staff) args+=(--build-arg "RELEASE_SHA=$SOURCE_SHA" --build-arg "CORE_API_URL=http://api:8000");;
+          esac
+          docker build --platform linux/amd64 -f "$DOCKERFILE" \
+            --label "org.opencontainers.image.source=https://github.com/$REPO" \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            "${args[@]}" -t "$image" .
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = amd64
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$SOURCE_SHA"
+          printf 'IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+      - name: Publish QA image to GHCR and record digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker push "$IMAGE"
+          digest="$(docker image inspect --format '{{join .RepoDigests "\n"}}' "$IMAGE" | head -1)"
+          test -n "$digest"
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
