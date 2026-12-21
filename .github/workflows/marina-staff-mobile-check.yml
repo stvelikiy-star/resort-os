@@ -98,7 +98,7 @@ jobs:
           print('ANDROID_MANIFEST_SOURCE_BACKUP_DISABLED_AND_OVERLAY_REMOVED')
           PY
       - name: Compile standalone Android preview APK (bundled JavaScript)
-        run: cd android && ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: cd android && ./gradlew :app:assembleRelease --no-daemon --info --stacktrace
       - name: Verify bundled JS and test APK signature
         run: |
           set -euo pipefail

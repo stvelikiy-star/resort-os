@@ -31,6 +31,8 @@ ALLOWED_GOVERNANCE = frozenset({
 # product source. Git blob digests prevent widening this exception silently.
 # Approved workflow is test-only; pinned to prevent unreviewed CI drift.
 APPROVED_NATIVE_QA_BLOBS = {
+    ".github/workflows/marina-staff-mobile-check.yml": "fdda7eab36773b49a60ca0aef79db3471dffba3f",
+    "apps/mobile/__tests__/svg-css-selectors.test.ts": "8bce0fc82418d0bdf3458cce76041883f9ca40fc",
     "apps/mobile/src/components/WaiterOperations.tsx": "b68f2b29b0d7491df22e36a62950fe3152a0c6d7",
     "apps/mobile/__tests__/waiter-stoplist.test.tsx": "b189680bcdb7427936a64402edf6409ca63c06f6",
     "apps/mobile/src/components/KitchenLosses.tsx": "b645600d446fac4ebcb08681231e44d8ebf7b5f9",
@@ -52,10 +54,10 @@ APPROVED_NATIVE_QA_BLOBS = {
     "apps/mobile/src/api/hotels.ts": "919932e853637cc2442c043678d8a7a3c7503fbd",
     "scripts/design/fl2-native-final-qa-android.sh": "41f638c47c42e854516216a176817c22bcf9015f",
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
-    "scripts/design/fl2-native-qa-gradle.sh": "05cf730a58d5e70aeb8f3bbe59878ec99d04e6ba",
+    "scripts/design/fl2-native-qa-gradle.sh": "2a0c5b0d55e57da8c2b9d3d01c218092f038bc7e",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "215413e7ce09039bc23bebccc74998601cbf583f",
-    "apps/mobile/package-lock.json": "5eed0e1f78e46de379f720a3f9fcfe2938b1f332",
+    "apps/mobile/package.json": "afcb8e3af98d14eb9941cf56e54796746da341e9",
+    "apps/mobile/package-lock.json": "826fccf29954f594b4f13b2213cfbf47c4617053",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
@@ -84,7 +86,7 @@ APPROVED_P0_BLOBS = {
     ".github/workflows/marina-qr-origin-guard-ci.yml": "7923dbbc69c7cabdf6d0bdd3e5599b7c866cf213",
     ".github/workflows/owner-ops-corrections-ci.yml": "676a163b4b3a55175a86cbded0193ca1f5bb0e99",
     "AGENT_RULES.md": "06450ced0d29953ea202b3ad71a361d7e364a9ff",
-    "STATUS.md": "928ab2f88dde9f3a79ecc8f4db91237c59f88f9f",
+    "STATUS.md": "ef52140e0cc1b357d81d29f2e2f306b7b345c61c",
     "scripts/verify_supplier_document_e2e.py": "a42482cf73d619b0d6aba434a23faadc514343ac",
     "apps/mobile/src/components/OwnerRefundReview.tsx": "0d0891242ccff25ca41e8be4ff36c446bc9e0aa8",
     "apps/mobile/src/api/http.ts": "ec121dfd3b278dea16a5b814ea309623b03d35d3",

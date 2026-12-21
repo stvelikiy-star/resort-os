@@ -48,7 +48,7 @@ if [ "${1:-}" = --probe-foojay ]; then
   exit
 fi
 
-if ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$log"; then
+if ./gradlew :app:assembleRelease --no-daemon --info --stacktrace 2>&1 | tee "$log"; then
   exit 0
 else
   status=$?
@@ -64,7 +64,7 @@ if grep -Eiq "(UnknownPluginException|could not resolve plugin artifact).*$plugi
        grep -Eiq 'Read timed out|Connect timed out|Connection reset|status code (429|502|503|504)' "$log"; }; then
     echo 'Retrying Gradle once after a transient Foojay resolver download error'
     sleep 10
-    ./gradlew :app:assembleRelease --no-daemon --stacktrace
+    ./gradlew :app:assembleRelease --no-daemon --info --stacktrace
     exit
   fi
 fi
