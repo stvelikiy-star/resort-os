@@ -16,7 +16,7 @@ button,input,select{font:inherit} button{cursor:pointer} button:disabled{cursor:
 .badge{color:var(--gold);border-color:rgba(230,189,112,.3);background:rgba(230,189,112,.1)}.chip.ok{color:var(--green);background:rgba(97,223,183,.13);border-color:transparent}.chip.warn{color:var(--gold);background:rgba(230,189,112,.14);border-color:transparent}
 select,input{background:rgba(30,41,59,.94);color:var(--text);border:1px solid var(--border);padding:9px 12px;border-radius:10px;min-height:40px}select option{background:var(--bg)}input{width:min(100%,320px)}input::placeholder{color:var(--muted)}
 button.outline,.icon-button{background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--text);border-radius:11px;padding:10px 15px;min-height:40px}.icon-button{width:40px;padding:0}
-button.primary{background:linear-gradient(135deg,var(--cyan),#0f766e);border:0;border-radius:12px;font-weight:800;padding:12px 20px;color:#0b1f2a;min-height:44px}
+button.primary{background:linear-gradient(135deg,var(--cyan),#0f9b8f);border:0;border-radius:12px;font-weight:800;padding:12px 20px;color:#0b1f2a;min-height:44px;overflow-wrap:anywhere}
 button.subtle{background:transparent;color:var(--cyan);border:0;text-align:left;padding:6px 0}
 .content{padding:clamp(18px,3vw,42px);width:100%;max-width:1590px;flex:1;margin:0 auto}
 .page-header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:18px;align-items:center;margin-bottom:26px}.eyebrow{font-size:11px;letter-spacing:.17em;color:var(--gold);font-weight:800;text-transform:uppercase}
@@ -86,3 +86,81 @@ input,select,textarea{max-width:100%}
 @media(max-width:820px){.side{border-right:0;border-bottom:1px solid var(--border)}.topbar{gap:10px}.top-actions{justify-content:flex-end}}
 @media(max-width:390px){.brand{gap:9px;font-size:17px}.content{padding:14px 10px}.panel{padding:15px}.topbar{padding:12px 10px;flex-wrap:wrap}.top-actions{width:100%;justify-content:space-between}#nav button{padding:11px 12px}footer{padding:14px 10px}.formbar{align-items:stretch}.toolbar>*{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Responsive identity layout: independent of commercial dashboard grids. */
+.content:has(.identity-card){display:grid;align-content:center;justify-items:center;min-height:420px}
+.identity-card,.content>.panel:has(#flex-identity-signin),.content>.panel:has(#flex-identity-totp){width:100%;max-width:440px;margin:clamp(16px,5vh,48px) auto;padding:clamp(20px,4vw,36px)}
+.identity-card h2,.panel:has(#flex-identity-signin) h2,.panel:has(#flex-identity-totp) h2{text-align:center;font-size:clamp(19px,3vw,24px);line-height:1.35;margin-bottom:24px}
+.identity-card form,#flex-identity-signin,#flex-identity-totp{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0}
+.identity-card label,#flex-identity-signin label,#flex-identity-totp label{display:grid;gap:8px;min-width:0;font-weight:600;color:var(--muted)}
+.identity-card input,#flex-identity-signin input,#flex-identity-totp input{display:block;width:100%;max-width:none;min-width:0;min-height:48px}
+.identity-card .primary,#flex-identity-signin .primary,#flex-identity-totp .primary{width:100%;min-height:48px;overflow-wrap:anywhere}
+.identity-card [role=alert]{margin:16px 0 0;color:var(--red)}
+.identity-card .subtle{display:block;margin:12px auto 0;text-align:center;white-space:normal}
+@media(max-width:540px){.content:has(.identity-card){min-height:0;align-content:start}.identity-card{margin:12px auto;padding:20px 16px}.topbar{flex-wrap:wrap}.top-actions{max-width:100%}}
+
+/* Agreement controls remain in their own cells; long translations must wrap. */
+.agreement-panel .table td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.agreement-panel .table td form{display:grid;gap:8px;min-width:0;margin-top:8px}
+.agreement-panel .table td form label{display:flex;flex-direction:column;gap:6px;min-width:0;white-space:normal}
+.agreement-panel .table td form label.check-row{display:flex;flex-direction:row;align-items:flex-start;gap:8px;white-space:normal}
+.agreement-panel .check-row input[type=checkbox]{width:18px;min-width:18px;height:18px;min-height:18px;flex:none}
+.agreement-panel .table td button{white-space:normal;max-width:100%}
+.agreement-downloads{margin:20px 0}
+.agreement-download-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.agreement-download-row button{white-space:normal;max-width:100%}
+
+/* Keep subscription controls readable and independently operable. */
+.subscription-plan-panel .table td{white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.subscription-plan-panel .table td:has(.qa-lifecycle-form){min-width:250px}
+.subscription-plan-panel .qa-lifecycle-form{gap:8px;margin-top:10px;min-width:0}
+.subscription-plan-panel .qa-lifecycle-form [hidden]{display:none}
+.subscription-plan-panel .qa-lifecycle-form input,.subscription-plan-panel .qa-lifecycle-form select{width:100%;min-width:0}
+.subscription-plan-panel .table button{white-space:normal;max-width:100%}
+
+/* FLEX role panels: readable form controls and bounded long commercial text. */
+body{color-scheme:dark}
+body.light{color-scheme:light}
+textarea{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-height:96px;resize:vertical;overflow-wrap:anywhere}
+.admin-form,.admin-form label,.admin-form fieldset,.admin-form select,.admin-form textarea{min-width:0;max-width:100%}
+.admin-form select,.admin-form textarea{width:100%}
+.panel .check-row{display:flex;align-items:flex-start;gap:10px;white-space:normal;overflow-wrap:anywhere}
+.panel .check-row input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;min-height:18px;margin-top:3px;accent-color:var(--cyan)}
+.table td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.table td form{display:grid;min-width:0;gap:8px}
+.table td form label:not(.check-row){display:grid;gap:6px;min-width:0;white-space:normal}
+.table td form input:not([type=checkbox]),.table td form select,.table td form textarea{width:100%;min-width:0}
+.table td button{max-width:100%;white-space:normal}
+.table td:has(.partner-contract-form),.table td:has(.agent-employment-form){min-width:190px}
+.table-wrap{max-width:100%}
+.period{flex-wrap:wrap}
+.period button{white-space:normal;min-width:0;flex:1 1 auto}
+@media(max-width:540px){
+ .content,.panel,.grid,.formbar,.toolbar,.top-actions{min-width:0}
+ .formbar>*,.toolbar>*{max-width:100%}
+ .admin-form .check-row{align-items:flex-start}
+ .table th{white-space:normal;min-width:80px}
+ .table td{min-width:80px}
+ .table td:has(form){min-width:190px}
+ .period{display:flex}
+ .top-actions button.outline{overflow-wrap:anywhere}
+}
+
+/* Use existing teal palette with readable foregrounds throughout each gradient. */
+body.light button.primary{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff}
+body.light .period button.active{color:#fff}
+#flex-profile-form input,#profile-email input,#profile-password input{width:100%;min-width:0}
+#flex-profile-form button,#profile-email button,#profile-password button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#flex-profile-form [role=status]:empty,#profile-email [role=status]:empty,#profile-password [role=status]:empty{display:none}
+
+/* Financial freeze is visible inside financial views even when mobile hides the sidebar. */
+.financial-freeze{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin:0 0 16px;min-width:0}
+.financial-freeze .frozen-badge{flex:none;margin:0}
+
+/* Standalone first-invite page uses the same responsive card and theme. */
+body>main.identity-card{width:calc(100% - 32px);max-width:440px;margin:clamp(16px,5vh,48px) auto}
+body>main.identity-card [hidden]{display:none!important}
+body>main.identity-card #backup{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+body>main.identity-card #secret{display:block;overflow-wrap:anywhere;max-width:100%;margin-bottom:12px}
+body>main.identity-card #status:not(:empty){margin:16px 0;color:var(--text);overflow-wrap:anywhere}
+body>main.identity-card #resend-invite{max-width:100%;white-space:normal;overflow-wrap:anywhere}

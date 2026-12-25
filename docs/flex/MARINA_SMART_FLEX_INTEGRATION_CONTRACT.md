@@ -99,3 +99,17 @@ No production activation before these items are accepted.
 - P0 pilot with synthetic events, counts and duplicate protection; PMS remains responsive if FLEX disconnected.
 - Independent DB backup+restore and one QA SHA; deploy approved independently.
 **Overall status: NO-GO; no confirmed cross-project deployment.**
+
+
+## 11. 2026-12-09 — concrete integration handoff
+FLEX candidate d5cfd8d596bd083ebea07d1c20a04cd0eb729f2d is published in isolated QA; API b5bb8d13402e1c55a1c87775053711e4297edf47, all 11 FLEX CI SUCCESS. Console reports SAFE_QA, identity_ready=true, qa_linking_enabled=false, payments_enabled=false, payouts_enabled=false. API reports isolated_neon and least_privilege=true. This is the baseline, not integration acceptance.
+
+PMS delivery boundary: existing PR #615, branch fix/marina-platform-mobile-20261126. Its docs/marina/MARINA_SMART_MASTER_PLAN.md explicitly excludes FLEX changes; its PR description also prohibits FLEX/Production changes. No PMS branch mutation or release is authorized by this handoff.
+
+First integration deliverable, without new hotels or users:
+1. PMS maintainer returns the actual isolated QA deployment ID and existing property ID, the exact source path of its property ownership check, and whether an independently controlled signer exists. No private key or guest data.
+2. Reuse the established MARINA-FLEX-PMS-LINK-V1 message in FLEX_HOTEL_ONBOARDING_CONTRACT.md byte for byte; PMS validates deployment/property against its own configuration and signs only the challenge for that verified mapping. Return public key identifier and public key through approved infrastructure enrollment; no fabricated signature, no client-supplied trust.
+3. After joint protocol acceptance and enrollment approval, use an existing eligible commercial hotel and its confirmed PMS property. Issue the existing ten-minute one-time challenge, obtain the PMS-generated signature, confirm through the existing FLEX route. Verify exact stored mapping and replay/other-property rejection. A verified mapping alone cannot enable paid capabilities.
+4. Only after this boundary passes, agree capability map, subscription and module revision/ack, then safe usage events under sections 4–5. No new protocol or enforcement before approval.
+
+Current blocker: the PMS integration counterpart has not supplied an accepted signer, property mapping or enrollment evidence. The current PMS master plan does not authorize FLEX implementation inside #615. The FLEX link flag stays false; do not change Production, enroll an invented key, use a shared DB or modify the PMS release candidate. Existing role and recovery gates remain open. No application redeployment for this documentation-only handoff.

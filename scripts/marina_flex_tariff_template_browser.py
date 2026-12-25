@@ -6,7 +6,7 @@ from shutil import which
 
 root = Path(__file__).resolve().parents[1] / 'apps/flex-console/public'
 a, b, t = ['00000000-0000-4000-8000-00000000000' + x for x in ('a', 'b', 'c')]
-for width, lang in [(390, 'ru'), (820, 'kg'), (1440, 'en')]:
+for width, lang, theme in [(w, l, theme) for w in (390, 820, 1440) for l in ('ru', 'kg', 'en') for theme in ('dark', 'light')]:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=which('google-chrome') or which('chromium'), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': width, 'height': 900})
@@ -54,6 +54,16 @@ for width, lang in [(390, 'ru'), (820, 'kg'), (1440, 'en')]:
         page.goto('http://flex.test/')
         page.locator('[data-hotel="' + a + '"]').first.wait_for()
         page.locator('#lang').select_option(lang)
+        dark_background = page.locator('body').evaluate("(node) => getComputedStyle(node).getPropertyValue('--bg').trim()")
+        page.locator('#theme').click()
+        light_background = page.locator('body').evaluate("(node) => getComputedStyle(node).getPropertyValue('--bg').trim()")
+        assert dark_background and light_background and dark_background != light_background, (width, lang, 'theme did not change')
+        if theme == 'dark':
+            page.locator('#theme').click()
+        assert page.locator('body').evaluate("(node) => node.classList.contains('light')") == (theme == 'light'), (width, lang, theme, 'body theme')
+        assert page.locator('#theme').get_attribute('aria-pressed') == str(theme == 'light').lower(), (width, lang, theme, 'theme control state')
+        assert page.locator('html').get_attribute('lang') == ('ky' if lang == 'kg' else lang), (width, lang, theme, 'document locale')
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (width, lang, theme, 'horizontal overflow before navigation')
         page.locator('[data-hotel="' + a + '"]').first.click()
         page.locator('[data-hotel-tab="subscription"]').click()
         page.locator('[data-publish-template]').click()
@@ -72,6 +82,7 @@ for width, lang in [(390, 'ru'), (820, 'kg'), (1440, 'en')]:
         page.locator('[data-package-save]').click()
         page.wait_for_function("document.getElementById('admin-action-status').textContent.length>0")
         assert len(saves) == 1 and saves[0]['hotel_id'] == b and (saves[0]['source_template_id'] == t) and (saves[0]['discount_pct'] == '0') and (saves[0]['trial_days'] == 0) and (saves[0]['skus'] == ['QA_ADDON'])
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (width, lang, theme, 'horizontal overflow after template reuse')
         assert not errors, errors
-        print('PASS', width, lang, flush=True)
+        print('PASS', width, lang, theme, flush=True)
         browser.close()

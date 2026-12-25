@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {identityReadiness,handleFlexIdentity} from '../auth/identity-gate.mjs';
 test('no identity access without explicit QA gates',()=>{
@@ -84,10 +85,58 @@ test('identity sign-in UI uses Better Auth TOTP but does not grant platform role
 
 test('password-only QA never loops a verified identity back to a second password form',()=>{
   const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-  assert.match(src,/if\(state\.identitySession\?\.user\)return '<section class="panel gold">/);
-  assert.match(src,/data-identity-logout="yes"/);
-  const panel=src.split("function identityPanel(){",2)[1].split("\nconst state=",1)[0];
-  assert.doesNotMatch(panel,/state\.identitySession\?\.user && !state\.status\?\.password_login/);
+  const begin=src.indexOf('function cabinetAccessNotice(');
+  const end=src.indexOf('\nfunction savedUiChoice(',begin);
+  assert.ok(begin>=0&&end>begin,'Identity panel and access notice extraction boundary');
+  const state={lang:'ru',status:{password_login:true},identityStep:'email',platformAccessStatus:null,identitySession:{user:{id:'qa-user'}}};
+  const panel=vm.runInNewContext(src.slice(begin,end)+'\nidentityPanel', {
+    state,identityText:key=>key,recoveryText:key=>key,safe:String
+  });
+  for(const lang of ['ru','kg','en']){
+    state.lang=lang;
+    const messages=new Set();
+    for(const status of [null,401,403,503]){
+      state.platformAccessStatus=status;
+      const html=panel();
+      assert.match(html,/data-identity-logout="yes"/);
+      assert.match(html,/data-retry-cabinet="1"/);
+      assert.doesNotMatch(html,/type="password"/);
+      messages.add(html.match(/<p role="status">([^<]+)<\/p>/)?.[1]);
+    }
+    assert.equal(messages.size,4,'Distinct access status messages: '+lang);
+    assert.ok(!messages.has(undefined),'Readable status message: '+lang);
+  }
+  state.identitySession=null;
+  assert.match(panel(),/type="password"/);
   assert.match(src,/if\(state\.me\)/);
   assert.doesNotMatch(src,/state\.me\s*=\s*state\.identitySession/);
+});
+
+test('recovery feedback distinguishes safe error categories without rendering raw backend text',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const begin=src.indexOf('function recoveryFailure('),end=src.indexOf('\nlet recoveryToken=',begin);
+ const classify=vm.runInNewContext('('+src.slice(begin,end)+')');
+ assert.equal(classify({identityCode:'INVALID_TOKEN',status:400},true),'invalidLink');
+ assert.equal(classify({identityCode:'PASSWORD_TOO_SHORT',status:400},true),'passwordPolicy');
+ assert.equal(classify({status:429},true),'tooMany');
+ assert.equal(classify({status:503},true),'unavailable');
+ assert.equal(classify({identityCode:'arbitrary backend detail',status:400},true),'error');
+ assert.equal(classify({identityCode:'INVALID_TOKEN',status:400},false),'error');
+});
+
+test('identity initialization retries transient failures without caching invalid scope or bypassing gates',async()=>{
+ const src=readFileSync(new URL('../auth/identity-enabled.mjs',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('let handlerPromise;'),src.indexOf('export async function currentIdentitySession('));
+ let opened=0,closed=0,ready=true,mode='failure';
+ const row={db:'flex_qa',role:'flex_auth_runtime',schema:'flex_auth',commercial_access:false};
+ const context={identityReadiness:()=>({ready}),process:{env:{}},pg:{Pool:class{
+  constructor(){opened++;}
+  async query(){if(mode==='failure')throw Error('temporary');return {rows:[mode==='wrong-scope'?{...row,commercial_access:true}:row]};}
+  async end(){closed++;}
+ }},createFlexAuthConfig:()=>({handler:()=>{}}),toNodeHandler:x=>x,secureIdentityResponse:x=>x};
+ const get=vm.runInNewContext(code+';getHandler',context);
+ await assert.rejects(get(),/temporary/);assert.equal(opened,1);assert.equal(closed,1);
+ mode='wrong-scope';await assert.rejects(get(),/FLEX_AUTH_DATABASE_SCOPE_INVALID/);assert.equal(opened,2);assert.equal(closed,2);
+ mode='ok';const [a,b]=await Promise.all([get(),get()]);assert.equal(a,b);assert.equal(opened,3);assert.equal(closed,2);
+ ready=false;await assert.rejects(get(),/FLEX_IDENTITY_NOT_READY/);assert.equal(opened,3);
 });

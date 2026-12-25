@@ -1,7 +1,7 @@
 import {createPrivateKey,randomUUID,sign} from 'node:crypto';
 
 export function createMfaSigner(env){
-  if(env.FLEX_ENVIRONMENT!=='qa'||env.FLEX_MFA_BRIDGE_ENABLED!=='true')return null;
+  if(env.FLEX_ENVIRONMENT!=='qa'||env.VERCEL_ENV==='production'||env.FLEX_MFA_BRIDGE_ENABLED!=='true')return null;
   const {FLEX_MFA_PRIVATE_KEY: pem,FLEX_MFA_KEY_ID: kid,BETTER_AUTH_URL: origin,FLEX_API_AUDIENCE: audience}=env;
   if(!/^[A-Za-z0-9_-]{2,80}$/.test(kid||'') || !origin || new URL(origin).protocol!=='https:' || !audience)
     throw Error('Incomplete MFA issuer settings');
@@ -32,7 +32,7 @@ export async function verifiedLogin(auth,request,origin,issueSessionCookie,passw
   const result=await response.clone().json();
   if(result.user?.emailVerified!==true || typeof result.token!=='string' || !result.token)return response;
   const headers=new Headers(response.headers);
-  headers.append('Set-Cookie',issueSessionCookie(result.user.id,passwordLogin?'password':'totp'));
+  headers.append('Set-Cookie',issueSessionCookie(result.user.id,passwordLogin?'password':'totp',result.token));
   headers.delete('content-length');
   return Response.json({verified:true,platform_session:true},{headers});
 }
