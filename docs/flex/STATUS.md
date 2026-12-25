@@ -1,5 +1,17 @@
 # MARINA SMART FLEX status
 
+## Current status index — 2026-12-25 (Stage 0 scoped reconciliation)
+
+This supersedes the 2026-12-18 status index for current source and deployment inventory only; preserve historic checkpoints below.
+
+- Reviewed FLEX branch `qa/flex-pilot-20261124` HEAD: `3f46f2b1ae8b08bbb4a6b70447780b5def7e1314`. 45/45 returned pull-request workflow runs concluded SUCCESS, including all 14 FLEX runs, Console Read-Only 50637364529, Control Plane 50637364445, Hotel Onboarding 50637364552, and Release Gate 50637365151. Individual job logs not rechecked; no new reruns.
+- Fresh Vercel deployment inventory: both latest READY Preview records are on `e07ea789a3ba1522054bdb9efbcef5f9adc8b09e` (Console dpl_8GbcTrWJm7y7bsDr7nJQrn8RC2Q9, API dpl_Eb637pN8UvLZL1hADNGjqg9czQcL). Both have 45/45 successful PR workflow runs at this SHA. This records deployment metadata, not canonical alias or runtime acceptance.
+- Source is one commit ahead of these deployments, with exactly two changed files: Console server and onboarding E2E test. HEAD adds restricted percent-decoding for colon and at-sign in owner-grant subjects and regression cases for slash, double encoding, and NUL rejection. The earlier deployed commit preserves hotel/deployment/property identifiers in verified PMS-link confirmation; source does not authorize live PMS links. No changes to migration files between either release and HEAD.
+- Fresh Neon read-only registry on `marina-smart-flex-qa / qa / flex_qa`: 42 APPLIED including 0042/0043, one SKIPPED_PAYMENT_FREEZE (0009). No database writes, migrations, or customer/financial operations.
+- Historical branch `fix/flex-audit-closure-20261201` remains divergent (15 commits ahead, 229 behind current integration; 35 paths). Scoped semantic review of 14 paths: 9 blob-identical (identity-gate, mfa-bridge, contract support/conftest, finance simulation, foundation, guard, onboarding, partner portal); five evolved: identity-enabled retains legacy flow and adds mail timeout/initialization retry, control-plane tests add admin-only pagination, catalogue test retains old lines and extends financial assertions, local HTTP launcher updates registry from 37 to 43 and new read/write roster roles, scope guard adds unrelated-workflow denial assertions. These five comparisons are source evidence only, not fresh execution or whole-branch semantic equivalence. No historical code transplanted; preserve branch.
+- FLEX-020/021 program requirements remain documented as accounted for in the current implementation; live acceptance remains open. FLEX-008/017/010 remain open. Stage 0 remains open: review remaining 21 historical paths and classify individual legacy commits; only then prepare an exact-SHA QA update request if applicable.
+- Local Git checkout unavailable: workspace initially empty and direct HTTPS Git ref request failed certificate validation; connector reads succeeded without bypassing TLS. No source-code change, cloud deployment, new branch, merge, or production operation in this reconciliation.
+
 ## Current status index — 2026-12-18 (repository review only)
 
 This is the authoritative current-status index. All dated entries below are preserved historical evidence, not fresh cloud observations. In particular, the 2026-12-14 pending-migration and deployment statements are superseded by the 2026-12-15 QA checkpoint.
