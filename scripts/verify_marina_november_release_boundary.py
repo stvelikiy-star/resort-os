@@ -78,6 +78,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    ".github/workflows/marina-smart-ak-bermet-ci.yml": "668a99995a617d8e127c365f2bf1ded088ecda2b",
     ".github/workflows/admin-guest-pin-i18n-ci.yml": "2c3b49d87f19dd91cadc512ab98615cd0842f4dc",
     ".github/workflows/marina-ai-embedded-ci.yml": "fdc71752c4f11c15ec680abec937167bab8fa3fb",
     ".github/workflows/marina-guest-handoff-browser-ci.yml": "c6158959877d372ee159982991dd6ef5bc34cb12",
