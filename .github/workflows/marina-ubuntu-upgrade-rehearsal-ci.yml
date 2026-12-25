@@ -16,8 +16,17 @@ concurrency:
 
 jobs:
   restored-baseline-upgrade:
+    name: ${{ matrix.check_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check_name: restored-baseline-upgrade
+            baseline_sha: 5181d2961356865a2590a5ed5a3b58c18d71a953
+          - check_name: exact-main-upgrade
+            baseline_sha: e8704654d730ce7f9ded70acf4d4e58e1077c835
     services:
       postgres:
         image: postgres:16.15-alpine
@@ -42,11 +51,12 @@ jobs:
       - name: Checkout candidate
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: candidate
-      - name: Checkout last observed Ubuntu source baseline
+      - name: Checkout exact source baseline
         uses: actions/checkout@v4
         with:
-          ref: 5181d2961356865a2590a5ed5a3b58c18d71a953
+          ref: ${{ matrix.baseline_sha }}
           path: baseline
       - uses: actions/setup-node@v4
         with:
@@ -54,7 +64,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Migrate disposable database to Ubuntu baseline
+      - name: Migrate disposable database to source baseline
         working-directory: baseline/packages/database
         run: |
           npm ci --no-audit --no-fund
@@ -138,6 +148,30 @@ jobs:
           npx prisma validate
           npx prisma migrate deploy
           npx prisma migrate status
+      - name: Verify source and restored migration ledgers against their checkouts
+        env:
+          PYTHONPATH: candidate/scripts
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+          from pathlib import Path
+          import asyncpg
+          from prisma_migration_ledger import verify_committed_ledger
+
+          async def main():
+              baseline_url = os.environ["DATABASE_URL"].split("?", 1)[0]
+              restored_url = baseline_url.rsplit("/", 1)[0] + "/marina_upgrade_restored"
+              for root, url in (("baseline", baseline_url), ("candidate", restored_url)):
+                  conn = await asyncpg.connect(url)
+                  try:
+                      ledger = await verify_committed_ledger(conn, Path(root))
+                      print(f"{root}: verified {len(ledger)} migration checksums")
+                  finally:
+                      await conn.close()
+
+          asyncio.run(main())
+          PY
       - name: Verify existing data and new migration invariants
         env:
           DATABASE_URL: postgresql://marina_ci:synthetic_upgrade_ci_only@127.0.0.1:5432/marina_upgrade_restored?schema=public

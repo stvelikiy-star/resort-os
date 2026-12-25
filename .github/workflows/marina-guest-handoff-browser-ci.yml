@@ -11,6 +11,9 @@ on:
       - '.github/workflows/marina-guest-handoff-browser-ci.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   synthetic-browser:
     runs-on: ubuntu-latest
