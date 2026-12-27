@@ -54,14 +54,14 @@ APPROVED_NATIVE_QA_BLOBS = {
     "apps/mobile/src/api/hotels.ts": "919932e853637cc2442c043678d8a7a3c7503fbd",
     "scripts/design/fl2-native-final-qa-android.sh": "41f638c47c42e854516216a176817c22bcf9015f",
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
-    "scripts/design/fl2-native-qa-gradle.sh": "2a0c5b0d55e57da8c2b9d3d01c218092f038bc7e",
+    "scripts/design/fl2-native-qa-gradle.sh": "602fa5e865416263245763c0e4072efc735eb429",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "afcb8e3af98d14eb9941cf56e54796746da341e9",
-    "apps/mobile/package-lock.json": "826fccf29954f594b4f13b2213cfbf47c4617053",
+    "apps/mobile/package.json": "cc26a30436c2238931d6b26f9e2e959c6939bafa",
+    "apps/mobile/package-lock.json": "626e5f979f3b54476831e35f1d6f1cbec7163614",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
-    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "586ddcdd8e6a2e77812524e3123c795b2e974c05",
+    ".github/workflows/marina-native-android-ios-maestro-ci.yml": "1d5f75b4733f6084a4c7869e7ca99245bd414a81",
     "scripts/design/fl2-android-maestro-demo.sh": "b4372aa0fcb965a3d9337d86c2f4faf96db700c3",
     "scripts/design/fl2-native-live-role.yaml": "7bee19e1cc24b570a21bee7586577c9e00ed3c72",
     "scripts/design/fl2-native-live-dashboard.yaml": "51d2207ff63287cbb5f77dd3f02a5a0d2e254fa6",
@@ -78,6 +78,7 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "scripts/marina_demo_restart_e2e.py": "a460c9bab13648aa8b18a6a9ddb70ccee4bc414a",
     ".github/workflows/marina-smart-ak-bermet-ci.yml": "668a99995a617d8e127c365f2bf1ded088ecda2b",
     ".github/workflows/admin-guest-pin-i18n-ci.yml": "2c3b49d87f19dd91cadc512ab98615cd0842f4dc",
     ".github/workflows/marina-ai-embedded-ci.yml": "fdc71752c4f11c15ec680abec937167bab8fa3fb",
