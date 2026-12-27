@@ -32,6 +32,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/mobile/package-lock.json
       - name: Build signed standalone PREVIEW APK from current source
         working-directory: apps/mobile
         run: |

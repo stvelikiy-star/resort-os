@@ -87,6 +87,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/mobile/package-lock.json
       - name: Install locked Android build dependencies
         working-directory: apps/mobile
         run: npm ci --no-audit --no-fund --fetch-retries=3

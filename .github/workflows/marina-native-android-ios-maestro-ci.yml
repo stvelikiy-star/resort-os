@@ -38,6 +38,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/mobile/package-lock.json
       - name: Build offline standalone Android APK (no hotel credentials)
         working-directory: apps/mobile
         run: |
@@ -45,7 +47,7 @@ jobs:
           npx expo install --check
           npx expo prebuild --platform android --no-install --non-interactive
           cd android
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/design/fl2-native-qa-gradle.sh"
       - name: Validate Android package and bundled JavaScript
         run: |
           set -euo pipefail

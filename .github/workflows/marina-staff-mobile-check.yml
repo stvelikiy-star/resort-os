@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/mobile/**'
       - '.github/workflows/marina-staff-mobile-check.yml'
+      - 'scripts/design/fl2-native-qa-gradle.sh'
       - 'services/api/app/staff_control.py'
       - 'services/api/app/guest_os.py'
       - 'services/api/app/service_points.py'
@@ -74,6 +75,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/mobile/package-lock.json
       - name: Verify preinstalled Android SDK
         run: test -d "$ANDROID_HOME" && echo "ANDROID_HOME=$ANDROID_HOME"
       - name: Install mobile dependencies
@@ -98,7 +101,8 @@ jobs:
           print('ANDROID_MANIFEST_SOURCE_BACKUP_DISABLED_AND_OVERLAY_REMOVED')
           PY
       - name: Compile standalone Android preview APK (bundled JavaScript)
-        run: cd android && ./gradlew :app:assembleRelease --no-daemon --info --stacktrace
+        working-directory: apps/mobile/android
+        run: bash "$GITHUB_WORKSPACE/scripts/design/fl2-native-qa-gradle.sh"
       - name: Verify bundled JS and test APK signature
         run: |
           set -euo pipefail

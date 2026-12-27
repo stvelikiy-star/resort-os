@@ -113,5 +113,20 @@ if grep -Eiq "(UnknownPluginException|could not resolve plugin artifact).*$plugi
     ./gradlew "${gradle_args[@]}"
     exit
   fi
+else
+  # Restrict retries to download errors reported as part of the failed build.
+  # Earlier, recovered transfers must not retry an unrelated compiler failure.
+  repositories='(repo\.maven\.apache\.org|repo1\.maven\.org|plugins\.gradle\.org|plugins-artifacts\.gradle\.org|dl\.google\.com)'
+  transient='(429|502|503|504)'
+  failure=$(sed -n '/^FAILURE: Build failed/,$p' "$log")
+  kotlin_marker='org\.jetbrains\.kotlin\.jvm\.gradle\.plugin'
+  if grep -Eiq "Could not (GET|HEAD) 'https://$repositories/.*status code $transient([^0-9]|$)" <<< "$failure" ||
+     { grep -Eiq "could not resolve plugin artifact .*:$kotlin_marker:2\.2\.0" <<< "$failure" &&
+       grep -Eiq "HTTP $transient: https://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2/.*$kotlin_marker-2\.2\.0\.pom" "$log"; }; then
+    echo 'Retrying Gradle once after a transient dependency download error'
+    sleep 10
+    ./gradlew "${gradle_args[@]}"
+    exit
+  fi
 fi
 exit "$status"
