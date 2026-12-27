@@ -49,8 +49,9 @@ if [ "${1:-}" = --probe-foojay ]; then
 fi
 
 # Expo's included builds can declare Maven Central before the Plugin Portal.
-# Resolve the Foojay marker and implementation through their publishing repository.
-init_script="$scratch/foojay-repositories.init.gradle"
+# Use the Plugin Portal for Foojay and Maven Central's alternate HTTPS endpoint
+# for the Kotlin marker that was rate-limited on repo.maven.apache.org.
+init_script="$scratch/qa-plugin-repositories.init.gradle"
 cat > "$init_script" <<'GRADLE'
 gradle.beforeSettings { settings ->
     def settingsDir = settings.settingsDir
@@ -66,11 +67,26 @@ gradle.beforeSettings { settings ->
             includeModule('org.gradle.toolchains', 'foojay-resolver')
         }
     }
+    def kotlinPluginId = 'org.jetbrains.kotlin.jvm'
+    def kotlinMarker = 'org.jetbrains.kotlin.jvm.gradle.plugin'
+    def kotlinVersion = '2.2.0'
+    def kotlinMarkerCentral = repositories.maven {
+        name = 'KotlinMarkerMavenCentral'
+        url = 'https://repo1.maven.org/maven2/'
+        content {
+            includeVersion(kotlinPluginId, kotlinMarker, kotlinVersion)
+        }
+    }
     repositories.configureEach { repository ->
         if (repository != foojayPortal) {
             repository.content {
                 excludeGroup('org.gradle.toolchains.foojay-resolver-convention')
                 excludeModule('org.gradle.toolchains', 'foojay-resolver')
+            }
+        }
+        if (repository != kotlinMarkerCentral) {
+            repository.content {
+                excludeVersion(kotlinPluginId, kotlinMarker, kotlinVersion)
             }
         }
     }
