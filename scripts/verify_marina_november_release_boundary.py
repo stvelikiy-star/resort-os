@@ -54,10 +54,10 @@ APPROVED_NATIVE_QA_BLOBS = {
     "apps/mobile/src/api/hotels.ts": "919932e853637cc2442c043678d8a7a3c7503fbd",
     "scripts/design/fl2-native-final-qa-android.sh": "41f638c47c42e854516216a176817c22bcf9015f",
     "scripts/design/fl2-native-ios-preflow-timeout.py": "39625a781c2c13ca269f68f567a43ca67a8801bf",
-    "scripts/design/fl2-native-qa-gradle.sh": "602fa5e865416263245763c0e4072efc735eb429",
+    "scripts/design/fl2-native-qa-gradle.sh": "1102da2c235a111874b4b65d423c4a0e3d53f2e6",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
-    "apps/mobile/package.json": "cc26a30436c2238931d6b26f9e2e959c6939bafa",
-    "apps/mobile/package-lock.json": "626e5f979f3b54476831e35f1d6f1cbec7163614",
+    "apps/mobile/package.json": "762edb32eaa7a08c20f49fad1d842a1556f6d394",
+    "apps/mobile/package-lock.json": "d541f200b8d49cca9e9c30b997ba1f3a7dbd90d2",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
