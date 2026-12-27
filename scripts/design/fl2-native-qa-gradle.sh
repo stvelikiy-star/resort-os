@@ -48,7 +48,37 @@ if [ "${1:-}" = --probe-foojay ]; then
   exit
 fi
 
-if ./gradlew :app:assembleRelease --no-daemon --info --stacktrace 2>&1 | tee "$log"; then
+# Expo's included builds can declare Maven Central before the Plugin Portal.
+# Resolve the Foojay marker and implementation through their publishing repository.
+init_script="$scratch/foojay-repositories.init.gradle"
+cat > "$init_script" <<'GRADLE'
+gradle.beforeSettings { settings ->
+    def settingsDir = settings.settingsDir
+    if (settingsDir.name != 'gradle-plugin' || settingsDir.parentFile.name != '@react-native') {
+        return
+    }
+    def repositories = settings.pluginManagement.repositories
+    def foojayPortal = repositories.maven {
+        name = 'FoojayPluginPortal'
+        url = 'https://plugins.gradle.org/m2/'
+        content {
+            includeGroup('org.gradle.toolchains.foojay-resolver-convention')
+            includeModule('org.gradle.toolchains', 'foojay-resolver')
+        }
+    }
+    repositories.configureEach { repository ->
+        if (repository != foojayPortal) {
+            repository.content {
+                excludeGroup('org.gradle.toolchains.foojay-resolver-convention')
+                excludeModule('org.gradle.toolchains', 'foojay-resolver')
+            }
+        }
+    }
+}
+GRADLE
+
+gradle_args=(--init-script "$init_script" :app:assembleRelease --no-daemon --info --stacktrace)
+if ./gradlew "${gradle_args[@]}" 2>&1 | tee "$log"; then
   exit 0
 else
   status=$?
@@ -64,7 +94,7 @@ if grep -Eiq "(UnknownPluginException|could not resolve plugin artifact).*$plugi
        grep -Eiq 'Read timed out|Connect timed out|Connection reset|status code (429|502|503|504)' "$log"; }; then
     echo 'Retrying Gradle once after a transient Foojay resolver download error'
     sleep 10
-    ./gradlew :app:assembleRelease --no-daemon --info --stacktrace
+    ./gradlew "${gradle_args[@]}"
     exit
   fi
 fi
