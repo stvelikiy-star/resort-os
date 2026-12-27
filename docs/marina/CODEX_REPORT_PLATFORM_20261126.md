@@ -762,3 +762,5 @@ DEMO: четыре Library-артефакта побайтно сверены п
 На `d7959030` после чистого npm ci (Node 22.13.1/npm 10.9.2) прошли offline Expo alignment, контракт 89/89, TypeScript, lint и полный Jest: 85 suites и 563 теста PASS, один suite/тест пропущен. Gradle fixture с React Native как included build завершилась PASS. Remote `3cef0917` ждёт точного допуска пяти файлов, кандидаты и журнал сохранены локально.
 
 Expo Web export кандидата `d7959030` завершён успешно, включая index.html и статические bundles. Визуальный browser post-export и нативные APK/Simulator сценарии этим прогоном не проверялись.
+
+27 декабря, допуск владельца 15:04 Бишкек. Коммит guard `727e589518d7e4ef5a0ec5cab88f67488c41e273` фиксирует пять согласованных blobs Expo, Android/iOS и DEMO. Полный November guard, self-test и git diff --check прошли. Следующий критерий — результаты автоматических CI ветки PR #615.
