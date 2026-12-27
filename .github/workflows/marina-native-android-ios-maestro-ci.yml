@@ -127,6 +127,7 @@ jobs:
           npx expo install --check
           node - <<'NODE'
           const fs=require('fs');
+          const { dirname } = require('node:path');
           const f='app.json';
           const cfg=JSON.parse(fs.readFileSync(f,'utf8'));
           cfg.expo.ios=cfg.expo.ios||{};
@@ -137,9 +138,12 @@ jobs:
           // ExpoModulesCore instantiates its internal CoreModule directly via AppContext.
           for (const [name, version, modules] of [
             ['expo-haptics', '58.0.8', ['HapticsModule']],
-            ['expo-modules-core', '58.2.3', []],
+            ['expo-modules-core', '58.2.4', []],
           ]) {
-            const root = `node_modules/${name}`;
+            const paths = name === 'expo-modules-core'
+              ? [dirname(require.resolve('expo/package.json'))]
+              : [process.cwd()];
+            const root = dirname(require.resolve(`${name}/package.json`, { paths }));
             if (JSON.parse(fs.readFileSync(`${root}/package.json`, 'utf8')).version !== version) {
               throw new Error(`Review the Simulator Apple module declaration for ${name}`);
             }
