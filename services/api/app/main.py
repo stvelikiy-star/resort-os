@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from .auth import require_roles, router as auth_router, trusted_property_id
 from .db import lifespan
-from .public_rate_limit import public_rate_limit
 from .shared_auth_preview import SharedAuthPreviewBoundary
 from .shared_guest_qr_rc4 import SharedGuestQrRc4Boundary
 from .shared_inbox_rc5 import SharedInboxRc5Boundary
@@ -336,7 +335,7 @@ async def check_availability(
     }
 
 
-@app.post("/api/v1/booking/requests", status_code=201, dependencies=[Depends(public_rate_limit("booking_request", 10, 600))])
+@app.post("/api/v1/booking/requests", status_code=201)
 async def create_reservation_request(payload: ReservationRequestCreate, request: Request):
     async with request.app.state.db.acquire() as conn:
         async with conn.transaction():
