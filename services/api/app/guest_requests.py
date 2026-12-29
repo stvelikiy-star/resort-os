@@ -3,12 +3,13 @@ import uuid
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .auth import MARINA_SHARED_AUTH_PREVIEW_ENABLED
 from .folio_service_charges import ensure_guest_service_charge, void_guest_service_charge
 from .guest_os import GUEST_COOKIE, current_stay_for_room, resolve_room_qr, valid_guest_session
+from .public_rate_limit import public_rate_limit
 from .guest_service_settings import load_settings
 
 router = APIRouter(prefix="/api/v1/guest-os", tags=["guest-requests"])
@@ -121,7 +122,7 @@ async def list_guest_requests(token: str, request: Request, tc_guest_session: st
     return {"items": [row_to_guest_item(row) for row in rows]}
 
 
-@router.post("/rooms/{token}/requests", status_code=status.HTTP_201_CREATED)
+@router.post("/rooms/{token}/requests", status_code=status.HTTP_201_CREATED, dependencies=[Depends(public_rate_limit("guest_request", 30, 600))])
 async def create_guest_request(token: str, payload: GuestRequestCreate, request: Request, tc_guest_session: str | None = Cookie(default=None, alias=GUEST_COOKIE)):
     code = normalize_request_code(payload.request_code)
     # RC4 Guest QR preview accepts only nonfinancial guest calls. All other

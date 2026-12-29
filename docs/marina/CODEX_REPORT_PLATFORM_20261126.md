@@ -798,3 +798,9 @@ CI `f092737d`: Launch Acceptance 52085774681 и Release RC Truth 52085772357 з�
 Функциональные проверки выполнены локально на одноразовой PostgreSQL с синтетическими данными. Платформа не выполняла выплат. Формальная приёмка по порядку плана ждёт 2.6.
 
 Mobile Dependency Audit на `4aa992be`, run 52470941400 / job 162322189258: RED из-за node-forge 1.4.6 (одна high по четырём GHSA: 4f24-j528-49r3, 8vcw-c7rf-mfwq, j9p8-jr9h-jf4f, 9qhm-wq3j-j774). Safe fix rehearsal 162322188808 завершился success, архив и лог недоступны через GitHub CLI (HTTP 403). Локальный кандидат изменяет одну транзитивную запись lockfile до 1.5.0, совместимую с ^1.4.0 обоих потребителей Expo. npm audit --omit=dev RED → GREEN (1 high → 0), PEM round-trip и подпись/проверка манифеста через @expo/code-signing-certificates на Node 22.13.1 прошли. November guard требует точный новый blob lockfile d9a9a7690053e6e6b3ca2ea3b8275b7a8da33ea9. Кандидат сохранён локально, текущий нативный CI не прерван.
+
+## 2026-12-29 — 2.12 public rate limit (Claude, base 87990f37)
+- Added `services/api/app/public_rate_limit.py` (per-worker sliding window; client key via `auth._client_ip`, raw X-Forwarded-For not trusted unless AUTH_TRUST_PROXY_HEADERS).
+- Applied: POST /api/v1/booking/requests 10/10min; guest room requests 30/10min; MKassa callback 120/min. Body size: already 2MB at Caddy edge (deploy/Caddyfile).
+- Check: isolated FastAPI test 200,200,200,429,429 with spoofed XFF; app modules import OK. NOT RUN: full CI, live PostgreSQL matrix. Status: CODE READY, not PASS.
+- Gap: limiter is per-process (not shared across replicas); COOKIE_SECURE default false in auth.py still open.

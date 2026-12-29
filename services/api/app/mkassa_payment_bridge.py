@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .service_auth import require_automation_service
+from .public_rate_limit import public_rate_limit
 from .service_point_payments import ProviderConfirmation, confirm_provider_payment
 
 MKASSA_API_BASE_URL = os.environ.get("MKASSA_API_BASE_URL", "https://api.mkassa.kg").rstrip("/")
@@ -129,7 +130,7 @@ async def create_service_point_payment_intent(
     }
 
 
-@router.post("/api/v1/integrations/mkassa/callback")
+@router.post("/api/v1/integrations/mkassa/callback", dependencies=[Depends(public_rate_limit("mkassa_callback", 120, 60))])
 async def mkassa_callback(payload: MKassaCallback, request: Request):
     # The supplied MKassa document does not define a callback signature or shared secret.
     # Therefore the callback is only a notification: payment truth is re-read server-to-server
