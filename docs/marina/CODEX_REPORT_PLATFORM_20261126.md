@@ -804,3 +804,4 @@ Mobile Dependency Audit на `4aa992be`, run 52470941400 / job 162322189258: RED
 - Applied: POST /api/v1/booking/requests 10/10min; guest room requests 30/10min; MKassa callback 120/min. Body size: already 2MB at Caddy edge (deploy/Caddyfile).
 - Check: isolated FastAPI test 200,200,200,429,429 with spoofed XFF; app modules import OK. NOT RUN: full CI, live PostgreSQL matrix. Status: CODE READY, not PASS.
 - Gap: limiter is per-process (not shared across replicas); COOKIE_SECURE default false in auth.py still open.
+- 2026-12-29 correction: main.py is blob-guarded (RC3 additive gate, backend-contract pin). Booking limiter edit in main.py reverted in bd4390d; limiter on guest_requests + MKassa callback kept. Booking limiter needs owner exact-blob approval for main.py. Claude stops writing to this branch after CI result; 2.12 block owner = Claude, hotel acceptance = Dot.
