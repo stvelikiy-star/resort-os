@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .auth import MARINA_SHARED_AUTH_PREVIEW_ENABLED
 from .folio_service_charges import ensure_guest_service_charge, void_guest_service_charge
 from .guest_os import GUEST_COOKIE, current_stay_for_room, resolve_room_qr, valid_guest_session
-from .public_rate_limit import public_rate_limit
+from .public_rate_limit import consume_guest_room_limit, guest_request_early_limit
 from .guest_service_settings import load_settings
 
 router = APIRouter(prefix="/api/v1/guest-os", tags=["guest-requests"])
@@ -122,7 +122,7 @@ async def list_guest_requests(token: str, request: Request, tc_guest_session: st
     return {"items": [row_to_guest_item(row) for row in rows]}
 
 
-@router.post("/rooms/{token}/requests", status_code=status.HTTP_201_CREATED, dependencies=[Depends(public_rate_limit("guest_request", 30, 600))])
+@router.post("/rooms/{token}/requests", status_code=status.HTTP_201_CREATED, dependencies=[Depends(guest_request_early_limit)])
 async def create_guest_request(token: str, payload: GuestRequestCreate, request: Request, tc_guest_session: str | None = Cookie(default=None, alias=GUEST_COOKIE)):
     code = normalize_request_code(payload.request_code)
     # RC4 Guest QR preview accepts only nonfinancial guest calls. All other
@@ -141,6 +141,7 @@ async def create_guest_request(token: str, payload: GuestRequestCreate, request:
     async with request.app.state.db.acquire() as conn:
         async with conn.transaction():
             qr, stay, session = await authorized_context(conn, token, tc_guest_session)
+            consume_guest_room_limit(qr["propertyId"], stay["stayId"], qr["roomId"])
             if payload.service_date and not (stay["checkIn"] <= payload.service_date <= stay["checkOut"]):
                 raise HTTPException(status_code=422, detail={"code": "SERVICE_DATE_OUTSIDE_STAY", "check_in": str(stay["checkIn"]), "check_out": str(stay["checkOut"])})
 

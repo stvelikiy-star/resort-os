@@ -78,6 +78,9 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    "services/api/app/guest_requests.py": "41a636c33d7c2a7527d0178cb926eeb0ae4d564f",
+    "services/api/app/mkassa_payment_bridge.py": "bc3a680617d856e4312dd6370d2ded7894933abb",
+    "services/api/app/public_rate_limit.py": "be6d555f683e4f7ca878276097698df308ab13c3",
     "scripts/marina_demo_restart_e2e.py": "a460c9bab13648aa8b18a6a9ddb70ccee4bc414a",
     ".github/workflows/marina-smart-ak-bermet-ci.yml": "668a99995a617d8e127c365f2bf1ded088ecda2b",
     ".github/workflows/admin-guest-pin-i18n-ci.yml": "2c3b49d87f19dd91cadc512ab98615cd0842f4dc",

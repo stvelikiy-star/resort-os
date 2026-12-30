@@ -805,3 +805,304 @@ Mobile Dependency Audit на `4aa992be`, run 52470941400 / job 162322189258: RED
 - Check: isolated FastAPI test 200,200,200,429,429 with spoofed XFF; app modules import OK. NOT RUN: full CI, live PostgreSQL matrix. Status: CODE READY, not PASS.
 - Gap: limiter is per-process (not shared across replicas); COOKIE_SECURE default false in auth.py still open.
 - 2026-12-29 correction: main.py is blob-guarded (RC3 additive gate, backend-contract pin). Booking limiter edit in main.py reverted in bd4390d; limiter on guest_requests + MKassa callback kept. Booking limiter needs owner exact-blob approval for main.py. Claude stops writing to this branch after CI result; 2.12 block owner = Claude, hotel acceptance = Dot.
+
+### 30 декабря 2026 — AYA SMART, блок A.1, исходная точка
+
+- Fetch ветки `fix/marina-platform-mobile-20261126` и Draft PR #615 подтвердили HEAD `60e9a89a927b5f07ee1b9f99c9fcaf59154d2e6f`. GitHub показал 116 SUCCESS, 4 SKIPPED, 3 FAILURE. Причины четырёх skips в этом шаге не проверялись.
+- Release RC Truth CI 52516484414 / 162474867747 — FAIL, Verify November main executable source and historical separation. Launch Acceptance CI 52516480402 / 162474856916 — FAIL, Verify frozen release truth. Точная сверка отчёта guard и всех незакреплённых путей BASE→HEAD остаётся шагом A.2.
+- Native Pinned LIVE-QA 52516480182 / 162527930173 — FAIL, Verify the pinned QA origin, readiness and authentication mode. Вне работ этой недели. Причина в логе шагом A.1 не проверялась.
+- Все три прогона имеют событие pull_request и указанный head SHA. Push в ветку Draft PR вызывает автоматические проверки по правилам pull_request: RC Truth фильтрует целевые ветки, Launch Acceptance дополнительно фильтрует пути, Native Pinned LIVE-QA запускается по мобильным путям и указанным workflow/скриптам. Ручного CI и push не было.
+- Следующий шаг A.2: прочитать полный diff `b975e5feb7aa2bfba059bc6d3b599f6d1ce1e1e8` → `60e9a89a927b5f07ee1b9f99c9fcaf59154d2e6f` по путям вне APPROVED_P0_BLOBS и сопоставить с отказами. Исходные локальные контрольные точки сохранены. Код, пины и AGENTS.md не изменены. Порядок A→C→B→D→E сохраняется.
+- Поправка П13 на будущее: i5 вне недели. Порт 443 ASUS занят старым Tailscale Funnel по сообщению владельца. Demo только loopback и Cloudflare Tunnel по отдельному GO. Доступность сети, порты и ресурсы ASUS этим шагом НЕ ПРОВЕРЕНЫ.
+
+### 30 декабря 2026, 13:30 Бишкек — A.2, причины отказов
+
+Сверка `b975e5feb7aa2bfba059bc6d3b599f6d1ce1e1e8` → `60e9a89a927b5f07ee1b9f99c9fcaf59154d2e6f` через git diff --no-renames: 210 путей, 156 в APPROVED_P0_BLOBS. Среди 54 остальных 43 совпали с APPROVED_NATIVE_QA_BLOBS, 8 входят в ALLOWED_GOVERNANCE, 3 отклоняются правилом unaccepted executable/history drift (scripts/verify_marina_november_release_boundary.py:308). Несовпадений среди уже закреплённых blob нет. Полный diff 54 путей сохранён локально в /workspace/scratch/AYA-A2-reviewed-scope.diff. Построчно проверены три функциональных diff, остальные пути сверены по правилам и blob без повторной приёмки нативных изменений.
+
+| Путь относительно services/api/app/ | Blob на HEAD | Фактическое изменение |
+|---|---|---|
+| guest_requests.py | 9cc7f09845007fe0fae8f12c1d60e434768e0c2b | Зависимость 30/600 до QR/stay/session, отдельного бюджета комнаты нет |
+| mkassa_payment_bridge.py | bc3a680617d856e4312dd6370d2ded7894933abb | Добавлен callback-лимитер 120/60 |
+| public_rate_limit.py | 1930f87863b57ec492bfc8b0932abf80774aabc0 | Новый IP-лимитер, очистка MAX_KEYS использует окно текущего scope для других bucket |
+
+Оба отказа на HEAD вызывают один November guard: Release RC Truth 52516484414 / 162474867747 и Launch Acceptance 52516480402 / 162474856916. Логи через gh --log-failed не получены, точная причина выведена из кода guard и дерева HEAD. Runtime-тесты не запускались. Следующий отдельный шаг A.3 — исправить механизм bucket на локальной копии точного HEAD, затем пройти контрактные тесты; интеграцию MKassa оставить в рамках утверждённых условий A.4. Пины, push и ручной CI отсутствуют.
+
+### 30 декабря 2026, 14:00 Бишкек — A.3, локальный кандидат
+
+Изолированная рабочая копия /workspace/scratch/aya-a3 на `60e9a89a927b5f07ee1b9f99c9fcaf59154d2e6f`. Изменены только services/api/app/public_rate_limit.py (blob be6d555f683e4f7ca878276097698df308ab13c3) и guest_requests.py (blob 41a636c33d7c2a7527d0178cb926eeb0ae4d564f). Перед DB действуют 120/60 на proxy peer и 240/60 на процесс для гостевого endpoint. Синтетическая модель допускает полные бюджеты четырёх комнат за одним peer и два таких всплеска на процесс. Реальный профиль нагрузки НЕ ПРОВЕРЕН. После QR/stay/session guard и до записей действует 30/600 на property/stay/room, без токена и session ID. Check/consume атомарен, очистка использует окно каждого bucket, при исчерпании MAX_KEYS возвращается 429. Один worker, счётчики сбрасываются при рестарте. Вызов MKassa 120/60 и флаги без изменений.
+
+Тест /workspace/scratch/aya-a3-contract.py через штатный guest router и DB acquire spy: RED на исходнике — 30 проходов до DB вместо 120; GREEN — 120/121 и общий 240/241, сверх порога нет acquire. PASS: смешанные окна 600/60, отказ при полном map, expiry и Retry-After, параллельные 10/32, 30/31 на комнату и отдельный property scope. Git diff --check PASS. Фактическая БД, ротация QR/сессии, сохранение 409 и отсутствие начисления для бесплатной заявки — NOT RUN в этом цикле. Следом провести узкую синтетическую API/DB-проверку A.6 и проверку A.4 по флагам MKassa. Пины, коммит, push и ручной CI отсутствуют.
+
+### 30 декабря 2026, 14:30 Бишкек — A.6, гостевой маршрут с PostgreSQL
+
+Команда из /workspace/scratch/aya-a3: bash /workspace/.marina-demo-recovery/three-role/run-aya-room-budget.sh (лог aya-room-budget.log рядом со сценарием). Prisma deploy на одноразовой PostgreSQL 16 PASS. На штатной точке входа QR/PIN и POST guest requests: 30 авторизованных попыток (29 новых бесплатных ADMIN 201 и один дубликат 409 GUEST_REQUEST_DUPLICATE_ACTIVE). Через штатный OWNER rotate выдан новый QR, повторный PIN создал независимую cookie. 31-я попытка получила 429 RATE_LIMITED с Retry-After. SQL-сверка до и после отказа подтвердила отсутствие новых задач и начислений. Первый запуск выявил ошибку расчёта fixture: базовый check-in уже создаёт одну задачу. Исправлено сравнение с исходным состоянием, код кандидата неизменен. БД остановлена.
+
+Остаток A.6: две комнаты за одним peer через реальный API/БД и проверка фактической границы доверия к прокси в разрешённой цепочке. Ранее примитив лимитера подтвердил отдельные бюджеты комнат и свойства, ранний 429 без DB, смешанные окна, concurrency и expiry. Для таблицы GPT ещё нужны A.4 (проверка недоступности MKassa при обоих false без провайдера), завершение относящихся к A тестов и точный снимок всех путей BASE→кандидат со старыми/новыми blob, гейтами и доказательствами. Пины, push и CI не менялись.
+
+### 30 декабря 2026, 15:00 Бишкек — A.6, две комнаты и граница доверия
+
+На локальном кандидате /workspace/scratch/aya-a3 с базой `60e9a89a` выполнил bash /workspace/.marina-demo-recovery/three-role/run-aya-two-rooms.sh. На одноразовой PostgreSQL созданы два проживания в разных комнатах одной синтетической гостиницы. Штатные QR/PIN и гостевой POST подтверждены. Комната A получила 30×201 и 429, B на том же ASGI peer получила 201. Счётчики: один peer и один процессный bucket по 32 события, бюджеты комнат 30 и 1. При AUTH_TRUST_PROXY_HEADERS=false контрольные X-Forwarded-For и CF-Connecting-IP не меняют локальный peer bucket. Отдельная проверка границы раннего бюджета не повторялась. Первый запуск остановлен после зависания тестового стенда с двумя lifespan; одна lifespan завершилась с PASS без правки кандидата. БД остановлена.
+
+По deploy/marina/demo.Caddyfile и apps/web/next.config.mjs, WEB идёт через Caddy → Next, /core переписывается на API. У образа API предусмотрен Uvicorn --proxy-headers, а compose.marina-demo.yaml задаёт AUTH_TRUST_PROXY_HEADERS=false для приложения. Фактический peer после Tunnel/Caddy/Next/Uvicorn, очистка заголовков ingress и недоступность прямого origin в живой цепочке — НЕ ПРОВЕРЕНО. ASUS и сеть не менялись. Следующий цикл A.4: подтвердить MKassa OFF и сохранение защиты без вызова провайдера. Пины, push и ручной CI отсутствуют.
+
+### 30 декабря 2026, 15:30 Бишкек — A.4, MKassa OFF
+
+PASS на локальном A.3 от 60e9a89a. Команда из /workspace/scratch/aya-a3: env ENABLE_SERVICE_POINT_QR=false ENABLE_MKASSA=false ENABLE_PAYMENT_OPERATIONS=false AUTH_TRUST_PROXY_HEADERS=false PUBLIC_RATE_LIMIT_ENABLED=true PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/api /workspace/.resort-os-dev/venv/bin/python /workspace/scratch/aya-a4-mkassa.py. В app.app_entry обе точки bridge отсутствуют в OpenAPI и отвечают 404, вызовов заглушек провайдера и подтверждения нет. На отдельном FastAPI только с bridge router, при тех же выключенных флагах окружения и Mock DB, невалидный формат 422, pending игнорируется, несовпадение синтетического ID ответа заглушки провайдера даёт 409 до acquire DB. 120 допустимых pending дали 200, 121-я получила 429 с Retry-After. Реальных вызовов и операций не было. app_entry.py и mkassa_payment_bridge.py побайтно совпадают с 60e9a89a. Live провайдер и инфраструктура НЕ ПРОВЕРЕНЫ.
+
+Следующий цикл A.7 — полная таблица BASE→кандидат для GPT с точными blob, гейтами, доказательствами и NOT RUN; до «таблица принята» пины и push запрещены. Ручного CI не было.
+
+### 30 декабря 2026, 16:00 Бишкек — A.7, таблица на ревью GPT
+
+BASE `b975e5feb7aa2bfba059bc6d3b599f6d1ce1e1e8`. Точный исходный HEAD `60e9a89a927b5f07ee1b9f99c9fcaf59154d2e6f`. Кандидат пока состоит из этого HEAD, двух локальных изменений API и записей A.1–A.7. Нового Git commit SHA ещё нет. Все 210 путей приведены ниже. Тестовые harness A.3/A.4/A.6 находятся в scratch, в Git-дерево кандидата не входят.
+
+**Новые пины, предлагаемые после «таблица принята» и точных допусков:**
+- `services/api/app/guest_requests.py` → `41a636c33d7c2a7527d0178cb926eeb0ae4d564f`
+- `services/api/app/mkassa_payment_bridge.py` → `bc3a680617d856e4312dd6370d2ded7894933abb`
+- `services/api/app/public_rate_limit.py` → `be6d555f683e4f7ca878276097698df308ab13c3`
+
+Ранний limiter даёт 120/60 на peer и 240/60 на процесс. После QR/stay/session действует 30/600 на property/stay/room. Счётчики локальны одному worker и сбрасываются при рестарте. A.3/A.6 подтвердили 429, Retry-After, отсутствие DB acquire выше раннего бюджета, атомарность, смешанные окна MAX_KEYS, ротацию QR/сессии, 409 и отсутствие начислений. A.4 подтвердила отсутствие маршрутов MKassa при OFF и сохранение порядка/лимитера на заглушках. Фактический ingress, реальные вызовы провайдера и итог CI нового кандидата — НЕ ПРОВЕРЕНО.
+
+¹ Release RC Truth и Launch Acceptance вызывают November guard. P0 и Native pin означают совпадение уже допущенных blob. Governance означает разрешённый путь. Повторная приёмка унаследованных путей не проводилась. Гостевые API и профиль без платежей также покрываются соответствующими workflow при выполнении их path-фильтров. Ручные прогоны отсутствуют.
+
+² Хеш самого журнала фиксируется вне журнала. Для проверки байтов выполнить `git hash-object docs/marina/CODEX_REPORT_PLATFORM_20261126.md` в worktree кандидата. Текущий guard остаётся неизменным и ожидаемо отклоняет три пути до допуска. Финальный blob guard после добавления допущенных строк будет проверен отдельно перед push.
+
+| Путь | Статус | BASE blob | Кандидат blob | November guard¹ | Доказательство |
+|---|---|---|---|---|---|
+| `.github/workflows/admin-guest-pin-i18n-ci.yml` | M | `ed845b1bc3c73bda41952e8c7225bb832900b903` | `2c3b49d87f19dd91cadc512ab98615cd0842f4dc` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/ai-administrator-ci.yml` | M | `a786fc95fce11289df4e924768bf474e0666a305` | `041a2265c01495325121fb76a315b6c5512c2490` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/guest-services-ci.yml` | M | `c84f7b5825af3cc3e3fe1f78ec8acf46d2363943` | `be1ecdb339ae2a082bbd9d7dfdfbfe13ebd167ba` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/launch-acceptance-ci.yml` | M | `ccd21980d0e3b18f7a4c97f98d1251beba234733` | `f05ca2e8cd9ce659b4e98985b2a14d5ca0d2388f` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `.github/workflows/management-final-acceptance-ci.yml` | M | `0e4f4780346a1a42f979e75bdc9662b8666c7f70` | `08704ae7cae334ed1abeb790c3d14240df239cdb` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-564-legacy-upgrade-acceptance-ci.yml` | M | `65db9b0f3d3a77d1afd2431a13e205633a64bf92` | `9bf375ac39d02cf78122dbe4544f1d69d3335cb6` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-ai-embedded-ci.yml` | M | `364299ebed5bcc0cadf0cac076b366091f211659` | `fdc71752c4f11c15ec680abec937167bab8fa3fb` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-fl2-android-emulator-ci.yml` | M | `c8ca3e4fb8a650d433e77d30c643bf89ca53b9dd` | `acd57523e4be614769f90f9c925c577e29bd519f` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-guest-handoff-browser-ci.yml` | M | `36def2e0a5d7c46ea4d9aa11ba41c50dfc71a4e7` | `c6158959877d372ee159982991dd6ef5bc34cb12` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-hold-contract.yml` | M | `a54bf01ff111fdf1c750dc55cbb17be132ec2362` | `bb228a1a35c996fec1cbca611965e3e17f90299c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-hold-migration.yml` | M | `9a4f428e043c4d7e0e07a2de06e76695027d891a` | `ef23e1bdf1ca98e37f0e4d099e56c383a70faa02` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml` | A | `—` | `0e4e2adf456706346760415f98f1e8e9a808bb96` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-native-android-ios-maestro-ci.yml` | A | `—` | `1492ff0aef3d8c44b43c6a989c005d411d479360` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-native-live-five-roles-ci.yml` | A | `—` | `78391acf5b4dff5ebbb59f690ff8cde447ce23cf` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-native-live-qa-build-ci.yml` | A | `—` | `8fc9c65a32267608deccaf56699ef5d690c7124a` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-native-qa-negative-auth-ci.yml` | A | `—` | `f0e1d3e6596ce8d1aaf5418365438a5878cdcd6c` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-owner-recognition-policy-ci.yml` | A | `—` | `7965e38127aaf6a9ffe73f0c0ce755425d36d6e1` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-qr-origin-guard-ci.yml` | M | `1ab5a6e0aa0d85ae901bfe21baf49539e058d2d9` | `7923dbbc69c7cabdf6d0bdd3e5599b7c866cf213` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-shared-green-rc7-webhook-ci.yml` | M | `1eb42adb2c552fe3dbae2c06bca5cb9ce6ed804b` | `3710edf4b153685f100c37fb648b9adb2271f180` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-shared-staff-lifecycle-p0-ci.yml` | M | `9aa0e448c2405e0820f7008e01849a26dd770cac` | `b07934ef9a5263dcc900192a0c06c10b6963c07f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-smart-ak-bermet-ci.yml` | M | `89514c27e78f7c60d754e8fadddd019e460fa154` | `668a99995a617d8e127c365f2bf1ded088ecda2b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-staff-mobile-check.yml` | M | `b62b049c60f1afbb294aef33e8022bd1fd7dbdc5` | `0241892070d2ab3976a8c964f7059ea05cd8ddb3` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-ubuntu-upgrade-rehearsal-ci.yml` | M | `f2f013bfc34d4566a927448b34910d2df6999bae` | `b62093578c84408256141e2a0e72465b98826656` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/marina-zz113-rollback-ci.yml` | M | `342b547336ded25ff5ea3ebf3a3c27ff2b9f2e37` | `1beeabc013d6d95465e1d48e2812d892f5775843` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/owner-ops-corrections-ci.yml` | M | `68a7039bb3acf1a463ba554ca435d7e090b50ec8` | `676a163b4b3a55175a86cbded0193ca1f5bb0e99` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/payment-idempotency-ci.yml` | M | `d7e342bbfe278de23c5d9e841365308d5f3d0557` | `2eb5c186bbad8654dd61da429fe1491366ad6efd` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/pms-owner-grid-ci.yml` | M | `c2d3cae9d78129499b25d1322beaa848eb6cc63e` | `a7116c08c25b280adcbdcb3af2f02c8ae724f3bc` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/public-ai-abuse-protection-ci.yml` | A | `—` | `0d17491f1b69153ce3463d4338b2d232bbb12989` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `.github/workflows/release-rc-truth-ci.yml` | M | `0a21ce743aeadff611e4010b1daafffa72de7115` | `d245780c97d754d6180cc52c33bfaac14252c558` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `AGENTS.md` | A | `—` | `cc359c47691f62b370bd19824420eae146274f53` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `AGENT_RULES.md` | A | `—` | `06450ced0d29953ea202b3ad71a361d7e364a9ff` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `STATUS.md` | A | `—` | `ef52140e0cc1b357d81d29f2e2f306b7b345c61c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/AdminExperienceRuntime.tsx` | M | `829494c2b5fa6e682093d42e1b9a3804b595030e` | `f34772c8b9c51ee2e961fb3067a4b0120f45ccae` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/AdminShell.tsx` | M | `51c5de425f21bded68cfd5e5557b450ce1cf656d` | `4c2632f2ad652be18f050fa419c4545e74789d34` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/ChannelMappings.tsx` | M | `4d8c5c0d9db4e5ec57f263560130fefd3ab1c3fc` | `13a0405bdea21b98f85b02bf5695eb0e75bbe710` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/HotelFinanceBoard.tsx` | M | `dd86b2a63dd03a6e62c8bf126369eaf8fd49e3bd` | `a9e3854380188d142d634102f27b8db11713e348` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/HotelSetupBoard.tsx` | M | `97aab192c2f07c2deeccbbffc51b41570f92c97a` | `016158ab903369205360df1c84462a59b6bf82e0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/InboxBoard.tsx` | M | `c84702ea924a6aaba0111c044bc71bbcb3a65ce6` | `dc213e0ca3c6a03162090a7b9e52e8dec805760a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/OwnerExpensesPanel.tsx` | A | `—` | `a3f5f83b8d5b6591eebb7da2bded5599b638e18f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/PMSUniversalBoard.tsx` | M | `9193fb544c61b0ccb43e700eda917bf2fa9b8aa5` | `be9707fac42139c8f1b830fb697afde665f0b6c2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/RateManagementBoard.tsx` | M | `7740c2ee940dffae18c1718b1ddbd2c9cd2a5c67` | `f93fa2de4bff150e1fbe8f37979019b4a92cfac0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/ReservationFolioPanel.tsx` | M | `ee060bf6cf73f21087e0b7dc61a135df3c90f6c5` | `61b5e7b993e68bc3cacb33a681ae538a5fb4c616` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/ServicePointsBoard.tsx` | M | `2d82554b59c953728083b4d049b8717ee7cb03a5` | `b7a7206128a101b568768967cc4fe2a5819ea658` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/components/StaffBoard.tsx` | M | `1c7082641c742103e770ad9fead954cf138c3ea9` | `134ca1bfacf1fbc5e9ce895b6c4d3d3740bb8f4e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/admin/next.config.mjs` | M | `8c1cf1366f88626cd898ef4b2f86b99a271a1e61` | `e934e4810ffd0e0e8d168243aa547d3f72a4c4a2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/hotel-switching-live.test.tsx` | M | `5a222210b336f7735ef4b63bfb18fb2a17137a55` | `77c23bc588e7813ace26cacf031ea72a03b05a96` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/kitchen-loss-recovery.test.tsx` | A | `—` | `d704cf0275415a025359df102b108f6133d839c8` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/owner-accrual-readiness.test.ts` | M | `ee561c18481e6b18d8470fbe4aa674a3ac5b3310` | `6daaf8ae4b0f6a498b1c7e263c9b6158f90504a3` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/owner-expenses-refresh-i18n.test.tsx` | A | `—` | `78de45d25fa0898ca345befd1993816ee63de759` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/pending-read-isolation.test.tsx` | M | `4dce4d6011e5d2bdaf0a31edc7f3b2cde7a897c5` | `e7822d8009a3accd5e59aa4d8c2255c395299818` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/production-plan-recovery.test.tsx` | A | `—` | `46ec32ea3dd4a8f85e200bca11cb313ba334dd47` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/reception-booking-access.test.tsx` | M | `b1636baa52f1d01a939bc9e3a11cb98bbbecf1dd` | `e0220e6b5a94e4d741f5d64c5abefcbdb1c9704a` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/reservation-card-ui-regression.test.tsx` | M | `4307a58dcc1e2144870139f3a602d2227ce71e4f` | `042f7cc854acdb884832d59e257521d8347e4f3a` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/shared-hotel-session.test.tsx` | M | `0d480c527b4af59e94b4c67ca170d2bb1e33116e` | `dc9afbef54284789aefbdf3ce29ebfa85d14b766` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/stock-receipt-workspace.test.tsx` | M | `2812678e4e615194755b92f8408280ed9261d543` | `78fdee11162dcde9380b9f9140ee387e81cb0a6e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/store-real-postgres-screen.e2e.test.tsx` | M | `5fa314a4dc7b693906b28d2304b89451c6b4b459` | `127b8561c721c7a68f88521798c9e776151941bf` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/svg-css-selectors.test.ts` | A | `—` | `8bce0fc82418d0bdf3458cce76041883f9ca40fc` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/trusted-hotels.test.ts` | M | `93338fbb1e9f88566e11e51c05bca95687333c63` | `c636a41ffd837ae56f66e26a0dfb799422faaa1f` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/__tests__/waiter-stoplist.test.tsx` | A | `—` | `b189680bcdb7427936a64402edf6409ca63c06f6` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/app.config.js` | A | `—` | `fcfb98c0bee33a45f511caa404e2c12a641fc477` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/app/(auth)/connect.tsx` | M | `8cb7c37e2618bbd5828c563362f499a7607f3857` | `a409c0ad2f4af06e1f15c22d42c615caba8eafa6` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/app/finance.tsx` | M | `9ce4883e485320fe7b71774780783095ef7142f5` | `f2da18c769ad7af5a2246664ea10bf49f9a94943` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/app/new-booking.tsx` | M | `70e1a80cd3f1441197689af65661f2bd23cae154` | `4d22a2cfd7aa126d30781a454d0c6c852dd9b4e5` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/app/reservation/[id].tsx` | M | `5e30ad847389e81abc8c15c2f18bd1ebad0206bd` | `350eb90e6fad0d1baf152f912808523a72211965` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/package-lock.json` | M | `307a5906c03344c41808798224ec0a67d59ffb8c` | `d9a9a7690053e6e6b3ca2ea3b8275b7a8da33ea9` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/package.json` | M | `1f1be4fdd2d880a95d31512cfebef531d8c78437` | `762edb32eaa7a08c20f49fad1d842a1556f6d394` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/scripts/verify-backend-contract.mjs` | M | `078c7f0285761b5cc0fa1d539603e4653e7bbede` | `0c39cce9df2de1f2e0d5ae5afba09018c859cd84` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/api/contractValidation.ts` | M | `1c4f04b4d712d08aa632d882aa844a421021ad61` | `fe5f7f4692b188048aca90a24caf1f5abfd244c6` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/api/hotels.ts` | M | `be274f068797eca2e7be98ecffe1f4e50f46bb2b` | `919932e853637cc2442c043678d8a7a3c7503fbd` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/api/http.ts` | M | `9b8310f5bef2ac0b931c02dbe23665e99fbfa080` | `ec121dfd3b278dea16a5b814ea309623b03d35d3` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/api/liveModules.ts` | M | `d6f174e4b2a64613e494d7c35184cafa5b5b66f8` | `b704172f700e1e310a68d617ddc25690a92815ab` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/components/KitchenLosses.tsx` | M | `182f72dcf4aab4d1e0644690dad0d06b61ade277` | `b645600d446fac4ebcb08681231e44d8ebf7b5f9` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/components/KitchenProductionPlanner.tsx` | M | `9f4b65ef366d0accd5ea58a679240317d11dddb8` | `c232b494f76d75a67e71a18487c9cbd95e300677` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/components/OwnerRefundReview.tsx` | A | `—` | `0d0891242ccff25ca41e8be4ff36c446bc9e0aa8` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/components/WaiterOperations.tsx` | M | `2fd799fcfa484a0c4426c9b2d6bfaad0d201bd9b` | `b68f2b29b0d7491df22e36a62950fe3152a0c6d7` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/lib/durableDiningWrites.ts` | M | `f4652c8bc2874079bef625bf532dc474e1dc3509` | `99d79b9a8d3510bfe633c06e6234c9ab561bedda` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/lib/pendingKitchenLoss.ts` | A | `—` | `096a589493544a9927c67d15622c2cc3244dd07a` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/lib/useAsync.ts` | M | `f35d6fefd685adde353b2aec4c0a7c9816e5aa97` | `308b3fb89bd5fc6fe255bbfac7c77b087a391601` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/mobile/src/state/session.tsx` | M | `b11621c24b2f33583594a9c4fdb50b45ec4ea7dc` | `7b16c24664695bf115372ee822dabbb521f8b080` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/CookBatchAssignments.tsx` | A | `—` | `884a3290e678f8777167999e5aceaa60d470902b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/SharedDiningShift.tsx` | M | `66ca0bc92da99204869d9ade94f2f9a3a1d063b8` | `193b5a27d698a89914433cffa3a22d798fb2b285` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/StaffLocaleRuntime.tsx` | M | `54199f67e5d2c26c770d7c946a7fe3ed30d46607` | `7e509bfe756c20a2b8e5581684fd1021c95a8b00` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/StaffRoleGateway.tsx` | M | `7ce145badc2acde36feaca5963b4dc773ea5a13f` | `e3b43fd817f439b1c49dec027378fb454a818fba` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/StaffShiftV2.tsx` | M | `4bd93f5d6e28347342b6fcac2456835c0b13f634` | `cd473068eb5e7abeadfc31f988cffef20c20ad60` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/StoreStaffStock.tsx` | M | `3f00f2f0db8e7efe279d20050a22e449bec0fa8a` | `82b87098c1ab1355562551ec76cd8b4eb7b5478c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/WaiterEntry.module.css` | M | `3e29a0290c8eab47d9be46ae9654897ad8bfb3e9` | `7218c412d73930418c4d703267bf83e5f8153c0e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/components/WaiterEntry.tsx` | M | `c4bd7bcad793012061e30f8a25eadef4ebec641b` | `939bf766588432200172b4d9f14fe96f0b13611b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/staff/next.config.mjs` | M | `8c1cf1366f88626cd898ef4b2f86b99a271a1e61` | `1a8ed5202dbd87a39419255d73166b71be7c951f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `apps/web/components/GuestConciergeRuntime.tsx` | M | `94e5343b27b012418373730f879d8a2ac7315605` | `3030228bf9c5b736df176903329a0e78e277c15e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `docs/marina/CODEX_REPORT_PLATFORM_20261126.md` | A | `—` | `Самореференция²` | Governance | Локальные записи A.1–A.7 |
+| `docs/marina/MARINA_SMART_MASTER_PLAN.md` | A | `—` | `da57a9c4ed091139ccc0e95e12611c319ad63c63` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `docs/marina/PR_MAP_20261126.md` | A | `—` | `2115cae8ad534c668a376364bee89a1ab7baff1a` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `packages/database/prisma/migrations/zz127_marina_served_batch_allocation_20261124/migration.sql` | A | `—` | `36ccf6d1b520389c45f532a0e5477ce2021a6fc2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz128_marina_owner_accounting_decision_evidence_20261124/migration.sql` | A | `—` | `f1243f4eb4762f416d9f67369c36e5d388e4e224` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz129_marina_owner_accounting_postings_20261125/migration.sql` | A | `—` | `d26106e29e9314bd3260564a6f32312b0fd159d1` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz130_marina_owner_revenue_accounting_certification_20261125/migration.sql` | A | `—` | `8840cd3bab57fa87a068e52ef769dd137f0f5e51` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz131_marina_owner_source_reversal_integrity_20261125/migration.sql` | A | `—` | `57e9a0ffea9fc8ef4c97407d6bb70e2a8f5fd85b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz132_marina_owner_revenue_period_integrity_20261125/migration.sql` | A | `—` | `49ea810033a63ff721e44dc9f2bb2da2c400373e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz133_marina_owner_guest_service_revenue_20261125/migration.sql` | A | `—` | `03cc9e52e4402e6b5c59035adf143cb36b66407f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz134_marina_owner_guest_service_posting_lifecycle_20261125/migration.sql` | A | `—` | `da1c1f38676b0c3082df0f50c26a671f7279aaa0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz135_marina_owner_certified_tax_correction_20261125/migration.sql` | A | `—` | `52122e1a0f9c38fcbf68a6025c4ec4b243e61792` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz136_marina_owner_certified_revenue_reductions_20261125/migration.sql` | A | `—` | `1f0346e548ff26477a06e065943afb47799714a5` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz137_marina_owner_certified_refund_cash_evidence_20261125/migration.sql` | A | `—` | `8f42fbe543201d5c67acf8780cae5735ffc71bf9` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz138_marina_owner_full_cancellation_certificate_20261125/migration.sql` | A | `—` | `ae173a21c1fcfd3f478d72cd55a2abd8d6bcbdfc` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz139_marina_partial_refund_evidence_foundation_20261125/migration.sql` | A | `—` | `200faedd41491e059e1f09e13f0991d2f75282e2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz140_marina_owner_finance_property_calendar_20261126/migration.sql` | A | `—` | `3ba75fd803e5ae982aaafd1d75e0110664b97f35` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz141_marina_owner_package_delivery_evidence_20261201/migration.sql` | A | `—` | `573d24aa417f53c459b9a955ab5ff921f7d8cc59` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz142_marina_owner_same_day_package_posting_20261201/migration.sql` | A | `—` | `6c99cc39d7c705dc1f104a03f20564b2fe6f3259` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz143_marina_owner_multinight_package_posting_20261201/migration.sql` | A | `—` | `9584d2835a60460451d956ea496e7c973f11604b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz144_marina_owner_partial_refund_reconciliation_20261201/migration.sql` | A | `—` | `f0face375e395f7f3e21008ed8b9c27ab4bd518a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz145_marina_owner_partial_package_reduction_20261201/migration.sql` | A | `—` | `0ca24c63def0abb9f09ed210dba281a84f784e6c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz146_marina_owner_period_review_snapshots_20261201/migration.sql` | A | `—` | `fbad75c22ee7fb4e7de767c520c79ef872c299f5` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz147_marina_owner_ledger_period_close_20261201/migration.sql` | A | `—` | `63765cff33ecb7d72e2a1a300f38e1d43fe1bb10` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz148_marina_single_owner_period_close_20261201/migration.sql` | A | `—` | `c48d9204d12c2f44415668c5416fe0a4b007563e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `packages/database/prisma/migrations/zz149_marina_sealed_posting_documented_reversal_20261214/migration.sql` | A | `—` | `f9906b151bfa7d0fbbeed9636a328ac3ff482e06` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `release/launch-evidence.example.json` | M | `fa2c8b0b8497acfd0a1a00e76814004c124d2505` | `c7b0766e902a8f912c3913ea841b16dce17e046a` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `scripts/design/fl2-android-maestro-demo.sh` | A | `—` | `b4372aa0fcb965a3d9337d86c2f4faf96db700c3` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-mobile-web-cross-client-ci.mjs` | M | `80551d6300e53523c5f3ec5e492fa3b750733e88` | `274bbc5120520e9b128f66f299c77182c7ace5fc` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-final-qa-android.sh` | A | `—` | `41f638c47c42e854516216a176817c22bcf9015f` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-ios-preflow-timeout.py` | A | `—` | `39625a781c2c13ca269f68f567a43ca67a8801bf` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-live-dashboard.yaml` | A | `—` | `51d2207ff63287cbb5f77dd3f02a5a0d2e254fa6` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-live-five-roles.sh` | A | `—` | `979105718516bf2d70dc009a43725bf855447000` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-live-role.README.md` | A | `—` | `8e2e78527633902591c6fa56dd53b18afb9ab077` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-live-role.sh` | A | `—` | `3f182262269a0e50e7f177769eab8e9149ce5cc7` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-live-role.yaml` | A | `—` | `7bee19e1cc24b570a21bee7586577c9e00ed3c72` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-connect.sh` | A | `—` | `948f3da81fa515d20e7a7e910ac790c7c59cda0f` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-connect.yaml` | A | `—` | `bbf4c1ade8e081f0720e902ff92f935da59c3fc5` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-gradle.sh` | A | `—` | `e8708811554a952038f3669d4cd6659315698557` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-logout-restart.yaml` | A | `—` | `d107612040190b3e6eefeb3900c68a839bd72e05` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-negative-login.sh` | A | `—` | `95207036fe6d063f76d6f80b57f97182b0dfa5d4` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-negative-login.yaml` | A | `—` | `5b93dac84c91b9279bd71b9772fb4c98f5b0e1eb` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-native-qa-session-contract.py` | A | `—` | `5129f897f2fbe6f6afd6aacf278a26971d75e406` | Native pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-profile-source-contract.mjs` | M | `0cc970ce8f8ef535efb5ea9f23eeceec955dfa50` | `2e229ad0d0b9eb4f834287addf811642af1f37ee` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/design/fl2-shell-contract.mjs` | M | `c9f98acde472520102adde2b55f88578f78453f0` | `68a6cd3e7b3dfe06605d951ea8132bb79330153e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_demo_restart_e2e.py` | M | `5f42a95a55ce8851455a18c36ee76ab3cdf6f1e0` | `a460c9bab13648aa8b18a6a9ddb70ccee4bc414a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_disposable_upgrade_acceptance_ci.py` | M | `c511b73a8439772698ef88b586e628a2c5871025` | `b877c5976def9451853953b86ec48b6804ab16b0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_owner_accounting_decision_ci.py` | A | `—` | `4b84740d89e497f976accaa6da3da082129e349e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_owner_expense_posting_ci.py` | A | `—` | `3c5879734d3bff96269559b1aa08e25adfe937c2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_owner_posting_api_ci.py` | A | `—` | `df972fdd809e974ace5586c097a438e13b9d2415` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_owner_served_cogs_posting_ci.py` | A | `—` | `345a698bd3a6e8a2ec28e545f4cb93550bd16b9a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_rc3_additive_gate.py` | M | `21ea04a5c5e48be248852ad8fe05fa525c215653` | `f5dcfaf71875a4e05b976cab2efcbf8aaf15884e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_batch_allocation_ci.py` | A | `—` | `9db3435b5ac282ba058b49ecd15ee5f0d8a51752` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_green_rc6_db_ci.py` | M | `364fcfe71994951755fe463da2c27ac9f031d855` | `6c623c61024a76b933fb91856c07a3b5d8bbc86c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_hold_ttl_two_hotel_ci.py` | M | `55332078e8776b5d39dedb4eedfef53bec722490` | `87aa53b1900b489d053c50c5824bcd6eba35dbec` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_kitchen_cost_truth_ci.py` | A | `—` | `da7a8f7dc0719fad59482b3312c22aeef22a60f0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_manual_refund_evidence_ci.py` | A | `—` | `f52d7947e64e935497617834e17535def9a59042` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_owner_finance_p0_ci.py` | A | `—` | `71cabedce521c0019a3fd900d075830d51891a13` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_served_cost_trace_ci.py` | A | `—` | `0d8a608004d04fd6b4ad01f548da34fc59627385` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/marina_shared_three_hotel_restore_ci.py` | M | `221d74d2bb6835e0a38e3eeb509e1e019359f034` | `0f00022721637c58d3897f5164496af7173e37dd` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/payment_idempotency_helper_test.py` | M | `04608aff4f9f6933b04bea3b9c0eaded190930a6` | `83bda70f156a44451865302b1f618f799598b3b2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/release_contract.py` | M | `7c06dd6f6a887dd72a7721b2326b51acac7f8ded` | `bca792a2d4d7b699b0c5718ba57cec570fb79275` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/release_contract_test.py` | M | `b75db2bb93623b24651965593ce5b2b2713502eb` | `1d414939ad53e27be77acd2620d37ff8fe82d07c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_finance_tenant_boundary.py` | M | `54ae50ff83eccab633b5df5e319349c521e323ce` | `4a4e796b2dc9d96a710d8e52aa087930aacc3045` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_first_green_enrollment.py` | A | `—` | `3a646d7930c9923dcec9b659dba9f78db392b06f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_pms_schedule_property_boundary.py` | M | `2559854ea288b72958d9f1c279ccfec0e7eb97ed` | `701b21a7f74d4b1c210b6e89f65a95dfdd8d8771` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_shared_auth.py` | M | `5ee0defbeb5b6dac0ab6aa04df97f413f03aef44` | `edb42395111dbd19fe2e3e3facaa9ff4d4cfe39e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_shared_inbox_rc5.py` | M | `ef92210d2d67b91f1a5519291cceee49d473983d` | `d2533b8a05799f789718fa80d7d059a5c304941f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_staff_legacy_dining_preservation.py` | M | `658692254c09478f80dff97422292e27a76f0406` | `2dfb96d026684d879585fb046bb31820c8081d9e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_marina_staff_workspace.cjs` | A | `—` | `c83e72efa19577e792af28f0f1ccbcfb502873aa` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_owner_accounting_decision_evidence.py` | A | `—` | `fcc8c6f8f9da2496ae39d7d7ffdf960a093f9a89` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_owner_ledger_policy.py` | A | `—` | `af71729172cf2b6ef4ad43fc41c5d51cac67bf37` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_owner_recognition_policy.py` | A | `—` | `7a856095b84319c654c9b536f763e1d763cf790a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/test_owner_served_kitchen_cost_trace.py` | A | `—` | `c30f2859bd5769228c7cbcd1a1c6159797369abf` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/validate-motion-safety.mjs` | M | `e6ff3902b65183b3b797e6138ddb59b3139b97eb` | `68c1c1eb21d28f4d4477898e9b711b3ba82a843c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/verify_marina_november_release_boundary.py` | A | `—` | `43ec85d94865945de3151301ec615f1f649bc65d` | Governance | Путь разрешён; повторный функциональный тест NOT RUN |
+| `scripts/verify_marina_qr_origin_guard.py` | M | `e9d5406512811a0f674ecbd0807d52e89061ce69` | `98a510130c9d468764ce6417e6955cd245dfd76b` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/verify_public_ai_rate_limit_e2e.py` | A | `—` | `5a943a680a218dbbb8fc3b7c3aba5cf231f7ec9a` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/verify_public_ai_trusted_proxy.py` | M | `ae74e0e6535b732caca19da57468ddb08404fac0` | `bbbaab766be55e879db258c7a9d31ad5a1cd9a9e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `scripts/verify_supplier_document_e2e.py` | M | `10ed280dbc70f8d0e0a6199b9a831d360f345ca0` | `a42482cf73d619b0d6aba434a23faadc514343ac` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/analytics_reports.py` | M | `1df0518b44809f56adc5a21af3b5db3f169f3017` | `ce57b5ef996317e97beab13e0f64ccf23c5a00a0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/app_entry.py` | M | `3a01757a0cfe4cc997d3abda3b2620ef34933d7b` | `8b8e630073ddbe6a8855a5494116c5cac11064ca` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/automation_read.py` | M | `81026bcaa238639c5a081898ea2697c9591988b7` | `bf8e1b508c4a9415c23958b7a30b7340cb2a6a3e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/crm_sync.py` | M | `3686fcdba017b1e9b262fc999c6aa816445b88d4` | `018ffcc71249dd42fae2d127b09c49b28b108150` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/db.py` | M | `ea5eef98795ae7025bc7be581f62ddf4a4282831` | `19a21564227efd0b8d95e59ba6dc4ff63ba04379` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/green_api_webhook.py` | M | `7f05e373ef0227e624fd0ac95e946081910e2c5a` | `31421991199ffe9db68b66b3b9ea809c5d61f40f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/group_bookings.py` | M | `a9af9ea4b458ad1662f9779beb0f7eea754b99b6` | `8f4e7a1628218a847db989552633944936abbe51` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/guest_os.py` | M | `f149dd31b1a2898d9c51bab74222af510697976e` | `90e735ac0339c942c28d56db0c987aab01382130` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/guest_requests.py` | M | `1ed1fbc8bfd4dbffdab7d454b1fd9e835a639493` | `41a636c33d7c2a7527d0178cb926eeb0ae4d564f` | Нужен новый P0 pin | A.3/A.6: route, DB spy, PostgreSQL 30/31, 409, QR/session, two rooms, no charge |
+| `services/api/app/health.py` | M | `b8e0f76d67a6e60eea03e910d7a54ff72f9e606f` | `d30698e33015fb36d9639c61d746619470a22126` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/hotel_finance.py` | M | `c493047538ab4a2866bf3b16e3994cab4a2e5ffb` | `c4e2ebf37d6e33563444bf601e2136b9db8c56aa` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/kitchen_batch_allocation.py` | A | `—` | `21f71b7bd7d7a6c4aa2b044b4617a4547a16be47` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/kitchen_menu_management.py` | M | `3d8f8947e3a26cd40f77f718887c5f674fb4038c` | `d0735da85ab1b795e5293eaa39a60f7bfa0e872c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/main.py` | M | `2a01b9898fc3e6e4d2a680f31691ba7e00a768ed` | `067767ead608c88a92767b9ff53fa67ead671251` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/manager_dashboard.py` | M | `135c6ec05c8cb16060936f57c218e213a1fa2eb2` | `dff1947448f139502ed28ed21024054a7542eea3` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/mkassa_payment_bridge.py` | M | `ed6a3d3dd7bc56cf1d0ebae76fef138a6d209ede` | `bc3a680617d856e4312dd6370d2ded7894933abb` | Нужен новый P0 pin | A.4: OFF=404, 422, pending, stub mismatch, 120/121 |
+| `services/api/app/owner_accounting_journal.py` | M | `1e210d4937a0bb671a0dbe8ae664ae4c2fef5c90` | `3d3bd07f6117fe5ad125cc20adcddc928b781e33` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_accounting_postings.py` | A | `—` | `d586097eceb296796b9bf1c531e8fe7dd283ec16` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_accrual_readiness.py` | M | `dcd4eb5cdd43aa3cc0606cd5053344225d4d3c27` | `a6484821beaae10aa3f3de3bbf5011e38389872f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_corrections.py` | M | `c51c88115a393b1907f4cc823486a4c9f59827e6` | `057d2cf46e9ad91f3da497bbb6f920e538e87ea0` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_delivered_revenue.py` | M | `42e3a9f37877fa083c77c39bdb2b52a138e0b246` | `1e8881079cd4d4a64f96aaabbb51c1d21e59a035` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_intelligence.py` | M | `29436656b3aad8970f6718bb663a10fa6c56cb2d` | `4cc4594b2eb5b0b548740733abdf6a8eb698d3f2` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_kitchen_reconciliation.py` | M | `cf1a944b5b88ce10347dac5bb33fc7681a94885f` | `3730a87ee12ff4b724af1b76fbe43eb164a85f5f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_ledger_policy.py` | A | `—` | `9bc533ae24f5cf559a9eb739cd205dd88a3fc6db` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_pace.py` | M | `bad1cba028362268447c7babd43bf7a1e2bb48e0` | `c1d8115d91ae8422c2b1713a07d2d53ccae973b7` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_recognition_policy.py` | A | `—` | `b379a397c079581bdbeef843c76374fa67250209` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_revenue_corrections.py` | M | `7978d77c1641e78b2b387507b3efe0316ac3dbf3` | `10f52e7f916598620c73fa2d3a61f08bed435aaa` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_revenue_source_journal.py` | M | `ab9a8e111ef856c332bc214c0d5f1092d10ef1c6` | `a748840fcce9904dbb4e52fe20c9ff6163bd9375` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/owner_served_kitchen_cost_trace.py` | A | `—` | `d051cd2f1962fb4540434b026dec75e8c2afc6a7` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/payment_refund_read_model.py` | A | `—` | `74327ded78a70f4834b097b40effc34b5ef554ed` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/pms_control_snapshot.py` | M | `0a5285c287f1a6b469e41ccdd783d586104add6d` | `5b7516ef7be557fc1d7ae848a3e34fc7fbd9378e` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/pms_reservation_create.py` | M | `c5d7fb9fd6b5a36e6c7c9c0b46d8d83155fe306b` | `f068836d615409443f1742fc492f27886f9d6aee` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/public_ai_admin.py` | M | `daff4419cd100c80073c12e14c6c99b163f47ca5` | `7f8831aab2dea3788a7878d98181f8552c7fa809` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/public_rate_limit.py` | A | `—` | `be6d555f683e4f7ca878276097698df308ab13c3` | Нужен новый P0 pin | A.3/A.6/A.4: mixed windows, cap, expiry, atomicity, peer/process/room, callback |
+| `services/api/app/reception_reservations.py` | M | `a86688a3dc69cf639cb79bea8d7e243569f57e41` | `4adf65fcd7133b3f255a129d622f4320e40e26ce` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/reservation_payments.py` | M | `b3b6f432e8d2cc9db9a3fe61a8f0fc4022302066` | `b1102d8ddcf22479ed53b1d31022234885b90772` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/service_points.py` | M | `44f0479edd051e26371c5aa40839177f8561deb7` | `311d3bc435b0a187718c0ce150ef9934dcd4442f` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/shared_auth_preview.py` | M | `0f451ec2043b23b3c6a81b72ce8ee74914da7539` | `22d59980e7bf38531ea887b62e64f08a179f9067` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/shared_green_rc6_config.py` | M | `d5349574e39a59d67fe8f596286d325541d11226` | `17184ea193c11a29d9f61f12c5f6cd0d5fcf40a9` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/shared_inbox_rc5_identity.py` | M | `7ebc29c504ec606e472d732ef86885a4d2baa37a` | `b3d00be0893b04b1f34172e13c072a36e718224c` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+| `services/api/app/stays.py` | M | `7412700ee2801199ed518976039abe23c351c150` | `16f5a87445a9eaf9315b9b43e25d54c069bd69ce` | P0 pin | Совпадение pin; повторный тест NOT RUN |
+
+### 30 декабря 2026, 16:38 Бишкек — блок A принят в работу
+
+Владелец повторно подтвердил v3.1 с П13. Запись от 29 декабря о назначении Claude владельцем 2.12 отменена этим решением. Dot/Codex — единственный писатель. Claude и GPT проверяют. Историческая запись сохранена.
+
+Первый шаг A.1 уже выполнен: сверены удалённый 60e9a89a, три отказа CI и автоматические триггеры. Далее выполнены A.2 (сопоставление diff и отказов), A.3 (локальный двухуровневый лимитер), A.4 (MKassa OFF и контракт на заглушках), A.5 (запрещённые файлы и флаги сверены), A.6 (целевые тесты на синтетике, фактический ingress НЕ ПРОВЕРЕНО), A.7 (таблица и diff переданы на ревью). A.8, допуски, пины и единственный push остаются после принятия таблицы и точных согласований. Принятие блока в работу фиксирует назначение, итоговая приёмка блока ещё не проведена.
+
+ожидание: таблица GPT #issuecomment-8217257740
+
+### 30 декабря 2026, 17:00 Бишкек — A.7, дополнение для независимой сверки
+
+Ответ GPT #issuecomment-8218560980: таблица не принята до проверки локальных байтов. Отдельный комментарий #issuecomment-8218714242 содержит полный patch двух API-файлов от 60e9a89a, name-status, status с untracked, точные blob всех изменённых и защищённых файлов и команду воспроизведения. Тело комментария сверено с локальным файлом через GitHub API. MKassa и защищённые файлы совпадают с HEAD. Исходники, пины и тесты не менялись. Новый blob журнала фиксируется вне журнала после этой записи.
+
+Далее: подготовить воспроизводимые harness A.3/A.4/A.6 и проверить synthetic нагрузку 12 комнат за одним peer и 240/241 по разным peer. Фактический ingress НЕ ПРОВЕРЕНО. Push и ручной CI отсутствуют.
+
+### 30 декабря 2026, 17:07 Бишкек — A.7, воспроизводимые тесты и 12 комнат
+
+A.3/A.4 опубликованы в #issuecomment-8218922681, A.6 с исходниками и безопасным воспроизводимым вариантом команд в #issuecomment-8218923403. Оба тела сверены через GitHub API. A.3 повторён для независимого воспроизведения: 120/121 и 240/241 по разным peer прошли, сверх раннего бюджета нет DB acquire. Новый локальный запуск из /workspace/scratch/aya-a3: bash /workspace/.marina-demo-recovery/three-role/run-aya-twelve-rooms.sh. Одноразовая PostgreSQL, 12 QR/PIN, пять параллельных волн 12×201 за одним peer. После 30 попыток шумная комната получила 429, другая комната ещё получала 201. Повторные отказы шумной комнаты исчерпали ранний peer-бюджет: на 121-м запросе другая комната также получила 429. Это ограничение текущего кандидата при общем peer, а не PASS изоляции при насыщении. Реальная нагрузка ingress НЕ ПРОВЕРЕНА.
+
+Blobs guest_requests 41a636c33d7c2a7527d0178cb926eeb0ae4d564f, public_rate_limit be6d555f683e4f7ca878276097698df308ab13c3, MKassa bc3a680617d856e4312dd6370d2ded7894933abb подтверждены. БД остановлена. Коммит, push, правка пинов и ручной CI отсутствуют. Ожидание независимого решения по таблице и общему peer-бюджету. Blob журнала сохраняется отдельно.
+
+### 30 декабря 2026, 17:30 Бишкек — A.8, согласованные пины
+
+GPT подтвердил «ТАБЛИЦА ПРИНЯТА» в #issuecomment-8219164717. Применены только три точных записи APPROVED_P0_BLOBS из таблицы A.7. MKassa bridge, main.py, auth.py и guest_os.py совпадают с 60e9a89a. Harness остаются вне Git.
+
+П2 restart PASS: из worktree выполнено env AUTH_TRUST_PROXY_HEADERS=false PUBLIC_RATE_LIMIT_ENABLED=true PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/api /workspace/.resort-os-dev/venv/bin/python /workspace/scratch/aya-a-restart.py. Первый процесс исчерпал бюджеты peer и комнаты, завершился. Второй стартовал с пустыми счётчиками и принял те же синтетические ключи. Штатный гостевой router использовал DB acquire spy, без внешних запросов. Остальные доказательства A.3/A.4/A.6 в комментариях #8218922681 и #8218923403. При насыщении общего peer лимит может затронуть соседнюю комнату, живой ingress НЕ ПРОВЕРЕН.
+
+Итоговые governance blob и SHA фиксируются вне журнала, чтобы избежать самореференции. Приёмка блока A ожидает автоматические Release RC Truth и Launch Acceptance на новом SHA и решение GPT «блок принят». Native QA отдельно. C не начат.
