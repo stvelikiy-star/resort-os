@@ -57,7 +57,7 @@ APPROVED_NATIVE_QA_BLOBS = {
     "scripts/design/fl2-native-qa-gradle.sh": "e8708811554a952038f3669d4cd6659315698557",
     # Expo SDK alignment and the npm lockfile generated for the same manifest.
     "apps/mobile/package.json": "762edb32eaa7a08c20f49fad1d842a1556f6d394",
-    "apps/mobile/package-lock.json": "d9a9a7690053e6e6b3ca2ea3b8275b7a8da33ea9",
+    "apps/mobile/package-lock.json": "b410abb682f7316fc000e1860d04a19836c223c0",
     "scripts/design/fl2-native-qa-session-contract.py": "5129f897f2fbe6f6afd6aacf278a26971d75e406",
     "scripts/design/fl2-native-qa-logout-restart.yaml": "d107612040190b3e6eefeb3900c68a839bd72e05",
     ".github/workflows/marina-ios-simulator-keychain-linker-pilot-ci.yml": "0e4e2adf456706346760415f98f1e8e9a808bb96",
