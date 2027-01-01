@@ -78,6 +78,12 @@ APPROVED_NATIVE_QA_BLOBS = {
 }
 
 APPROVED_P0_BLOBS = {
+    ".github/workflows/marina-demo-compose-ci.yml": "a78d6b93341c510df1f58736ff2a4cc9a7aced33",
+    "apps/staff/public/sw.js": "0b48536a00ea15549eb2c429e85e73b77be40341",
+    "apps/web/app/g/[token]/page.tsx": "bfe0b2f8fb9509ca9a02ef5fdc7e956f7798c40c",
+    "compose.marina-demo.yaml": "4dec03def959baf7488de043b8ce6c4374795bf2",
+    "deploy/marina/demo.Caddyfile": "ee32196ea6987eadea7186374e0ff1d6d21fb9f1",
+    "scripts/marina_demo_guest_c6_e2e.py": "57d8bdc844766cdf402018fb468ac74d4bd22a93",
     "services/api/app/guest_requests.py": "41a636c33d7c2a7527d0178cb926eeb0ae4d564f",
     "services/api/app/mkassa_payment_bridge.py": "bc3a680617d856e4312dd6370d2ded7894933abb",
     "services/api/app/public_rate_limit.py": "be6d555f683e4f7ca878276097698df308ab13c3",

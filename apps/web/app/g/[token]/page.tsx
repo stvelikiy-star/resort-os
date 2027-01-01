@@ -12,8 +12,12 @@ import "../../guest-owner-corrections.css";
 type GuestOsPageProps = { params: Promise<{ token: string }> };
 
 export const metadata: Metadata = {
-  title: "MARINA SMART · гостевой кабинет",
+  title: { absolute: "MARINA SMART · гостевой кабинет" },
   description: "Личный цифровой сервис гостя на платформе MARINA SMART.",
+  alternates: null,
+  openGraph: null,
+  twitter: null,
+  keywords: null,
   robots: { index: false, follow: false, noarchive: true, nosnippet: true },
 };
 

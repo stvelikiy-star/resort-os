@@ -16,6 +16,7 @@ on:
       - 'scripts/marina_demo_start.sh'
       - 'scripts/marina_grid_browser_smoke.mjs'
       - 'scripts/marina_ordinary_booking_e2e.py'
+      - 'scripts/marina_demo_guest_c6_e2e.py'
       - '.github/workflows/marina-demo-compose-ci.yml'
   workflow_dispatch:
 
@@ -31,6 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      GUEST_OS_PUBLIC_BASE_URL: http://127.0.0.1:13000
       MARINA_DEMO_DB_PASSWORD: local_ci_synthetic_password_only
       MARINA_DEMO_OWNER_USERNAME: demo-owner
       MARINA_DEMO_OWNER_PASSWORD: Local-CI-Only-Synthetic-Owner-2026!
@@ -79,7 +81,14 @@ jobs:
             caddy:2.11.4-alpine validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Build disposable demo services and start database, migrations, seed, API
         run: |
-          docker compose -f compose.marina-demo.yaml up --build -d --wait
+          cat > "$RUNNER_TEMP/demo-no-access-log.yaml" <<'YAML'
+          services:
+            api:
+              command: ["python", "-m", "uvicorn", "app.app_entry:app", "--app-dir", "services/api", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+              environment:
+                WS_ENFORCE_SAME_ORIGIN: "true"
+          YAML
+          docker compose -f compose.marina-demo.yaml -f "$RUNNER_TEMP/demo-no-access-log.yaml" up --build -d --wait
       - name: Verify synthetic API on compose network
         shell: bash
         run: |
@@ -131,9 +140,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f compose.marina-demo.yaml up -d --build --wait
+          docker compose -f compose.marina-demo.yaml -f "$RUNNER_TEMP/demo-no-access-log.yaml" up -d --build --wait
           docker compose -f compose.marina-demo.yaml exec -T api \
             python scripts/marina_demo_restart_e2e.py verify < "$RUNNER_TEMP/demo-restart.json"
+      - name: Verify DEMO ingress, guest QR, PMS and staff realtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          gateway_file="$RUNNER_TEMP/demo-caddy.Caddyfile"
+          # Only the isolated Compose network can reach the HTTP test gateway.
+          sed -E 's/^(\{\$(ADMIN|STAFF|WEB)_HOST\} \{)$/http:\/\/\1/' \
+            deploy/marina/demo.Caddyfile > "$gateway_file"
+          gateway=$(docker run --rm -d --log-driver none --network marina_demo_net \
+            --network-alias admin.demo.invalid --network-alias staff.demo.invalid --network-alias web.demo.invalid \
+            -e TLS_EMAIL=ci@demo.invalid -e ADMIN_HOST=admin.demo.invalid \
+            -e STAFF_HOST=staff.demo.invalid -e WEB_HOST=web.demo.invalid \
+            -v "$gateway_file:/etc/caddy/Caddyfile:ro" caddy:2.11.4-alpine)
+          trap 'docker stop "$gateway" >/dev/null' EXIT
+          docker compose -f compose.marina-demo.yaml exec -T api python - <<'PY'
+          import time
+          import urllib.error
+          import urllib.request
+          for attempt in range(30):
+              try:
+                  urllib.request.urlopen("http://web.demo.invalid/docs", timeout=2).close()
+              except urllib.error.HTTPError as exc:
+                  if exc.code == 404:
+                      break
+              except OSError:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("Private DEMO gateway did not become ready")
+          PY
+          docker compose -f compose.marina-demo.yaml exec -T api python - < scripts/marina_demo_guest_c6_e2e.py
       - name: Verify requested short demo credentials and preserve restart identity
         shell: bash
         run: |

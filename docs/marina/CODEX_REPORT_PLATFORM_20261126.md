@@ -1110,3 +1110,105 @@ GPT подтвердил «ТАБЛИЦА ПРИНЯТА» в #issuecomment-8219
 ### 30 декабря 2026 — блок A, согласованный lockfile
 
 GPT принял точные байты в #issuecomment-8225129518. На исходном 1a9b404dd993d46a3b51c4d3740c84d3947e92a1 меняются только apps/mobile/package-lock.json (d9a9a7690053e6e6b3ca2ea3b8275b7a8da33ea9 → b410abb682f7316fc000e1860d04a19836c223c0), соответствующая строка November guard и журнал. Diff #issuecomment-8220767379. Production audit 2 moderate → 0, npm ci dry-run и изолированный smoke PASS. Полный npm ci остановлен после ENOSPC, Expo smoke НЕ ПРОВЕРЕН. Все 210 путей BASE → кандидат сверены, защищённые файлы вне разрешённого scope без изменений. Блок A ждёт штатного CI и отдельной приёмки GPT. C не начат.
+
+### 1 января 2027, 16:13 Бишкек — блок C, проверка точки восстановления
+
+Локальный HEAD и удалённая ветка fix/marina-platform-mobile-20261126 совпадают на d7ea266208a9b131de26804982502bdda98a12c5. Draft PR #615 открыт, 121 SUCCESS и 2 объяснённых SKIPPED на этом SHA. Итог 107/107 workflow и приёмка A сверены по комментариям #8229896091 и #8247046426. В выбранной среде один checkout на локальной ветке work, исходно чистый. По назначению владельца прежний исполнитель завершил turn. Других локальных worktree и сдвига удалённой ветки не обнаружено.
+
+Docker Unix socket отвечает, сервер 29.9.2. Образ postgres:16-alpine присутствует, запущенных контейнеров нет. На диске 7,5 ГиБ свободно, доступная RAM около 9,1 ГиБ. PostgreSQL и сборки не запускались.
+
+Блокер восстановления: Library подтвердила оба точных файла размером 20 858 и 42 177 байт. Штатный downloader и штатная передача по точным идентификаторам получили HTTP 403 от Cloud-прокси. Локальных архивов нет. SHA-256, манифесты и git apply --check — NOT RUN. Исходники, защищённые пути и локальная ветка остались на исходной точке. Коммита, push и ручного CI не было.
+
+Следующий шаг: получить оба исходных архива штатной доставкой в текущую Cloud-среду, сверить SHA-256 и манифесты, выполнить git apply --check на d7ea266 и восстановить исходники. Восстановленный раздел C поместить перед этой записью с сохранением истории. После восстановления — целевой PMS preview через штатный loopback-профиль на одноразовой synthetic PostgreSQL 16.
+
+### 1 января 2027, 16:50 Бишкек — C.1, обязательный URL гостевого DEMO
+
+Исходный локальный и удалённый SHA d7ea266208a9b131de26804982502bdda98a12c5 подтверждён. Задание владельца Sentinel_253db53281188191bc5b4f1825a62709. A остаётся принят. По решению владельца 2.6: при 429 сохранённые данные не меняются, но UPDATE сессии до комнатного лимита отклоняется от П2. Код 2.6 не менялся. 2.5, общий адрес посетителей, блокирует публичное открытие. Подготовка CI→GHCR и проверка доверия адресу шлюза отложены до приёмки C, включение доверия требует отдельного GO. RECEPTION_SHARED_ONLY остаётся отдельным ограничением. Бронь для приёмки C проверяется через OWNER/MANAGER.
+
+В compose.marina-demo.yaml:40 один обязательный GUEST_OS_PUBLIC_BASE_URL задан в общей карте окружения seed и api. Blob 2bb2a7401027ed335326ca022a34e344f87e75a2 → 4dec03def959baf7488de043b8ce6c4374795bf2. RED: docker compose --env-file /dev/null -f compose.marina-demo.yaml config --quiet на исходнике принимал конфигурацию без URL. GREEN: тот же вход отклоняет отсутствующий и пустой URL с сообщением о DEMO web origin. config --format json подтвердил точное значение http://127.0.0.1:13000 в обоих сервисах.
+
+Штатная материализация нового архива evidence по точному ID получила HTTP 403 от Cloud-прокси. Локальная сверка вложения, QR/PIN, БД и CI кандидата — НЕ ПРОВЕРЕНО. Следующий шаг C — матрица разрешённых маршрутов WEB/ADMIN/STAFF и её проверка после восстановления релевантных файлов или по текущему заданию. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 17:00 Бишкек — C.2–C.3, WEB ingress
+
+На d7ea266208a9b131de26804982502bdda98a12c5 адаптирована WEB-часть переданного Caddy diff. git apply --check прошёл для адаптированного патча. WEB default-deny, точные методы и гостевые маршруты, узкие классы Next-ресурсов, без root redirect и без старого checker. Платные заказы, события офферов и AI API не разрешены WEB-входом. ADMIN/STAFF, C.4 и точный состав ресурсов реального WEB build требуют отдельной проверки. Blob Caddy 67b7998334b789c34e8843a500f0bedda455f3ba.
+
+Synthetic routing на Caddy 2.11.4 с network none, локальным upstream-заглушкой и временным HTTP listener. RED: исходный Caddy передал anonymous booking upstream. GREEN: 29 запретов вернули 404, 8 допустимых запросов дошли до upstream. Включены encoded, query и trailing slash случаи. Harness /workspace/scratch/aya-c-web.296rrf/check.py. Реальные Next/Core, QR/PIN и изменения БД — NOT RUN.
+
+Переданные accept_2_6.py (2461 байт, SHA-256 2303384a98b6c31b10f10fa66526400dcfd24f1962ffd107fcecb0d54ea7f41b) и RESULT_2_6.txt (1115 байт, SHA-256 bed516c71621f127c230db8f88ed766581cc6450991dba603cc7721329cef148) сохранены в том же scratch и совпали по хешам. Исходный ZIP локально не сверялся. Прежний RUN: 201×1, 409×29, запрос 31 → 429 Retry-After 600, сохранённые данные неизменны, вторая комната 201, начислений 0. UPDATE сессии до лимита откатывается. Тест не повторялся.
+
+Следом ADMIN/STAFF allowlist, затем правила RU/KG/EN и кеш STAFF. Таблица BASE→candidate после завершения C.2–C.7 и проверки точных байтов. Коммита, push и ручного CI нет.
+
+### 1 января 2027, 17:30 Бишкек — C.2–C.3, ADMIN ingress
+
+HEAD и Draft PR #615 совпадают на d7ea266208a9b131de26804982502bdda98a12c5. PR rollup исходной точки: 121 SUCCESS и 2 SKIPPED. В deploy/marina/demo.Caddyfile ADMIN теперь разрешает только указанные методы и маршруты входа, PMS, QR и операций. GET /ws/pms/grid направляется в Core, оставшиеся неизвестные пути возвращают 404. Blob Caddy 79d14ef47fd7696e7a79c77dadb1cad752147ded. WEB и STAFF в этом шаге не менялись.
+
+Caddy 2.11.4, network none, локальные HTTP-заглушки ADMIN и Core с разными кодами. Из корня репозитория: python3 -u /workspace/scratch/aya-c-admin.70N6Cy/check.py RED и та же команда с GREEN. RED: POST анонимного бронирования на исходном ADMIN дошёл до upstream. GREEN: 41 запрет вернул 404, 15 разрешённых запросов дошли до соответствующей заглушки. Проверены обе формы бронирования, прямые API пути, документация и owner evidence, варианты с query, trailing slash и URL encoding. WebSocket handshake, реальный вход, роли OWNER/MANAGER, Next/Core и состояние БД — NOT RUN. git diff --check PASS.
+
+Следующий цикл: STAFF allowlist для рабочих маршрутов и WS с отдельной матрицей. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 18:00 Бишкек — C.2–C.3, STAFF ingress
+
+HEAD, удалённая ветка и Draft PR #615 совпадают на d7ea266208a9b131de26804982502bdda98a12c5. В STAFF добавлен allowlist по методам и путям для входа, кухни, склада, задач и заявок гостей. Явно перечислены STAFF pages, manifest, service worker и текущие PWA icons, сохранены классы Next JS/CSS/fonts. GET /ws/dining/ready уходит в Core. Остальные пути возвращают 404. Blob Caddy 7cba57338815ddab6787ca5f4b1209c81dc166dc. C.5 отдельно проверит состав кеша и переход со старой версии.
+
+Из корня репозитория: python3 -u /workspace/scratch/aya-c-staff.x2yZxk/check.py RED и та же команда с GREEN. Caddy 2.11.4, network none, STAFF и Core заменены локальными заглушками. RED: исходный STAFF передавал POST анонимного бронирования к upstream. GREEN: 43 запрета → 404, все 20 разрешённых запросов дошли до нужной заглушки. Включены обе формы бронирования, прямые API пути, owner evidence, OpenAPI и документация, legacy media и /_next/image, чужой WS, query, trailing slash, URL encoding. WEB/ADMIN матрицы не повторялись. Реальный WS upgrade, вход, очередь, связка Next→Core и БД — NOT RUN. git diff --check PASS.
+
+Далее C.4: /g, «Правила и информация» RU/KG/EN и ссылки на закрытые пути. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 18:30 Бишкек — C.4, правила гостевого кабинета
+
+HEAD и Draft PR #615 d7ea266208a9b131de26804982502bdda98a12c5, исходный rollup 121 SUCCESS и 2 SKIPPED. Исходный контракт проверен целевым Python assert: apps/web/app/g/[token]/page.tsx:23 монтирует GuestConciergeRuntime. Его раздел на строке 559 отображается после подтверждения проживания, использует заголовок и текст COPY[locale] для RU/KG/EN (строки 103–104, 189–190, 361–362), добавляет инструкции выезда как текст. Переключатель использует marinaGuestLocale.ts, KG устанавливает HTML lang=ky. Внутри раздела есть только валидируемые tel: и https://wa.me/ ссылки. Закрытых маршрутов и медиа в разделе нет. Исходный контракт PASS, правка не потребовалась.
+
+Браузерный рендер и фактическое содержимое synthetic API в этом цикле НЕ ПРОВЕРЕНЫ. Отдельно в шапке компонента на строке 533 осталась ссылка Image на брендовый PNG, для которого текущий WEB Caddy не разрешает оптимизатор. Зафиксировано для F, бренд и кнопка ИИ не менялись. Caddy-матрицы не запускались повторно. Далее C.5 — кеш STAFF. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 19:00 Бишкек — C.5, кеш STAFF
+
+Исходный локальный/удалённый HEAD и Draft PR #615 совпадают: d7ea266208a9b131de26804982502bdda98a12c5. apps/staff/public/sw.js: blob 2bd3b7332ccfd68cf2f44d85a47a76d821c8ef7c → 0b48536a00ea15549eb2c429e85e73b77be40341. Новый кеш marina-smart-staff-shell-v3. Список оболочки: manifest и три существующие PWA-иконки. Точные same-origin GET без query, загрузка без credentials. Сохраняются только 200 без redirect и признаков private/no-store/no-cache. HTML и API через кеш SW не проходят. При активации удаляются более старые кеши STAFF, кеши других приложений сохраняются.
+
+Реальный Chromium 156, Playwright, временный loopback fixture. RED: node /workspace/scratch/aya-c-sw.8150Ob/check.cjs — прежний SW вернул сохранённый ответ /api/v1/auth/me офлайн. GREEN: node /workspace/scratch/aya-c-sw.8150Ob/check.cjs apps/staff/public/sw.js — браузер обновил worker, старый кеш STAFF удалён, чужой кеш сохранён. Офлайн доступен свежий кеш manifest, закрыты прямой API, /core API, QR, документы и HTML; 503, redirect и ответ с cookie в кеш не попали. После восстановления соединения API и manifest ответили снова. node --check и git diff --check PASS. Проверена политика worker на fixture. STAFF Next/Core и живой логин в DEMO в этом цикле не проверялись.
+
+Следующий шаг C.6: адаптировать подтверждённый accept_2_6.py к штатному loopback Compose, добавить проверки QR→PIN→бесплатная заявка, запрет бронирования и отсутствие записи в БД. Ручной CI, коммит и push не выполнялись. Блок C ждёт полного набора проверок, таблицы blob, приёмки и автоматического CI.
+
+### 1 января 2027, 19:30 Бишкек — C.6, попытка запуска synthetic Compose
+
+Исходный локальный и удалённый SHA d7ea266208a9b131de26804982502bdda98a12c5. Подготовлен целевой /workspace/scratch/aya-c-runtime.fH7dnW/qr.py на основе сверенного accept_2_6.py. Проверка использует реальные ADMIN/WEB Next rewrites к Core, выдачу QR с loopback URL, PIN, бесплатный ADMIN request и SQL-проверку начислений. В существующем marina-demo-compose-ci.yml добавлен обязательный loopback GUEST_OS_PUBLIC_BASE_URL для конфигурации C.1. Сам QR smoke в CI пока не включён.
+
+Временный Compose проект aya-c6, отдельные network/volume aya_c6_synthetic_net и aya_c6_synthetic_db, API без access log, admin/web штатно loopback. Использованы compose.marina-demo.yaml и временные локальные overrides в scratch, без public overlay. Первая команда compose build migrate seed api admin web остановилась на TLS CA для pip. Повтор с BuildKit secret и доверенным CA собрал migrate, seed, api без отключения TLS. Сборка WEB остановилась с ENOSPC в VFS, pull PostgreSQL 16.15-alpine также упал с ENOSPC. Последовательная попытка с кэшированным PostgreSQL 16.16 и компактной сборкой WEB не восстановила запуск: Docker создал контейнеры postgres/migrate/seed, но исчерпал диск при создании API, а компактная сборка исчерпала оставшееся место и остановлена. Свободное место 89 МиБ после остановки, mount 99%. Действующие контейнеры aya-c6 отсутствуют. Файлы и тома не удалялись.
+
+QR 201, PIN 200, бесплатная заявка 201, начисления 0 и Next→Core — NOT RUN. Сборочный ресурс нужен до повторного прогона /workspace/scratch/aya-c-runtime.fH7dnW/qr.py. После успешного isolated Compose smoke — включение QR smoke в существующий CI без логирования QR, затем оставшиеся проверки C.6 и C.7. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 20:00 Бишкек — C.6, автоматический DEMO тест и аудит места
+
+HEAD, удалённая ветка и Draft PR #615: d7ea266208a9b131de26804982502bdda98a12c5. Из qr.py и сверенного accept_2_6.py подготовлен scripts/marina_demo_guest_c6_e2e.py (blob 624f9d3a9a7ea419bf45f38fc1c860ef50ea13c4). В существующем PR workflow marina-demo-compose-ci.yml, после проверки рестарта и до смены OWNER, тест проходит через Caddy → реальные ADMIN/WEB Next → Core в выделенной Compose сети. Шлюз не публикует порты, публичный overlay не запускается. В CI отключён access log API временным override и журнал тестового шлюза. Изменённый workflow blob bf8d5b93f596a3e93bc8dee326f0da4fd7cf89b3.
+
+Тест проверяет 315 запретов WEB/ADMIN/STAFF с методами, query, завершающим слешем и URL encoding, отсутствие изменений reservation_requests, согласий, audit и payment intents. Дальше на двух свободных комнатах QR 201, /g 200, PIN 200 и действующая сессия, бесплатная заявка 201, 29 дубликатов 409, 31-й запрос 429 плюс Retry-After, сравнение сохранённых задач/audit/history/начислений/сессий, другая комната 201 и 0 начислений. AST Python, YAML, bash -n для всех 15 шагов, замена заголовков трёх Caddy host и git diff --check — PASS. Полный локальный runtime и новый CI — NOT RUN. Автоматический прогон возможен после согласования таблицы и push, отдельно требуется проверка синтетического runtime.
+
+Read-only df -h, docker system df -v, docker buildx du --verbose, du -sh: VFS, /workspace 89 МиБ свободно. Reclaimable, unshared cache текущих неудавшихся WEB сборок: ngofqqwx6ts11wmla6meyjvzl 696 МБ (npm ci), nf7p9qnrerlvijcjp185os58l 103,2 МБ (npm cache), 4gy1e7bocbvfzci12m81pckc5 4,592 МБ (COPY WEB). Точечный пакет около 804 МБ логически, реальный возврат VFS не измерен. Исходники Git, логи в scratch, API/seed/migrate образы и тома от этих кэшей не зависят. Такой пакет сам по себе не обосновывает повтор полной сборки, которая ранее исчерпала 7,3 ГиБ свободного места. Три контейнера aya-c6 в состоянии Created занимают 0 B по Docker, новый том 0 B, старый resort-os_resort_pgdata 71,76 МБ, не трогались. В checkout уже есть игнорируемые node_modules и .next WEB/ADMIN/STAFF, около 1,9 ГиБ вместе с исходниками apps. BUILD_ID присутствует у всех, Core rewrite указывает на loopback. Их происхождение и соответствие кандидату не подтверждены, удаление не предлагается. Логи сборок сохранены вне репозитория.
+
+Далее C.7: подготовить и проверить сценарии OWNER/MANAGER, PMS и STAFF WS без изменения прав. Затем полная таблица BASE→candidate и согласование. Для отдельного испытания рассмотреть проверку происхождения уже собранных loopback Next артефактов до новой сборки. Ничего не удалялось. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 20:30 Бишкек — C.7, приёмочный сценарий PMS и STAFF
+
+HEAD и удалённая ветка совпадают на d7ea266208a9b131de26804982502bdda98a12c5. В существующем автоматическом DEMO workflow сохранены браузерный OWNER и тест обычной брони. Сценарий C.6 дополнен реальными входами OWNER и отдельного synthetic MANAGER через ADMIN Caddy → Next → Core. Каждый делает preview/commit своей комнаты. Проверяются запись в HTTP-шахматке и эта же бронь в первом кадре pms.grid.snapshot после аутентифицированного WebSocket handshake через ADMIN Caddy → Core. Synthetic RECEPTION читает очередную бесплатную ADMIN заявку через STAFF Caddy → Next → Core. Отдельный WAITER проходит handshake STAFF /ws/dining/ready и проверяет первый кадр dining.ready.snapshot с областью ASSIGNED_TO_ME. Тестовый gateway доступен по отдельным именам внутри Compose сети, без публикации портов. CI включает WS_ENFORCE_SAME_ORIGIN, не меняя AUTH_TRUST_PROXY_HEADERS. Правила роли не изменены. RECEPTION_SHARED_ONLY остаётся в services/api/app/pms_reservation_create.py:202–203, RECEPTION используется только для очереди.
+
+Blob scripts/marina_demo_guest_c6_e2e.py: 16a663d1e90abdbd4c519bdbf06fddfe49b8ecfd. Blob CI: a78d6b93341c510df1f58736ff2a4cc9a7aced33. PASS: Python ast.parse и compile, контракт наличия брони в payload grid, YAML и bash -n для всех run шагов, git diff --check. git diff --exit-code HEAD -- services/api/app/main.py services/api/app/auth.py services/api/app/guest_os.py AGENTS.md — PASS. Новый runtime, роли, WebSocket handshake и автоматический CI — NOT RUN. Сборку не повторяли, 89 МиБ свободно.
+
+Следующий шаг: создать полную таблицу b975e5feb7aa2bfba059bc6d3b599f6d1ce1e1e8 → локальный кандидат, включив untracked тест. Для каждого пути проверить old/new blob, оценить Release RC Truth, Launch Acceptance, DEMO Compose CI и остальные соответствующие gate, указать тест либо NOT RUN, приложить полный diff. Не публиковать частичную таблицу. Затем GPT review до единственного fast-forward push и автоматического CI. Коммита, push и ручного CI не было.
+
+### 1 января 2027, 21:00 Бишкек — узкая сверка C.4 и снимок для GPT
+
+Исходный PR SHA d7ea266208a9b131de26804982502bdda98a12c5. Проверены все непосредственно смонтированные компоненты /g, включая дочерний GuestAiAssistant и отключение PublicSiteRuntime через pathname. Исходный контракт для раздела RU/KG/EN и отсутствия буквальных запрещённых navigation href в этих компонентах — PASS. Проверка всей страницы — FAIL: общий apps/web/app/layout.tsx наследует canonical / и старую Open Graph/Twitter media ссылку, шапка GuestConciergeRuntime обращается к закрытому оптимизатору для брендового PNG. GuestRoomDirections выводит настроенный HTTPS video URL, его отсутствие в фактическом synthetic ответе не проверено. Браузерный /g — NOT RUN. Это ограничение локального кандидата для ревью, бренд F не менялся.
+
+C.1 Compose config RED/GREEN PASS. C.2–C.3 synthetic Caddy PASS, запреты/разрешения WEB 29/8, ADMIN 41/15, STAFF 43/20. C.5 Chromium на loopback fixture PASS, обновление worker, приватный кеш и offline→online. C.6–C.7 Python/YAML/bash и целевой контракт grid PASS, полный DEMO Compose runtime и новый авто-CI NOT RUN из-за ENOSPC (89 МиБ). RECEPTION_SHARED_ONLY (pms_reservation_create.py:202–203) сохраняется. П2: UPDATE до комнатного лимита откатывается, сохранённые данные прежним тестом сверены. П2.5: общий ingress IP сохраняет NO-GO на публичное открытие.
+
+Перед хешированием сверены main.py, auth.py, guest_os.py, AGENTS.md и gate logic относительно HEAD. AUTH_TRUST_PROXY_HEADERS в base Compose остаётся false. Таблица включает все BASE→candidate пути и текущий C diff; будущие изменения pin allowlist требуют отдельного точного согласования после принятия таблицы. Коммит, push и ручной CI отсутствуют.
+
+### 1 января 2027, 21:32 Бишкек — решение владельца и исправленный C
+
+Sentinel_f77b1646e960819192fdef80754986bd отменяет приёмку дерева 3816a401 и запрещает push по прежней таблице. Владелец передал результаты Claude на реальных synthetic ADMIN/STAFF/WEB и БД для Caddy blob 7cba5733: запреты, QR/PIN, заявка, бронь, WS и лимит работают, но 18/26 разделов ADMIN под OWNER/MANAGER дают 404. Это свидетельство по прежнему кандидату. Исправленный кандидат требует отдельной приёмки и автоматического CI.
+
+Разрешены только указанные 20 GET-маршрутов ADMIN. Запись и права не расширены. Inbox, channels, marketing, guest-offers, остальной growth, site/content, service-points, assistant и owner documents остаются за default deny. POST публичного бронирования остаётся закрыт. Скрытие пунктов меню относится к F. Разрешены точные пути логотипа ADMIN/STAFF, icon и apple-icon на ADMIN. WEB Next image принимает только точный логотип с query в формате Next (url,w,q), без вложенных, лишних или дублированных параметров. /g переопределяет унаследованные canonical/Open Graph/Twitter/keywords и шаблон заголовка. Общий layout и бизнес-логика неизменны.
+
+RED/GREEN на Caddy 2.11.4 через loopback-заглушки: старые owner-brief и WEB логотип 404, исправленный набор 26 разрешённых и 36 запретов PASS. Команда из checkout: docker image save caddy:2.11.4-alpine | python3 /workspace/scratch/aya-c-fix.qX5I4L/probe.py. Бинарник загружался в память, без сборки и создания контейнера. TSX AST проверил absolute title и сброс метаданных, Python AST и bash -n всех шагов workflow PASS. C.6–7 CI расширен проверкой HTTP 200 всех согласованных чтений OWNER, 403/404 для POST на тех же путях, изображений и HTML /g. Полный кандидат runtime и автоматический CI NOT RUN, свободно около 85 МиБ.
+
+Готовится одна новая полная таблица BASE→candidate и полный diff с точным предложением пинов. Предлагаемые пины вычисляются только в отдельном индексе, проверка gate в рабочем дереве и защищённые файлы без изменений. Старое согласование не действует. Единственный fast-forward push только после нового явного «ТАБЛИЦА ПРИНЯТА» для точного дерева с пинами. RECEPTION_SHARED_ONLY, отклонение П2 и блокирующий публичное открытие 2.5 остаются зафиксированы выше. Коммита, push и ручного CI не было.
