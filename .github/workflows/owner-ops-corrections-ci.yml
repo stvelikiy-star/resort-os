@@ -23,6 +23,9 @@ on:
       - 'scripts/release_contract_test.py'
       - '.github/workflows/owner-ops-corrections-ci.yml'
 
+permissions:
+  contents: read
+
 jobs:
   contract:
     runs-on: ubuntu-latest

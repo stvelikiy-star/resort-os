@@ -1,7 +1,8 @@
-import React, {useCallback, useState} from 'react';
+import React, {useState} from 'react';
 import {Alert, Text, View} from 'react-native';
 import type {createLiveModules, KitchenLossKind, KitchenLossMutation, KitchenStockSnapshot} from '../api/liveModules';
 import {useAsync} from '../lib/useAsync';
+import {executePendingKitchenLoss, readPendingKitchenLoss} from '../lib/pendingKitchenLoss';
 import {useSession} from '../state/session';
 import {useTheme} from '../theme/ThemeProvider';
 import {ErrorState, GlassCard, LoadingShimmer} from './Future';
@@ -35,7 +36,7 @@ export function KitchenLosses({live,stock,reload}:{
   stock:KitchenStockSnapshot;
   reload:()=>Promise<unknown>;
 }){
-  const {user,locale}=useSession();
+  const {user,hotel,locale}=useSession();
   const {c}=useTheme();
   const t=COPY[locale];
   const [selected,setSelected]=useState('');
@@ -43,26 +44,28 @@ export function KitchenLosses({live,stock,reload}:{
   const [quantity,setQuantity]=useState('');
   const [reason,setReason]=useState('');
   const [busy,setBusy]=useState(false);
-  const [pending,setPending]=useState<KitchenLossMutation|null>(null);
-  const journal=useAsync(()=>live.kitchenLosses(),[live,user?.id]);
+  const journal=useAsync(()=>live.kitchenLosses(),[live,hotel?.id,user?.id]);
   const canWrite=user?.role==='COOK'||user?.role==='STORE_STAFF';
-  const execute=useCallback(async(op:KitchenLossMutation)=>{
-    if(busy||!canWrite)return;
+  const pending=useAsync(()=>canWrite&&hotel&&user?readPendingKitchenLoss(hotel.id,user.id):Promise.resolve(null),
+    [canWrite,hotel?.id,user?.id]);
+  const execute=async(op:KitchenLossMutation,replay:boolean)=>{
+    if(busy||!canWrite||!hotel||!user)return;
     setBusy(true);
-    setPending(op); // Persist the same mutation ID for any uncertain result.
     try{
-      await live.reportKitchenLoss(op);
-      await reload();
-      await journal.reload();
-      setPending(null);
+      await executePendingKitchenLoss(hotel.id,user.id,op,replay,live.reportKitchenLoss);
       setQuantity('');setReason('');
+      await journal.reload();
       Alert.alert(t.done);
+      await reload();
     }catch(e){
       Alert.alert(t.title,e instanceof Error?e.message:String(e));
-    }finally{setBusy(false);}
-  },[busy,canWrite,live,reload,journal,t]);
+    }finally{
+      await pending.reload();
+      setBusy(false);
+    }
+  };
   const create=()=>{
-    if(!canWrite||busy||pending)return;
+    if(!canWrite||busy||pending.loading||pending.error||pending.data)return;
     const q=quantity.replace(',','.');
     if(!selected||!stock.new_loss_movement_id||
       !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(q)||Number(q)<=0||
@@ -75,13 +78,15 @@ export function KitchenLosses({live,stock,reload}:{
     };
     Alert.alert(t.confirm,stock.items.find(x=>x.id===selected)?.name||'',[
       {text:locale==='en'?'Cancel':'Отмена',style:'cancel'},
-      {text:t.save,onPress:()=>void execute(operation)},
+      {text:t.save,onPress:()=>void execute(operation,false)},
     ]);
   };
   return <GlassCard testID="kitchen-losses" style={{gap:9}}>
     <SectionLabel>{t.title}</SectionLabel>
     <Text style={{color:c.textMuted}}>{t.notice}</Text>
-    {canWrite&&!pending?<View style={{gap:8}}>
+    {canWrite&&pending.loading?<LoadingShimmer count={1}/>:null}
+    {canWrite&&pending.error?<ErrorState text={pending.error.message} retry={t.retry} onRetry={pending.reload}/>:null}
+    {canWrite&&!pending.loading&&!pending.error&&!pending.data?<View style={{gap:8}}>
       <View style={{flexDirection:'row',gap:8}}>
         <View style={{flex:1}}><Button variant={kind==='SPOILAGE'?'primary':'secondary'}
           label={t.kindSpoilage} onPress={()=>setKind('SPOILAGE')}/></View>
@@ -97,8 +102,8 @@ export function KitchenLosses({live,stock,reload}:{
       <Button testID="kitchen-create-loss" disabled={busy||!stock.new_loss_movement_id}
         label={t.save} onPress={create}/>
     </View>:null}
-    {pending?<Button testID="kitchen-retry-loss" disabled={busy} variant="secondary"
-      label={t.retry} onPress={()=>void execute(pending)}/>:null}
+    {canWrite&&pending.data?<Button testID="kitchen-retry-loss" disabled={busy} variant="secondary"
+      label={t.retry} onPress={()=>{if(pending.data)void execute(pending.data,true);}}/>:null}
     <SectionLabel>{t.history}</SectionLabel>
     {journal.loading?<LoadingShimmer count={1}/>:null}
     {journal.error?<ErrorState text={journal.error.message} retry={t.retry} onRetry={journal.reload}/>:null}

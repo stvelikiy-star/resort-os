@@ -5,32 +5,182 @@
 {$ADMIN_HOST} {
   encode zstd gzip
   header X-Robots-Tag "noindex, nofollow"
-  @ws path /ws/*
-  handle @ws {
+  @admin_ws {
+    method GET
+    path /ws/pms/grid
+  }
+  handle @admin_ws {
     reverse_proxy api:8000
   }
-  handle {
+
+  @admin_reads {
+    method GET
+    path_regexp ^/core/api/v1/(auth/(mode|me)|pms/grid|runtime/capabilities|admin/(dashboard|hotel-setup/modules|reception/reservations|booking/reservations(/[0-9a-fA-F-]+)?|owner-corrections/agents|guest-os/room-qrs|staff/overview|guest-services|rooms/[0-9a-fA-F-]+(/wayfinding)?|pms/(holds(/[0-9a-fA-F-]+)?|reservations/[0-9a-fA-F-]+/schedule))|ops/(guest-requests|tasks(/[0-9a-fA-F-]+/history)?))$
+  }
+  @admin_section_reads {
+    method GET
+    path_regexp ^/core/api/v1/(admin/(intelligence/(owner-brief|operations-performance|guests(/(duplicate-candidates|[0-9a-fA-F-]+))?)|growth/summary|pms/(control-snapshot|groups)|agents-context/reservations|owner-corrections/room-blocks/context|finance/summary|reports/overview|folio/reservations/[0-9a-fA-F-]+|rates|booking/requests|hotel-rules|hotel-setup|guest-service-settings)|dining/(stays|production))$
+  }
+  @admin_posts {
+    method POST
+    path_regexp ^/core/api/v1/(auth/(login|logout)|admin/(pms/(holds|reservations/(new/(preview|commit)|[0-9a-fA-F-]+/(schedule/(preview|commit)|cancel)))|stays/reservations/[0-9a-fA-F-]+/(check-in|check-out)|guest-access/reservations/[0-9a-fA-F-]+/pin|reception/reservations/[0-9a-fA-F-]+/housekeeping-request|guest-os/room-qrs/(issue-missing|[0-9a-fA-F-]+/(issue|rotate))|staff)|ops/(guest-requests/[0-9a-fA-F-]+/(claim|complete|cancel)|housekeeping/schedule/ensure|tasks))$
+  }
+  @admin_patches {
+    method PATCH
+    path_regexp ^/core/api/v1/(admin/staff/[0-9a-fA-F-]+|ops/(tasks/[0-9a-fA-F-]+/(status|assignee)|rooms/[0-9a-fA-F-]+/state))$
+  }
+  @admin_hold_release {
+    method DELETE
+    path_regexp ^/core/api/v1/admin/pms/holds/[0-9a-fA-F-]+$
+  }
+  @admin_page {
+    method GET HEAD
+    path / /marina-smart-approved.png /icon.png /apple-icon.png
+  }
+  @admin_assets {
+    method GET HEAD
+    path_regexp ^/_next/static/(chunks/[A-Za-z0-9/_-]+\.js|css/[a-f0-9]+\.css|media/[a-f0-9]+(-[a-z0-9]+)?\.(woff2?|ttf))$
+  }
+  handle @admin_reads {
     reverse_proxy admin:3001
+  }
+  handle @admin_section_reads {
+    reverse_proxy admin:3001
+  }
+  handle @admin_posts {
+    reverse_proxy admin:3001
+  }
+  handle @admin_patches {
+    reverse_proxy admin:3001
+  }
+  handle @admin_hold_release {
+    reverse_proxy admin:3001
+  }
+  handle @admin_page {
+    reverse_proxy admin:3001
+  }
+  handle @admin_assets {
+    reverse_proxy admin:3001
+  }
+  handle {
+    respond 404
   }
 }
 
 {$STAFF_HOST} {
   encode zstd gzip
   header X-Robots-Tag "noindex, nofollow"
-  @ws path /ws/*
-  handle @ws {
+  @staff_ws {
+    method GET
+    path /ws/dining/ready
+  }
+  handle @staff_ws {
     reverse_proxy api:8000
   }
-  handle {
+
+  @staff_reads {
+    method GET
+    path_regexp ^/core/api/v1/(auth/(mode|me)|kitchen/(menu|tables|orders(/[0-9a-fA-F-]+/batch-allocations)?|stock(/losses)?|production-(targets|menu))|dining/(floor|floor-layout|stays|sessions|menu-day|production|production-snapshots|table-reservations)|ops/(tasks|guest-requests|kitchen/arrivals))$
+  }
+  @staff_posts {
+    method POST
+    path_regexp ^/core/api/v1/(auth/(login|logout)|kitchen/(menu(/bootstrap-draft)?|tables|orders(/[0-9a-fA-F-]+/batch-allocations)?|stock/(items|receipts|losses|consume))|dining/(sessions(/[0-9a-fA-F-]+/move)?|menu-day/publish|production-snapshots|table-reservations)|ops/(housekeeping/schedule/ensure|kitchen/(sync-arrivals|arrivals/[0-9a-fA-F-]+/ack)|tasks/[0-9a-fA-F-]+/(claim|complete-report)|guest-requests/[0-9a-fA-F-]+/(claim|complete|cancel)))$
+  }
+  @staff_patches {
+    method PATCH
+    path_regexp ^/core/api/v1/(kitchen/((menu|tables)/[0-9a-fA-F-]+|orders/[0-9a-fA-F-]+/status)|dining/(orders/[0-9a-fA-F-]+/waiter|sessions/[0-9a-fA-F-]+/status|(menu-day|table-reservations|floor-layout/tables)/[0-9a-fA-F-]+))$
+  }
+  @staff_puts {
+    method PUT
+    path_regexp ^/core/api/v1/kitchen/(production-targets|menu/[0-9a-fA-F-]+/recipe)$
+  }
+  @staff_pages {
+    method GET HEAD
+    path / /kitchen /kitchen/ /kitchen/today /kitchen/today/ /waiter /waiter/
+  }
+  @staff_pwa {
+    method GET HEAD
+    path /manifest.webmanifest /sw.js /icon.png /apple-icon.png /icon-192.png /icon-512.png /icon-maskable-512.png /marina-smart-approved.png
+  }
+  @staff_assets {
+    method GET HEAD
+    path_regexp ^/_next/static/(chunks/[A-Za-z0-9/_-]+\.js|css/[a-f0-9]+\.css|media/[a-f0-9]+(-[a-z0-9]+)?\.(woff2?|ttf))$
+  }
+  handle @staff_reads {
     reverse_proxy staff:3002
+  }
+  handle @staff_posts {
+    reverse_proxy staff:3002
+  }
+  handle @staff_patches {
+    reverse_proxy staff:3002
+  }
+  handle @staff_puts {
+    reverse_proxy staff:3002
+  }
+  handle @staff_pages {
+    reverse_proxy staff:3002
+  }
+  handle @staff_pwa {
+    reverse_proxy staff:3002
+  }
+  handle @staff_assets {
+    reverse_proxy staff:3002
+  }
+  handle {
+    respond 404
   }
 }
 
 {$WEB_HOST} {
   encode zstd gzip
   header X-Robots-Tag "noindex, nofollow"
-  # Guests use issued /g/<token> links. Do not expose the legacy hotel
-  # marketing homepage as the synthetic MARINA demo's identity.
-  redir / https://{$ADMIN_HOST} 302
-  reverse_proxy web:3000
+
+  @guest_reads {
+    method GET
+    path_regexp ^/core/api/v1/guest-os/rooms/[A-Za-z0-9_-]+(/(requests|service-policy|wayfinding|review|review-links|kitchen/menu|offers))?$
+  }
+  @guest_posts {
+    method POST
+    path_regexp ^/core/api/v1/guest-os/(logout|rooms/[A-Za-z0-9_-]+/(verify|requests|requests/[0-9a-fA-F-]+/cancel))$
+  }
+  @guest_review {
+    method PUT
+    path_regexp ^/core/api/v1/guest-os/rooms/[A-Za-z0-9_-]+/review$
+  }
+  @guest_page {
+    method GET HEAD
+    path_regexp ^/g/[A-Za-z0-9_-]+/?$
+  }
+  @guest_assets {
+    method GET HEAD
+    path_regexp ^/_next/static/(chunks/([A-Za-z0-9_-]+|app/(layout|g/\[token\]/page)(-[a-f0-9]+)?)\.js|css/[a-f0-9]+\.css|media/[a-f0-9]+(-[a-z0-9]+)?\.(woff2?|ttf))$
+  }
+  @guest_logo {
+    method GET HEAD
+    path /_next/image
+    # Match the complete query generated by Next. Reject extra or repeated parameters.
+    expression `{http.request.uri.query}.matches('^url=(%2[Ff]|/)marina-smart-approved[.]png&w=[1-9][0-9]?[0-9]?[0-9]?&q=[1-9][0-9]?[0-9]?$')`
+  }
+  handle @guest_reads {
+    reverse_proxy web:3000
+  }
+  handle @guest_posts {
+    reverse_proxy web:3000
+  }
+  handle @guest_review {
+    reverse_proxy web:3000
+  }
+  handle @guest_page {
+    reverse_proxy web:3000
+  }
+  handle @guest_assets {
+    reverse_proxy web:3000
+  }
+  handle @guest_logo {
+    reverse_proxy web:3000
+  }
+  handle {
+    respond 404
+  }
 }

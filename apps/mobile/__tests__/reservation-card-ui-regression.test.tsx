@@ -61,6 +61,38 @@ describe('Mobile real reservation card: locale/theme/role states (UI, not native
     expect(view.getByTestId('reservation-finance')).toBeTruthy();
     expect(mockLive.reservation).toHaveBeenCalledWith(reservationId);
   });
+  it.each([
+    ['guest@example.test', true],
+    ['guest name@example.test', false],
+  ])('applies guest email validation to %s', async (email, visible) => {
+    mockLive.reservation.mockResolvedValue({ ...payload, guest: { ...payload.guest, email } });
+    const view = await render(screen());
+    await view.findByTestId('reservation-guest-summary');
+    expect(Boolean(view.queryByText(email))).toBe(visible);
+  });
+
+  it.each(['OWNER', 'MANAGER', 'RECEPTION'] as const)('%s displays contact returned for a reservation', async role => {
+    as(role, ['RESERVATIONS']);
+    const view = await render(screen());
+    expect(await view.findByText(payload.guest.email)).toBeTruthy();
+  });
+
+  it.each([null, undefined, '***@***'])('keeps unavailable or masked guest email hidden (%s)', async email => {
+    as('RECEPTION', ['RESERVATIONS']);
+    mockLive.reservation.mockResolvedValue({
+      ...payload,
+      guest: { first_name: null, last_name: null, phone: null, email },
+      source: { original_guest_name: 'Historical Guest' },
+    });
+    const view = await render(screen());
+    const summary = await view.findByTestId('reservation-guest-summary');
+    expect(summary).toBeTruthy();
+    expect(view.queryByText(payload.guest.email)).toBeNull();
+    if (email) expect(view.queryByText(email)).toBeNull();
+    expect(view.queryByText('Historical Guest')).toBeNull();
+    expect(view.queryByTestId('reservation-call-guest')).toBeNull();
+  });
+
   it.each(['light','dark'] as const)('%s keeps the card/actions mounted in scrollable layout',async theme=>{
     const view=await render(screen(theme));
     await waitFor(()=>expect(view.getByTestId('reservation-guest-summary')).toBeTruthy());

@@ -137,6 +137,41 @@ async function main(){
   assert.equal(mobileWebDetail.reservation.status,'GUARANTEED');
   assert.equal(mobileWebDetail.guest.first_name,'Synthetic Web PMS Guest');
   assert.equal(mobileWebDetail.reservation.total_kgs,webQuote.pricing.total_kgs);
+  const holdDates = dateRange(12, 14);
+  const holdPath = '/admin/pms/holds';
+  const createHold = await a.context.request.post(API + holdPath, { data: {
+    room_id: room.id, ...holdDates, guest_name: 'Synthetic Cross-client HOLD',
+    guest_phone: '+996555000337'
+  } });
+  assert.equal(createHold.status(), 201);
+  const hold = await createHold.json();
+  assert.match(hold.id, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  assert.equal(hold.status, 'HELD');
+  const holdGridPath = `/api/v1/pms/grid?start=${second.check_in}&end=${holdDates.check_out}`;
+  const gridWithHold = await mobile.request('GET', holdGridPath);
+  assert.equal(gridWithHold.property, 'HOTEL_A');
+  const roomWithHold = gridWithHold.rooms.find(candidate => candidate.id === room.id);
+  assert.ok(roomWithHold, 'Mobile grid must include the HOLD room');
+  const holdReason = `HOLD 60m ${hold.id}`;
+  const exactHold = roomWithHold.blocks.filter(block =>
+    block.reason === holdReason && block.type === 'MANUAL' &&
+    block.start === holdDates.check_in && block.end === holdDates.check_out &&
+    block.reservation_id === null);
+  assert.equal(exactHold.length, 1, 'Mobile OWNER must see exactly the HOLD created by Web');
+  const [holdBlock] = exactHold;
+  assert.ok(holdBlock.id, 'Mobile grid must identify the HOLD inventory block');
+  const released = await a.context.request.delete(API + holdPath + '/' + hold.id);
+  assert.equal(released.status(), 200);
+  assert.deepEqual(await released.json(), { id: hold.id, status: 'RELEASED' });
+  const gridAfterRelease = await mobile.request('GET', holdGridPath);
+  assert.equal(gridAfterRelease.property, 'HOTEL_A');
+  const roomAfterRelease = gridAfterRelease.rooms.find(candidate => candidate.id === room.id);
+  assert.ok(roomAfterRelease, 'Mobile grid must still include the HOLD room');
+  assert.ok(roomAfterRelease.blocks.some(block => block.reservation_id === webBooking.reservation_id),
+    'The unrelated Web reservation must remain in the same room after release');
+  assert.ok(!roomAfterRelease.blocks.some(block => block.id === holdBlock.id || block.reason === holdReason),
+    'The released HOLD must disappear from the Mobile OWNER grid');
+  console.log('MARINA_MOBILE_OWNER_HOLD_GRID_PASS');
   // Preserve tenant isolation and no repeat commit after unknown ACK.
   const b=await signIn(browser,'HOTEL_B');
   const bClient=createHotelHttpClient(MOBILE_HTTPS,createMobileTransport(b.cookies));

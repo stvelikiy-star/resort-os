@@ -80,7 +80,11 @@ function BookingForm({ journalKey }: { journalKey: string | null }) {
   const resetForm = () => {
     setReservationId(null);
     setCompleted(false); setUnknown(false); setResult(null); setError(null); setPreview(null);
-    setStart(localDate(1)); setEnd(localDate(2)); setRoomId(''); setName(''); setPhone(''); setAdults('2'); setChildren('0');
+    const nextStart = localDate(1);
+    const nextEnd = localDate(2);
+    // Unchanged dates do not trigger useAsync to reread the booked room.
+    if (start === nextStart && end === nextEnd) void reload();
+    setStart(nextStart); setEnd(nextEnd); setRoomId(''); setName(''); setPhone(''); setAdults('2'); setChildren('0');
   };
   const validate = () => validDates && roomId && name.trim().length >= 2 && phone.trim().length >= 5 && Number.isInteger(Number(adults)) && Number(adults) >= 1 && Number(adults) <= 20 && Number.isInteger(Number(children)) && Number(children) >= 0 && Number(children) <= 20;
   const doPreview = async () => {

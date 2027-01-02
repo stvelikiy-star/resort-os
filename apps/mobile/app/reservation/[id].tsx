@@ -93,7 +93,7 @@ export default function ReservationScreen() {
   const text = (obj: Record<string, unknown>, k: string) => typeof obj[k] === 'string' || typeof obj[k] === 'number' ? String(obj[k]) : '—';
   const guestName = reservationGuestName(guest.first_name, guest.last_name, copy.guest);
   const phone = reservationTelephone(guest.phone);
-  const email = typeof guest.email === 'string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(guest.email.trim()) ? guest.email.trim() : null;
+  const email = typeof guest.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guest.email.trim()) ? guest.email.trim() : null;
   const roomTitle = [room.code, room.room_type_name].filter((v): v is string => typeof v === 'string' && !!v.trim()).join(' · ');
   const canFinance = !!user && canReadFinance(user);
   const money = (key: string) => reservationAmount(finance[key]);

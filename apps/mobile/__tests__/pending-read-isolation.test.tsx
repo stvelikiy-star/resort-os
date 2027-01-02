@@ -9,8 +9,13 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function Panel({ hotel, request }: { hotel: 'A' | 'B'; request: (hotel: 'A' | 'B') => Promise<string> }) {
+function Panel({ hotel, request, onCommit }: {
+  hotel: 'A' | 'B';
+  request: (hotel: 'A' | 'B') => Promise<string>;
+  onCommit?: (hotel: 'A' | 'B', data: string | null) => void;
+}) {
   const { data, loading } = useAsync(() => request(hotel), [hotel, request]);
+  React.useLayoutEffect(() => { onCommit?.(hotel, data); }, [hotel, data, onCommit]);
   return <>
     <Text testID="hotel">{hotel}</Text>
     <Text testID="data">{data ?? 'none'}</Text>
@@ -42,4 +47,20 @@ it('discards a pending response after its screen unmounts', async () => {
   await screen.unmount();
   await act(async () => { a.resolve('old content'); await a.promise; });
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+
+it('hides previously resolved data on the first commit after a read scope changes', async () => {
+  const b = deferred<string>();
+  const request = jest.fn((hotel: 'A' | 'B') =>
+    hotel === 'A' ? Promise.resolve('A-only content') : b.promise);
+  const onCommit = jest.fn();
+  const screen = await render(<Panel hotel="A" request={request} onCommit={onCommit} />);
+  await waitFor(() => expect(screen.getByTestId('data').props.children).toBe('A-only content'));
+
+  await screen.rerender(<Panel hotel="B" request={request} onCommit={onCommit} />);
+  expect(onCommit.mock.calls.filter(([hotel]) => hotel === 'B')).toEqual([['B', null]]);
+
+  await act(async () => { b.resolve('B-only content'); await b.promise; });
+  expect(screen.getByTestId('data').props.children).toBe('B-only content');
 });

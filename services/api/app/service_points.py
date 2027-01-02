@@ -7,14 +7,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
 
-from .auth import require_roles, trusted_property_id
-from .guest_os import hash_secret, qr_svg
+from .auth import MARINA_SHARED_AUTH_PREVIEW_ENABLED, require_roles, trusted_property_id
+from .guest_os import configured_qr_origin, hash_secret, qr_svg
 
 PROPERTY_CODE = os.environ.get("PROPERTY_CODE", "THREE_CROWNS")
-PUBLIC_BASE_URL = os.environ.get(
-    "SERVICE_POINT_PUBLIC_BASE_URL",
-    os.environ.get("GUEST_OS_PUBLIC_BASE_URL", "https://3korony.com"),
-).rstrip("/")
 MAX_REQUESTS_PER_POINT_5_MIN = 30
 
 admin_router = APIRouter(prefix="/api/v1/admin/service-points", tags=["admin-service-points"])
@@ -141,12 +137,12 @@ async def issue_qr(conn, *, pid: uuid.UUID, point_id: uuid.UUID, label: str | No
             detail={"code": "SERVICE_POINT_ACTIVE_QR_EXISTS", "qr_id": str(active)},
         )
 
-    # Do not issue QR codes pointing to the legacy hotel for other properties.
-    if PROPERTY_CODE != "THREE_CROWNS" and not (
+    public_origin = configured_qr_origin(
         os.environ.get("SERVICE_POINT_PUBLIC_BASE_URL", "").strip()
-        or os.environ.get("GUEST_OS_PUBLIC_BASE_URL", "").strip()
-    ):
-        raise HTTPException(status_code=503, detail={"code": "SERVICE_POINT_QR_ORIGIN_NOT_CONFIGURED"})
+        or os.environ.get("GUEST_OS_PUBLIC_BASE_URL", ""),
+        shared=MARINA_SHARED_AUTH_PREVIEW_ENABLED,
+        error_code="SERVICE_POINT_QR_ORIGIN_NOT_CONFIGURED",
+    )
     raw_token = secrets.token_urlsafe(32)
     qr_id = uuid.uuid4()
     await conn.execute(
@@ -161,7 +157,7 @@ async def issue_qr(conn, *, pid: uuid.UUID, point_id: uuid.UUID, label: str | No
         hash_secret(raw_token),
         label or point["name"],
     )
-    public_url = f"{PUBLIC_BASE_URL}/p/{raw_token}"
+    public_url = f"{public_origin}/p/{raw_token}"
     return {
         "qr_id": str(qr_id),
         "service_point_id": str(point_id),

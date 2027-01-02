@@ -63,6 +63,12 @@ async def main():
             line_id = str(uuid.uuid4())
             today = await conn.fetchval(
                 'SELECT (now() AT TIME ZONE timezone)::date FROM properties WHERE id=$1', pid)
+            summary_path = "/api/v1/admin/finance/summary"
+            summary_params = {"from_date": today.isoformat(), "to_date": today.isoformat()}
+            before_summary = check(await owner.get(summary_path, params=summary_params),
+                                   200, "OWNER summary before synthetic invoice")
+            before_payable = Decimal(before_summary["owner_supplier_stock_snapshot"]
+                                     ["supplier_documents"]["outstanding_payables_kgs"])
             body = {
                 "id": doc_id, "supplier_name": "Supplier test " + token,
                 "document_reference": "INV-" + token,
@@ -152,6 +158,11 @@ async def main():
                 owner.post(path, json=settle) for _ in range(8)])
             assert all(r.status_code == 201 for r in requests), [r.text for r in requests]
             assert sum(not r.json()["already_processed"] for r in requests) == 1
+            partial_summary = check(await owner.get(summary_path, params=summary_params),
+                                    200, "OWNER summary after partial settlement")
+            partial_payable = Decimal(partial_summary["owner_supplier_stock_snapshot"]
+                                      ["supplier_documents"]["outstanding_payables_kgs"])
+            assert partial_payable - before_payable == Decimal("417.2835")
             check(await owner.post(path, json={**settle, "amount_kgs": "201"}),
                   409, "changed settlement UUID")
             check(await owner.post(path, json={**settle, "id": str(uuid.uuid4()),

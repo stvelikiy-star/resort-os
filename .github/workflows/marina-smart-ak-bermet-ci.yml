@@ -171,6 +171,75 @@ jobs:
           asyncio.run(main())
           PY
 
+      - name: Seed synthetic rate coverage for rolling CI dates only
+        run: |
+          python - <<'PY'
+          import asyncio, os, uuid
+          from datetime import timedelta
+          from urllib.parse import urlsplit
+          import asyncpg
+
+          async def main():
+              # Never run against a hotel database or extend the approved tariff snapshot.
+              dsn = os.environ["DATABASE_URL"].split("?", 1)[0]
+              target = urlsplit(dsn)
+              assert os.environ.get("GITHUB_ACTIONS") == "true"
+              assert (target.hostname, target.port, target.username, target.path) == (
+                  "127.0.0.1", 5432, "marina_ci", "/ak_bermet_marina_ci"
+              )
+              assert os.environ["PROPERTY_CODE"] == "AK_BERMET_TEST"
+              conn = await asyncpg.connect(dsn)
+              try:
+                  assert await conn.fetchval("SELECT current_database()") == "ak_bermet_marina_ci"
+                  assert await conn.fetchval("SELECT current_user") == "marina_ci"
+                  async with conn.transaction():
+                      today = await conn.fetchval(
+                          "SELECT (now() AT TIME ZONE timezone)::date FROM properties WHERE code=$1",
+                          os.environ["PROPERTY_CODE"],
+                      )
+                      assert today is not None
+                      rows = await conn.fetch(
+                          """
+                          SELECT DISTINCT ON (rp."roomTypeId")
+                              rp."roomTypeId", rp."ratePlanId", rp."validTo",
+                              rp."priceKgs", rp."mealIncluded", rp."saleStatus"::text AS status
+                          FROM rate_periods rp
+                          JOIN rate_plans plan ON plan.id=rp."ratePlanId"
+                          JOIN properties p ON p.id=plan."propertyId"
+                          WHERE p.code=$1 AND plan.code=$2
+                          ORDER BY rp."roomTypeId", rp."validTo" DESC, rp."validFrom" DESC
+                          """,
+                          os.environ["PROPERTY_CODE"], os.environ["RATE_PLAN_CODE"],
+                      )
+                      assert rows, "CI requires the original priced room types"
+                      end = today + timedelta(days=7)
+                      added = 0
+                      for row in rows:
+                          assert row["status"] == "OPEN" and row["priceKgs"] > 0
+                          start = max(today - timedelta(days=1), row["validTo"] + timedelta(days=1))
+                          if start > end:
+                              continue
+                          # Insert only non-overlapping nights for already priced room types.
+                          # This is synthetic coverage, not a confirmed tariff for future sales.
+                          await conn.execute(
+                              """
+                              INSERT INTO rate_periods (
+                                  id, "ratePlanId", "roomTypeId", label, "validFrom", "validTo",
+                                  "priceKgs", "mealIncluded", "saleStatus", notes, "createdAt", "updatedAt"
+                              ) VALUES ($1,$2,$3,'CI-only synthetic coverage',$4,$5,$6,$7,'OPEN',
+                                        'Disposable CI fixture; not an owner-approved tariff',now(),now())
+                              """,
+                              uuid.uuid4(), row["ratePlanId"], row["roomTypeId"], start, end,
+                              row["priceKgs"], row["mealIncluded"],
+                          )
+                          added += 1
+                      print("AK_BERMET_CI_SYNTHETIC_RATE_COVERAGE", added)
+              finally:
+                  await conn.close()
+
+          asyncio.run(main())
+          PY
+
       - name: Verify MARINA AI role-scoped runtime context
         run: python scripts/verify_marina_ai_role_runtime.py
 

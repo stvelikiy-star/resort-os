@@ -9,6 +9,9 @@ on:
       - .github/workflows/marina-qr-origin-guard-ci.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   qr-origin:
     runs-on: ubuntu-latest

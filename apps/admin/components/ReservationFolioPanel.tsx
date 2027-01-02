@@ -25,7 +25,7 @@ type RuntimeCapabilities = {
 };
 
 const CHARGE_STATUS_LABELS: Record<string, string> = { OPEN: "Открыто", WAIVED: "Списано", VOID: "Аннулировано" };
-const PAYMENT_STATUS_LABELS: Record<string, string> = { PAID: "Оплачено", PENDING: "Ожидает", FAILED: "Ошибка", REFUNDED: "Возвращено" };
+const PAYMENT_STATUS_LABELS: Record<string, string> = { PAID: "Оплачено", RECEIVED: "Оплачено", PENDING: "Ожидает", FAILED: "Ошибка", REFUNDED: "Возвращено" };
 
 const METHODS = [
   ["CASH", "Наличные"],
@@ -177,13 +177,13 @@ export default function ReservationFolioPanel({ reservationId, onChanged }: { re
     if (!chargeDescription.trim() || !Number.isFinite(amountKgs) || amountKgs <= 0) return;
     setBusy("charge"); setError(null); setNotice(null);
     try {
-      await api(`/core/api/v1/admin/folio/reservations/${reservationId}/charges`, {
+      const result: { folio: Folio } = await api(`/core/api/v1/admin/folio/reservations/${reservationId}/charges`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ code: chargeCode, description: chargeDescription.trim(), amount_kgs: Math.round(amountKgs), notes: null }),
       });
       setChargeDescription(""); setChargeAmount("");
       setNotice("Начисление добавлено в folio. Это задолженность, а не подтверждение получения денег.");
-      await load();
+      setFolio(result.folio);
       await onChanged?.();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Не удалось добавить начисление"); }
     finally { setBusy(null); }

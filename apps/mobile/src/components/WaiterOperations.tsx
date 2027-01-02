@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { ApiError } from '../api/types';
 import type { DiningFloor, createLiveModules } from '../api/liveModules';
 import { useMobileCopy } from '../i18n/mobileCopy';
 import { useAsync } from '../lib/useAsync';
@@ -11,10 +12,10 @@ import { GlassCard } from './Future';
 import { Button, Field } from './ui';
 
 const labels = {
-  ru: ['Добавить стол', 'Новый заказ', 'Код стола', 'Название', 'Мест'],
-  en: ['Add table', 'New order', 'Table code', 'Name', 'Seats'],
-  kg: ['Үстөл кошуу', 'Жаңы буйрутма', 'Үстөлдүн коду', 'Аталышы', 'Орундар'],
-  kz: ['Үстел қосу', 'Жаңа тапсырыс', 'Үстел коды', 'Атауы', 'Орын саны'],
+  ru: ['Добавить стол', 'Новый заказ', 'Код стола', 'Название', 'Мест', 'Заказ отклонён. Проверьте доступность блюд перед повторной отправкой.'],
+  en: ['Add table', 'New order', 'Table code', 'Name', 'Seats', 'The order was rejected. Check dish availability before submitting again.'],
+  kg: ['Үстөл кошуу', 'Жаңы буйрутма', 'Үстөлдүн коду', 'Аталышы', 'Орундар', 'Буйрутма четке кагылды. Кайра жөнөтүүдөн мурун тамактардын жеткиликтүүлүгүн текшериңиз.'],
+  kz: ['Үстел қосу', 'Жаңа тапсырыс', 'Үстел коды', 'Атауы', 'Орын саны', 'Тапсырыс қабылданбады. Қайта жібермес бұрын тағамдардың қолжетімділігін тексеріңіз.'],
 } as const;
 
 export function WaiterOperations({ live, tables, reload }: {
@@ -29,7 +30,7 @@ export function WaiterOperations({ live, tables, reload }: {
   const blocked = pending.loading || !!pending.error || !!pending.data;
   const { c } = useTheme();
   const copy = useMobileCopy();
-  const [tableLabel, orderLabel, codeLabel, nameLabel, seatsLabel] = labels[locale];
+  const [tableLabel, orderLabel, codeLabel, nameLabel, seatsLabel, orderConflict] = labels[locale];
   const [mode, setMode] = useState<'table' | 'order' | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -78,7 +79,13 @@ export function WaiterOperations({ live, tables, reload }: {
         setUnknown(true);
       }
       await pending.reload();
-      setMessage(rejected && error instanceof Error ? error.message : copy.resultUnknown);
+      // A dish may have been stopped since the waiter opened this form.
+      if (mode === 'order' && rejected && error instanceof ApiError && error.code === 'CONFLICT') {
+        setMessage(orderConflict);
+        await menu.reload();
+      } else {
+        setMessage(rejected && error instanceof Error ? error.message : copy.resultUnknown);
+      }
     } finally {
       lock.current = false;
       setBusy(false);

@@ -11,6 +11,9 @@ on:
       - 'scripts/test_marina_hold_contract.py'
       - '.github/workflows/marina-hold-contract.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
 jobs:
   hold-contract:
     runs-on: ubuntu-24.04

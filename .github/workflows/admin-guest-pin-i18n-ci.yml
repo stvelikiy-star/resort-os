@@ -20,6 +20,9 @@ on:
       - "scripts/admin_experience_contract_test.py"
       - ".github/workflows/admin-guest-pin-i18n-ci.yml"
 
+permissions:
+  contents: read
+
 jobs:
   contract-and-build:
     runs-on: ubuntu-latest

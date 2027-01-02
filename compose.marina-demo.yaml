@@ -37,6 +37,7 @@ services:
     command: ["python", "scripts/marina_demo_seed.py"]
     environment: &demo_api_env
       DATABASE_URL: postgresql://marina_demo:${MARINA_DEMO_DB_PASSWORD}@postgres:5432/marina_demo?schema=public
+      GUEST_OS_PUBLIC_BASE_URL: ${GUEST_OS_PUBLIC_BASE_URL:?Set GUEST_OS_PUBLIC_BASE_URL to the DEMO web origin before starting Compose}
       APP_ENV: staging
       PROPERTY_CODE: MARINA_DEMO
       MARINA_PROPERTY_NAME: MARINA SMART Демо-отель
